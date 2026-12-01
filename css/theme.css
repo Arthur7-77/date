@@ -263,8 +263,10 @@ body {
   background: rgba(15, 23, 42, 0.16);
   border-radius: 9999px;
 }
-::-webkit-scrollbar-thumb:hover {
-  background: rgba(224, 72, 88, 0.42);
+@media (hover: hover) and (pointer: fine) {
+  ::-webkit-scrollbar-thumb:hover {
+    background: rgba(224, 72, 88, 0.42);
+  }
 }
 
 .no-scrollbar::-webkit-scrollbar {

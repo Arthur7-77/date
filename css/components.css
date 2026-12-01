@@ -1020,28 +1020,6 @@ body.is-sorting-spots #spotList > [data-spot-id] {
   width: 32px;
   color: var(--accent-primary);
 }
-/* 排序模式靜態遠景真模糊：進入瞬間一次性套用「固定半徑」blur(4px)，嚴禁逐幀改寫半徑；僅過渡 opacity／scale。
-   #mobileSheetHandle 只模糊內部子節點，絕不模糊抽屜外框與 28px 頂部圓角；全為一般 filter，無任何 backdrop-filter */
-#mobileSheetHandle > *,
-#mobileSheetFooterTools,
-#routeDistanceSummaryBar {
-  transition: scale 180ms var(--ease-ios-fluid);
-  transform-origin: center top;
-}
-/* 遠離托盤區：blur(6px) brightness(0.90)；禁止僅以低 opacity 洗白遠景 */
-body.is-sorting-spots #mobileSheetHandle > *,
-body.is-sorting-spots #mobileSheetFooterTools {
-  filter: blur(6px) brightness(0.90);
-  scale: 0.97;
-  pointer-events: none !important;
-}
-/* 鄰近托盤區：blur(2.5px) brightness(0.95) */
-body.is-sorting-spots #mobileSheetFloatHeader,
-body.is-sorting-spots #routeDistanceSummaryBar {
-  filter: blur(2.5px) brightness(0.95);
-  scale: 0.97;
-  pointer-events: none !important;
-}
 /* 清單底部暫補 50vh 留白，讓末段站點可被捲動貼合手指 Y（放手展開後移除） */
 body.is-sorting-spots #mobileSheetScrollBody {
   padding-bottom: calc(50vh + env(safe-area-inset-bottom)) !important;
@@ -3090,11 +3068,13 @@ body.is-map-frozen .pin-badge {
     will-change: opacity;
   }
 
-  /* 固定高度操作鈕插槽（48px，四邊陰影由外層 padding: 8px 16px 8px 完整保護，零裁切） */
+  /* 固定高度操作鈕插槽（54px，四邊陰影由外層 padding: 8px 16px 8px 完整保護，零裁切） */
   #mobileSheetActionRowWrap {
     position: relative;
     z-index: 2;
-    height: 48px;
+    height: 54px;
+    display: flex;
+    align-items: center;
     overflow: visible !important;
   }
   /* 頂部拉桿保持沉穩中性石板灰，絕不於捲動或高區突然變紅 */
@@ -3213,7 +3193,7 @@ body.is-map-frozen .pin-badge {
   }
   #mobileSheetActionRow .rb-action-pill:active:not(:disabled) {
     transform: translateY(1px) scale(0.97) !important;
-    transition: transform 88ms ease-out, box-shadow 88ms ease-out !important;
+    transition: transform 88ms ease-out !important;
   }
   #mobileSheetActionRow #mobileOptimizeRouteBtn:active:not(:disabled) {
     box-shadow: var(--lg-btn-light-shadow-active) !important;
@@ -4591,7 +4571,8 @@ body.is-sorting-spots #mobileSheetTuckedRim {
     --b5-peek-t: calc(1 - var(--drawer-p-low, 1));
     --b5-dock-h: calc(44px + 10px * var(--b5-peek-t, 0));
   }
-  #mobileSheetActionRow > button {
+  #mobileSheetActionRow > button.rb-action-pill {
+    flex-basis: var(--b5-dock-h) !important;
     height: var(--b5-dock-h) !important;
     min-height: var(--b5-dock-h) !important;
     min-width: var(--b5-dock-h) !important;
@@ -4628,6 +4609,9 @@ body.is-sorting-spots #mobileSheetHandle,
 body.is-sorting-spots #mobileSheetHandle > * {
   filter: none !important;
 }
+body.is-sorting-spots #mobileSheetStickyTop {
+  pointer-events: none !important;
+}
 body.is-sorting-spots #mobileSheetHandle {
   opacity: 0 !important;
   transform: translate3d(0, -14px, 0) scale(0.96) !important;
@@ -4662,12 +4646,12 @@ body.is-sorting-spots #mobileSheetScrollBody {
 }
 /* Z-1：所有非排序清單兄弟元素（摘要列、候選區、頁尾）純 GPU 縮退降明度，絕不再加模糊；
    退後選擇器錨定於包著 #spotList 的外殼 #mobileSheetExpandedBody，避免連同托盤一併壓暗 */
-body.is-sorting-spots #mobileSheetExpandedBody > :not(#spotList),
+body.is-sorting-spots #mobileSheetExpandedBody > :not(#spotList):not(:has(#spotList)),
 body.is-sorting-spots #mobileSheetFooterTools,
 #spotList.rb-sort-mode > :not(#sortTrayBackdrop):not([data-spot-section="included"]) {
   filter: none !important;
   opacity: 0.24 !important;
-  transform: scale(0.945) translate3d(0, 0, 0) !important;
+  transform: scale(0.955) translate3d(0, 0, 0) !important;
   pointer-events: none !important;
   transition: transform 260ms var(--ease-ios-fluid), opacity 220ms ease !important;
 }
@@ -4682,7 +4666,7 @@ body.is-sorting-spots #mobileSheetFooterTools,
     0 12px 26px -6px rgba(15, 23, 42, 0.18) !important;
   backdrop-filter: none !important;
   -webkit-backdrop-filter: none !important;
-  transform: scale(0.965) translate3d(0, 8px, 0);
+  transform: scale(0.97) translate3d(0, 8px, 0);
   opacity: 0;
   will-change: transform, opacity;
   transition: transform 260ms var(--ease-ios-fluid), opacity 210ms ease !important;
@@ -4799,7 +4783,7 @@ body.is-memory-mode #mobileSheetTuckedRim {
 }
 #spotList [data-spot-id] h3,
 .rb-card-title {
-  text-wrap: balance;
+  text-wrap: pretty;
 }
 
 /* === BATCH-6-POLISH-AND-HOVER-FENCE === */

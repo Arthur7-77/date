@@ -82,9 +82,9 @@ Zero-Build 原生 HTML / CSS / ES Modules 行動端 PWA（雙人即時共編約�
 - **Batch 5 修正條款（全開防空白 ＋ 54px 厚重連續形變 ＋ Z 軸排序景深 ＋ 回憶暖金統一）**：
   - **減法紅線**：詳情頁捲動維持原頂欄結構，嚴禁為了引導而新增「< 清單」或動態置換抽屜頂欄標題；尊重使用者透過探索習得的左右切頁與輕點標題展開手勢。
   - **全開防幽靈空白**：`snapToDetent()` 離開 `half` 瞬間即刻清除 `--sheet-scroll-pad`（配合 `[data-detent="full"|"peek"]` CSS 歸零鎖）；摺疊態捲動頂部羽化收斂為 `10px`。
-  - **底部厚重操作列**：`peek` 態操作列按鈕高度為 `54px`（圓潤厚實底緣投影），於 `#mobileSheetActionRow` 隨抽屜形變進度連續過渡至 `44px`（絕不於拖曳期以 `data-detent` 鎖死），`#mobileSheetFloatHeader` 採 `contain: layout style` 鎖定隔離不影響清單排版。
-  - **排序 Z 軸空間景深**：排序期間禁止對 `#mobileSheetHandle` 與背景疊加第二層模糊；採四層 Z 軸透視（Z-1 環境無模糊縮退 `scale(0.945)` ＋ 純 GPU 壓光幕 `#sortStageAmbientVeil` → Z0 白瓷托盤前浮長距立體投影 → Z-0.2 內凹卡槽 → Z+1 指尖浮空卡）。
-  - **回憶模式與彈窗淨化**：`body.is-memory-mode` 全套覆寫暖香檳金頂欄／漸層／凹槽／暖琥珀主鈕與唯讀鎖定；行程櫃健康時隱藏「後端正常」並以垃圾桶圖示區隔移出紀錄與關閉彈窗；店名套用 `text-wrap: pretty`。
+  - **底部厚重操作列**：`peek` 態操作列按鈕高度為 `54px`（圓潤厚實底緣投影），`#mobileSheetActionRowWrap` 固定 `54px` 高度並於 `#mobileSheetActionRow` 隨抽屜形變進度連續過渡至 `44px`（搭配 `flex-basis: var(--b5-dock-h)` 維持圓珠比例、絕不於拖曳期以 `data-detent` 鎖死，`peekMinPx/MaxPx = 168/188`）；`#mobileSheetFloatHeader` 採 `contain: layout style` 鎖定隔離不影響清單排版。
+  - **排序 Z 軸空間景深**：排序期間禁止對 `#mobileSheetHandle` 與背景疊加第二層模糊（已移除舊版 `filter: blur` 與 `scale: 0.97`）；採四層 Z 軸透視（Z-1 環境無模糊縮退 `scale(0.955)` ＋ `:not(#spotList):not(:has(#spotList))` 祖先免疫 ＋ 純 GPU 壓光幕 `#sortStageAmbientVeil` → Z0 白瓷托盤前浮 `scale(0.97) -> 1` 長距立體投影 → Z-0.2 內凹卡槽 → Z+1 指尖浮空卡）。
+  - **回憶模式與彈窗淨化**：`body.is-memory-mode` 全套覆寫暖香檳金頂欄／漸層／凹槽／暖琥珀主鈕與唯讀鎖定，`toggleMemoryEditUnlock()` 同步呼叫 `renderSpotList()` 更新摘要文案；行程櫃健康時隱藏「後端正常」並以垃圾桶圖示區隔移出紀錄與關閉彈窗；店名套用 `text-wrap: pretty`。
 
 <!-- BATCH-6-POLISH-HOVER-FENCE -->
 - **Batch 6 修正條款（排序景深穿幫修復 ＋ 房間彈窗淨化 ＋ 詳情頁減法 ＋ 全站 hover 防護）**：

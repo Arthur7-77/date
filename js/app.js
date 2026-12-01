@@ -10065,6 +10065,7 @@ function updateMobileSheetSummary() {
       if (!isTripMemoryArchived(state.plannedDate)) return;
       state.memoryEditUnlocked = !state.memoryEditUnlocked;
       syncMemoryModeUI();
+      renderSpotList();
       showStatusPill(
         state.memoryEditUnlocked ? '已暫時解鎖回憶行程編輯' : '已恢復回憶唯讀檢視',
         1500,
