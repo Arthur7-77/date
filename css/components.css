@@ -1789,13 +1789,6 @@ body:not(.is-memory-mode) #headerMemoryBadge {
     background: rgba(255, 255, 255, 0.84);
   }
 }
-#headerShareBtn {
-  border-radius: 999px !important;
-  background: rgba(255, 236, 240, 0.74) !important;
-  border: 1px solid rgba(255, 255, 255, 0.90) !important;
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.92), 0 1px 3px rgba(224, 72, 88, 0.10) !important;
-  color: var(--accent-primary) !important;
-}
 .rb-header-role-pill {
   height: 32px;
   padding: 0 10px;
@@ -2770,11 +2763,6 @@ html.is-lg-scrubbing #spotModalScrollBody {
     height: 30px !important;
     padding: 0 7px !important;
     max-width: 76px !important;
-    font-size: 11.5px !important;
-  }
-  #headerShareBtn {
-    height: 30px !important;
-    padding: 0 8px !important;
     font-size: 11.5px !important;
   }
 
@@ -4954,11 +4942,9 @@ body.is-memory-mode #mobileSheetTuckedRim {
 [aria-label="關閉日曆"] {
   position: relative;
 }
-#headerShareBtn,
 #roleSwitcherPillBtn {
   position: relative;
 }
-#headerShareBtn::after,
 #roleSwitcherPillBtn::after {
   content: '';
   position: absolute;
@@ -5045,8 +5031,7 @@ body.is-sorting-spots #mobileSheetFooterTools,
 #appHeader #syncStatusPillBtn,
 #appHeader #datePickerDropdownBtn,
 #appHeader #dateHoursStatusBtn,
-#appHeader #roleSwitcherPillBtn,
-#appHeader #headerShareBtn {
+#appHeader #roleSwitcherPillBtn {
   background: rgba(15, 23, 42, 0.055) !important;
   border: 1px solid rgba(15, 23, 42, 0.075) !important;
   box-shadow: inset 0 1px 2px rgba(15, 23, 42, 0.06), inset 0 -0.5px 0 rgba(255, 255, 255, 0.65) !important;
@@ -5064,13 +5049,6 @@ body.is-sorting-spots #mobileSheetFooterTools,
 #appHeader .rb-caret {
   opacity: 0.68;
   transition: transform var(--dur-fast) var(--ease-ios-spring), opacity 160ms ease;
-}
-#appHeader #headerShareBtn {
-  color: var(--ink-primary) !important;
-}
-#appHeader #headerShareBtn svg {
-  color: var(--ink-secondary) !important;
-  opacity: 0.88;
 }
 #appHeader #syncStatusPillBtn[aria-expanded="true"],
 #appHeader #datePickerDropdownBtn[aria-expanded="true"],
@@ -5090,8 +5068,7 @@ body.is-sorting-spots #mobileSheetFooterTools,
 body.is-memory-mode #appHeader #syncStatusPillBtn,
 body.is-memory-mode #appHeader #datePickerDropdownBtn,
 body.is-memory-mode #appHeader #dateHoursStatusBtn,
-body.is-memory-mode #appHeader #roleSwitcherPillBtn,
-body.is-memory-mode #appHeader #headerShareBtn {
+body.is-memory-mode #appHeader #roleSwitcherPillBtn {
   background: rgba(120, 82, 40, 0.075) !important;
   border-color: rgba(120, 82, 40, 0.10) !important;
 }
@@ -5105,8 +5082,7 @@ body.is-memory-mode #appHeader #roleSwitcherPillBtn[aria-expanded="true"] {
   #appHeader #syncStatusPillBtn:hover:not([aria-expanded="true"]),
   #appHeader #datePickerDropdownBtn:hover:not([aria-expanded="true"]),
   #appHeader #dateHoursStatusBtn:hover:not([aria-expanded="true"]),
-  #appHeader #roleSwitcherPillBtn:hover:not([aria-expanded="true"]),
-  #appHeader #headerShareBtn:hover {
+  #appHeader #roleSwitcherPillBtn:hover:not([aria-expanded="true"]) {
     background: rgba(255, 255, 255, 0.52) !important;
   }
 }
@@ -5842,8 +5818,7 @@ body.is-sorting-spots .route-connector-slot,
 .rb-header-social {
   flex-shrink: 0 !important;
 }
-#appHeader #roleSwitcherPillBtn,
-#appHeader #headerShareBtn {
+#appHeader #roleSwitcherPillBtn {
   height: 31px !important;
   min-height: 31px !important;
   padding: 0 10px !important;
@@ -5866,8 +5841,7 @@ body.is-sorting-spots .route-connector-slot,
 body.is-memory-mode #headerDateModule {
   background: rgba(120, 82, 40, 0.075) !important;
 }
-body.is-memory-mode #appHeader #roleSwitcherPillBtn,
-body.is-memory-mode #appHeader #headerShareBtn {
+body.is-memory-mode #appHeader #roleSwitcherPillBtn {
   background: rgba(120, 82, 40, 0.075) !important;
   border-color: rgba(120, 82, 40, 0.10) !important;
   color: #78350F !important;
@@ -5882,8 +5856,7 @@ body.is-memory-mode #appHeader #syncStatusPillBtn[aria-expanded="true"] {
 @media (hover: hover) and (pointer: fine) {
   #appHeader #datePickerDropdownBtn:hover:not([aria-expanded="true"]),
   #appHeader #dateHoursStatusBtn:hover:not([aria-expanded="true"]),
-  #appHeader #roleSwitcherPillBtn:hover:not([aria-expanded="true"]),
-  #appHeader #headerShareBtn:hover {
+  #appHeader #roleSwitcherPillBtn:hover:not([aria-expanded="true"]) {
     background: rgba(255, 255, 255, 0.55) !important;
   }
 }

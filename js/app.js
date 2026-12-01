@@ -9843,14 +9843,6 @@ function updateMobileSheetSummary() {
       }
     }
 
-    function copyShareUrl() {
-      if (copyTextToClipboard(window.location.href)) {
-        showStatusPill('已複製雙人共編網址', 1800, 'success');
-      } else {
-        showStatusPill('無法自動複製網址，請從網址列複製', 2200, 'warning');
-      }
-    }
-
     // 離開目前房間：關閉舊房間監聽並重置背景同步追蹤
     function detachCurrentRoom() {
       if (db && state.roomId) {
@@ -13286,7 +13278,6 @@ function updateMobileSheetSummary() {
       confirmShareQuickImport,
       copyCurrentSpotPhone,
       copyItineraryText,
-      copyShareUrl,
       createNewRoom,
       escapeHtml,
       fitAllMapMarkers,
