@@ -85,3 +85,13 @@ Zero-Build 原生 HTML / CSS / ES Modules 行動端 PWA（雙人即時共編約�
   - **底部厚重操作列**：`peek` 態操作列按鈕高度為 `54px`（圓潤厚實底緣投影），於 `#mobileSheetActionRow` 隨抽屜形變進度連續過渡至 `44px`（絕不於拖曳期以 `data-detent` 鎖死），`#mobileSheetFloatHeader` 採 `contain: layout style` 鎖定隔離不影響清單排版。
   - **排序 Z 軸空間景深**：排序期間禁止對 `#mobileSheetHandle` 與背景疊加第二層模糊；採四層 Z 軸透視（Z-1 環境無模糊縮退 `scale(0.945)` ＋ 純 GPU 壓光幕 `#sortStageAmbientVeil` → Z0 白瓷托盤前浮長距立體投影 → Z-0.2 內凹卡槽 → Z+1 指尖浮空卡）。
   - **回憶模式與彈窗淨化**：`body.is-memory-mode` 全套覆寫暖香檳金頂欄／漸層／凹槽／暖琥珀主鈕與唯讀鎖定；行程櫃健康時隱藏「後端正常」並以垃圾桶圖示區隔移出紀錄與關閉彈窗；店名套用 `text-wrap: pretty`。
+
+<!-- BATCH-6-POLISH-HOVER-FENCE -->
+- **Batch 6 修正條款（排序景深穿幫修復 ＋ 房間彈窗淨化 ＋ 詳情頁減法 ＋ 全站 hover 防護）**：
+  - **排序單層壓光幕**：排序期間僅 `#sortStageAmbientVeil` 作為唯一環境壓光幕（鋪滿 `#mobileSheetSurface` 含頂部圓角）；`#sortDepthScrim` 與抽屜 `::before/::after` 暗帶已停用。退後選擇器錨定 `#mobileSheetExpandedBody > :not(#spotList)`，嚴禁再以 `#mobilePaneList` 為錨點（會連同托盤一併壓暗）；桌機端壓光幕掛載於 `#spotListSection`。
+  - **後端按鈕僅離線顯示**：`#backendHealthBtn` 預設 `is-backend-healthy` 隱藏，僅 `offline` 態顯示「連線異常・重試」；房間彈窗列表移除鈕採垃圾桶圖示，不與關閉 `×` 撞符號。
+  - **詳情頁收斂**：`#microCardTitle` 固定為「店家資訊」（覆寫 Batch 2 的動態店名標題，店名由輪播承擔）；`#microCardFooterRow` 僅於讀取中或資料缺漏時顯示，正常態不出現同步文案；導航收斂為單一主鍵（未選偏好顯示「在地圖中開啟」並於點擊時詢問，選完同一手勢開啟），次選圖資與「更新店家資訊」收進 `#spotActionMenuPopover` 的 `⋯` 選單（`.rb-spot-action-detail-only`，清單卡片隱藏）；留言列為內嵌 34px 圓箭頭的一體化膠囊。
+  - **回憶模式唯讀雙重鎖**：CSS 覆寫之外，`toggleSpotCheck`／`toggleVote`／`optimizeRouteOrder` 入口皆以 `isMemoryReadOnly()` 攔截；選擇器必須對應實際 DOM（清單 `[data-card-vote-btn]`、詳情 `#menuVoteBtn`／`#menuCheckBtn`），勿再使用不存在的 `toggleSpotVote`／`.rb-vote-pill` 作為鎖定目標。
+  - **選擇器錨點紅線**：`data-detent` 掛載於 `#spotListSection`，CSS 歸零鎖一律以 `#spotListSection[data-detent="…"]` 書寫，勿寫 `#mobileSheetSurface[data-detent]`。
+  - **Hover 媒體防護**：所有 `:hover` 規則必須包於 `@media (hover: hover) and (pointer: fine)` 內（`tokens.css` 與 `components.css` 不得有裸露 `:hover`），避免觸控裝置黏滯態；新增 hover 樣式時一併包裹，勿改動規則內色值。
+
