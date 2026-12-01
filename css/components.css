@@ -345,11 +345,8 @@
   left: 50%;
   width: 1px;
   margin-left: -0.5px;
-  background-image: linear-gradient(to bottom, rgba(15, 23, 42, 0.22) 46%, rgba(15, 23, 42, 0) 0%);
-  background-size: 1px 6px;
-  background-repeat: repeat-y;
-  -webkit-mask-image: linear-gradient(to bottom, #000 0%, #000 18%, transparent 24%, transparent 76%, #000 82%, transparent 98%);
-  mask-image: linear-gradient(to bottom, #000 0%, #000 18%, transparent 24%, transparent 76%, #000 82%, transparent 98%);
+  background: linear-gradient(to bottom, rgba(15, 23, 42, 0.08) 0%, rgba(15, 23, 42, 0.26) 50%, rgba(15, 23, 42, 0.08) 100%);
+  border-radius: 999px;
   transform-origin: top center;
   transform: scaleY(0);
   opacity: 0;
@@ -4784,7 +4781,7 @@ body.is-memory-mode #mobileSheetTuckedRim {
 }
 #spotList [data-spot-id] h3,
 .rb-card-title {
-  text-wrap: pretty;
+  text-wrap: balance;
 }
 
 /* === BATCH-6-POLISH-AND-HOVER-FENCE === */
@@ -4850,4 +4847,31 @@ body.is-memory-mode #mobileSheetTuckedRim {
   position: absolute;
   inset: -5px;
   border-radius: 999px;
+}
+
+/* === TOUCH-HIT-AREA：視覺尺寸維持原狀，僅以透明 ::after 外擴手指點擊熱區（日曆切換、關閉、分享、角色） === */
+[aria-label="上個月"],
+[aria-label="下個月"] {
+  position: relative;
+  overflow: visible;
+}
+[aria-label="上個月"]::after,
+[aria-label="下個月"]::after,
+[aria-label="關閉日曆"]::after {
+  content: '';
+  position: absolute;
+  inset: -8px;
+}
+[aria-label="關閉日曆"] {
+  position: relative;
+}
+#headerShareBtn,
+#roleSwitcherPillBtn {
+  position: relative;
+}
+#headerShareBtn::after,
+#roleSwitcherPillBtn::after {
+  content: '';
+  position: absolute;
+  inset: -7px 0;
 }
