@@ -24,7 +24,8 @@ import {
   onVisibilityChange,
   prefersReducedMotion,
   triggerHaptic,
-  setReorderLock
+  setReorderLock,
+  isReorderLocked
 } from './vrr-physics.js';
 
 import { createBottomSheetController } from './sheet.js';
@@ -7396,6 +7397,7 @@ function updateMobileSheetSummary() {
       const optimizeBtn = document.getElementById('optimizeRouteBtn');
       const mobileOptimizeBtn = document.getElementById('mobileOptimizeRouteBtn');
       if (!listEl) return;
+      if (isReorderLocked() || listEl.classList.contains('rb-sort-mode')) return;
 
       if (countEl) countEl.textContent = String(state.spots.length);
       if (mobileBadgeEl) mobileBadgeEl.textContent = String(state.spots.length);
@@ -10622,6 +10624,26 @@ function updateMobileSheetSummary() {
       let deferredSortCommitTimer = null;
       let pendingSortCommit = false;
       let unsubscribeSortCommitIdle = null;
+      let sortExitClassTimer = null;
+      let trayRemoveTimer = null;
+
+      const clearSortExitTransitionState = (immediateCleanup) => {
+        if (sortExitClassTimer) {
+          clearTimeout(sortExitClassTimer);
+          sortExitClassTimer = null;
+        }
+        document.body.classList.remove('is-exiting-sort');
+        if (trayRemoveTimer) {
+          clearTimeout(trayRemoveTimer);
+          trayRemoveTimer = null;
+        }
+        if (immediateCleanup) {
+          const strayTray = document.getElementById('sortTrayBackdrop');
+          if (strayTray && !listEl.classList.contains('rb-sort-mode')) strayTray.remove();
+          const strayVeil = document.getElementById('sortStageAmbientVeil');
+          if (strayVeil && !document.body.classList.contains('is-sorting-spots')) strayVeil.remove();
+        }
+      };
 
       const getAllSpotRows = () => Array.from(listEl.querySelectorAll(':scope > [data-spot-id]'));
       const getIncludedRows = () => Array.from(listEl.querySelectorAll(':scope > [data-spot-section="included"]'));
@@ -11013,7 +11035,8 @@ function updateMobileSheetSummary() {
         const sc = (session && session.sc) || workbenchScroller || lastScroller;
         dropArm();
         clearTransients(false);
-        removeTray();
+        clearSortExitTransitionState(true);
+        removeTray(true);
         listEl.classList.remove('rb-sort-mode', 'is-workbench-idle', 'is-workbench-scrollable');
         document.body.classList.remove('is-sorting-spots');
         if (sc && sc.el) sc.el.style.overflowAnchor = '';
@@ -11027,7 +11050,7 @@ function updateMobileSheetSummary() {
         setMotionBusy('accordion-drag', false);
       };
 
-      // ---------- Batch 9 方向 A Z 軸環境壓光幕：行動端改掛載於 #mobileSheetSurface 內層（零露地圖、純 GPU opacity） ----------
+      // ---------- Z 軸環境聚光壓光幕：行動端掛載於 #mobileSheetSurface 內層（純 GPU opacity，雙 rAF 保證進場動畫不跳幀） ----------
       const ensureStageVeil = () => {
         const isMobile = isMobileSheetViewport();
         const host = isMobile
@@ -11040,7 +11063,13 @@ function updateMobileSheetSummary() {
           veil.id = 'sortStageAmbientVeil';
           veil.setAttribute('aria-hidden', 'true');
           host.insertBefore(veil, host.firstChild);
-          requestAnimationFrame(() => veil.classList.add('is-visible'));
+          requestAnimationFrame(() => {
+            requestAnimationFrame(() => {
+              if (veil.isConnected && document.body.classList.contains('is-sorting-spots')) {
+                veil.classList.add('is-visible');
+              }
+            });
+          });
         } else {
           if (veil.parentElement !== host) {
             host.insertBefore(veil, host.firstChild);
@@ -11056,13 +11085,14 @@ function updateMobileSheetSummary() {
           if (veil.isConnected && !document.body.classList.contains('is-sorting-spots')) {
             veil.remove();
           }
-        }, 240);
+        }, 250);
       };
 
-      // ---------- 獨立浮起托盤（含左側標題 ＋ 右側輕量「完成」膠囊） ----------
+      // ---------- 獨立浮起托盤（含左側標題 ＋ 右側輕量「完成」膠囊；進出雙向錯相動畫） ----------
       const ensureTray = () => {
         const rows = getIncludedRows();
         if (rows.length === 0) return;
+        clearSortExitTransitionState(false);
         ensureStageVeil();
         let tray = document.getElementById('sortTrayBackdrop');
         if (!tray) {
@@ -11082,7 +11112,16 @@ function updateMobileSheetSummary() {
             });
           }
           listEl.insertBefore(tray, listEl.firstChild);
-          requestAnimationFrame(() => tray.classList.add('is-visible'));
+          requestAnimationFrame(() => {
+            requestAnimationFrame(() => {
+              if (tray.isConnected && listEl.classList.contains('rb-sort-mode')) {
+                tray.classList.add('is-visible');
+              }
+            });
+          });
+        } else {
+          tray.classList.remove('is-exiting');
+          tray.classList.add('is-visible');
         }
         const listRect = listEl.getBoundingClientRect();
         const lastRect = rows[rows.length - 1].getBoundingClientRect();
@@ -11090,11 +11129,26 @@ function updateMobileSheetSummary() {
         tray.style.height = `${Math.round(height)}px`;
         updateTrayHeaderStatus();
       };
-      const removeTray = () => {
+      const removeTray = (immediate) => {
         removeStageVeil();
         const tray = document.getElementById('sortTrayBackdrop');
         if (!tray) return;
-        tray.remove();
+        if (trayRemoveTimer) {
+          clearTimeout(trayRemoveTimer);
+          trayRemoveTimer = null;
+        }
+        if (immediate) {
+          tray.remove();
+          return;
+        }
+        tray.classList.remove('is-visible');
+        tray.classList.add('is-exiting');
+        trayRemoveTimer = setTimeout(() => {
+          trayRemoveTimer = null;
+          if (tray.isConnected && !listEl.classList.contains('rb-sort-mode')) {
+            tray.remove();
+          }
+        }, 230);
       };
 
       // ---------- 智慧進場框景：短清單完整入框零裁切，長清單貼合手指不溢空 ----------
@@ -11275,12 +11329,18 @@ function updateMobileSheetSummary() {
             if (sid) firstTopMap.set(sid, r.getBoundingClientRect().top);
           });
 
+          clearSortExitTransitionState(false);
+          document.body.classList.add('is-exiting-sort');
           listEl.classList.add('is-connectors-blooming');
           listEl.classList.remove('rb-sort-mode', 'is-workbench-idle', 'is-workbench-scrollable');
           document.body.classList.remove('is-sorting-spots');
-          removeTray();
+          removeTray(false);
           removeFloatLayer(true);
           setReorderLock(false);
+          sortExitClassTimer = setTimeout(() => {
+            sortExitClassTimer = null;
+            document.body.classList.remove('is-exiting-sort');
+          }, 300);
 
           if (activeRow && anchorCenterBefore !== null && sc && sc.el) {
             const newRect = activeRow.getBoundingClientRect();
@@ -11622,6 +11682,7 @@ function updateMobileSheetSummary() {
       };
       window.isSortWorkbenchActive = () => (phase !== 'idle' || listEl.classList.contains('rb-sort-mode'));
       window.finishSortExitAnimations = () => {
+        clearSortExitTransitionState(true);
         if (activeSortExitAnims.length > 0) {
           const anims = activeSortExitAnims.slice();
           activeSortExitAnims = [];

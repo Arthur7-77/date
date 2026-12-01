@@ -136,3 +136,8 @@ Zero-Build 原生 HTML / CSS / ES Modules 行動端 PWA（雙人即時共編約�
   - **導航鈕文字框與高光柔化**：`#mobileSheetActionRow .morph-label` 改用 `inline-flex` ＋ `line-height: 1.32 !important; padding: 2px 0 !important;` 解放下伸部裁切；`.lg-btn-dark::before`（含 `.is-dock-morphing`）收斂至 `inset: 1px 1px 42% 1px` 三段柔光漸層。
   - **導航動態島復原與三處速度感統一**：`setNavProvider` 移除 `index.html` 與 `chooseNavProviderFromPrompt` 的 `silent: true` 并改由 `syncNavProviderUI({ skipSlider: true })` 避免 `roleNavSpring` 搶跑；`syncRoleNavSlider` 支援首次淡入展開與速度導向微延展；`syncSegmentedIndicator` 針對交通方式滑塊加入跨項方向性水銀形變；`sheet.js` `setExpandedPane` 強化 `SNAPPY_SPRING` 初速繼承與 `playIndicatorMagneticCapture()` 磁吸咬合。
   - **巡檢細節**：`getCurrentRoomName()` 同步節日＋城市標題；`fitAllMapMarkers()` 行動端 `right: 64` 避讓右側工具膠囊；`#headerDateModule` 左緣光學切齊上方標題；`cleanStreetAddress()` 剝除路名前 `XX里`；行動端視口補齊 `100dvh` 漸進增強。
+
+<!-- BATCH-11-SORT-Z-AXIS-DEPTH -->
+- **Batch 11 修正條款（排序四層 Z 軸空間景深 ＋ 進出雙向過渡 ＋ 渲染互斥鎖）**：
+  - **四層 Z 軸透視階層**：Z-2 遠景 `body.is-sorting-spots #mobileSheetScrim` 設 `opacity: 0.34 !important`、`#appHeader` 設 `opacity: 0.34 !important; transform: translate3d(0, -6px, 0) scale(0.945)`；Z-1 `#mobileSheetSurface` 採冷石板霧藍單層毛玻璃（`rgba(206, 217, 231, 0.80)` ＋ `blur(22px) saturate(180%)`）、`#sortStageAmbientVeil` 採中心清透 `0.02` 至邊緣 `0.34` 聚光燈漸層，候選區與頁尾工具列縮退 `translate3d(0, 6px, 0) scale(0.93)`、`opacity: 0.20`；Z0 `#sortTrayBackdrop` 行動端收斂 `left/right: -5px` 留出暗角邊框、白瓷漸層 ＋ 30ms 錯相升起，`#spotList.rb-sort-mode > .rb-sort-trough` 深化為 `rgba(15, 23, 42, 0.068)` ＋雙向內陰影；Z+1 `.rb-sort-float-body` 採純白與 `0 26px 52px -8px` 雙層深影。
+  - **雙向過渡與渲染互斥鎖**：`renderSpotList()` 於 `isReorderLocked() || rb-sort-mode` 期間跳過重繪避免背景資料回填銷毀托盤與凹槽；進出工作台以雙 `requestAnimationFrame` 與 `body.is-exiting-sort`／`#sortTrayBackdrop.is-exiting` 確保雙向純 GPU 過渡，並在 `finishSortExitAnimations()` 保留 0ms 抽屜接管讓道。

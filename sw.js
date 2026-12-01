@@ -1,6 +1,6 @@
 // 極簡放行型 Service Worker（Zero-API-Overhead Pass-Through Shell SW）
 // 僅輕量快取同源靜態殼層（Network-First），所有外部地圖／資料庫／解析 API 100% 原生直通不干預
-const CACHE_NAME = 'date-map-shell-v49';
+const CACHE_NAME = 'date-map-shell-v50';
 
 const SHELL_ASSETS = [
   './',
