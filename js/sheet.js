@@ -307,12 +307,14 @@ export function createBottomSheetController(deps) {
       if (p <= 0.52) {
         n.tools.style.opacity = '1';
         n.tools.style.transform = 'translate3d(0, 0, 0) scale(1)';
+        n.tools.style.visibility = 'visible';
         n.tools.classList.remove('is-hidden-tools');
       } else {
         const rawU = Math.min(1, (p - 0.52) / 0.26);
         const easedU = 1 - (1 - rawU) * (1 - rawU);
         n.tools.style.opacity = Math.max(0, 1 - easedU).toFixed(3);
         n.tools.style.transform = `translate3d(0, ${(easedU * 6).toFixed(2)}px, 0) scale(${(1 - easedU * 0.08).toFixed(3)})`;
+        n.tools.style.visibility = rawU >= 0.98 ? 'hidden' : 'visible';
         n.tools.classList.toggle('is-hidden-tools', rawU > 0.35);
       }
     }
@@ -473,6 +475,8 @@ export function createBottomSheetController(deps) {
   let tuckDownAccum = 0;
   let tuckUpAccum = 0;
   let floatBackOn = false;
+  let lastScrolledState = false;
+  let scrollSyncRafId = 0;
 
   function setActionsTucked(next) {
     const v = Boolean(next);
@@ -491,37 +495,41 @@ export function createBottomSheetController(deps) {
     tuckUpAccum = 0;
   }
 
-  function trackActionsTuck() {
+  function trackActionsTuck(stInput) {
     const n = getNodes();
     if (!n.scrollBody || !isMobileViewport()) return;
-    const st = Math.max(0, n.scrollBody.scrollTop);
+    const st = typeof stInput === 'number' ? stInput : Math.max(0, n.scrollBody.scrollTop);
     const delta = st - tuckLastScrollTop;
     tuckLastScrollTop = st;
 
-    // 頂部保護背板：內容捲入操作群組下方時才淡入（僅於 4px 門檻跨越時寫入一次）
     const backOn = st > 4;
+    let nextTucked = null;
+
+    if (detent === 'peek' || st <= 12) {
+      if (actionsTucked) nextTucked = false;
+      tuckDownAccum = 0;
+      tuckUpAccum = 0;
+    } else if (delta > 0) {
+      tuckDownAccum += delta;
+      tuckUpAccum = 0;
+      if (!actionsTucked && st > 28 && tuckDownAccum >= 18) nextTucked = true;
+    } else if (delta < 0) {
+      tuckUpAccum += -delta;
+      tuckDownAccum = 0;
+      // 僅在實際需要判斷是否觸底回彈時才讀取 scrollHeight，且置於任何 DOM 寫入之前避免強制重排
+      if (actionsTucked && tuckUpAccum >= 20) {
+        const maxScroll = n.scrollBody.scrollHeight - n.scrollBody.clientHeight;
+        if (st < maxScroll - 12) nextTucked = false;
+      }
+    }
+
+    // 頂部保護背板與收合狀態寫入集中於 DOM 讀取之後
     if (backOn !== floatBackOn && n.floatHeader) {
       floatBackOn = backOn;
       n.floatHeader.style.setProperty('--float-back-op', backOn ? '1' : '0');
     }
-
-    if (detent === 'peek' || st <= 12) {
-      if (actionsTucked) setActionsTucked(false);
-      tuckDownAccum = 0;
-      tuckUpAccum = 0;
-      return;
-    }
-    if (delta === 0) return;
-    if (delta > 0) {
-      tuckDownAccum += delta;
-      tuckUpAccum = 0;
-      if (!actionsTucked && st > 28 && tuckDownAccum >= 18) setActionsTucked(true);
-    } else {
-      tuckUpAccum += -delta;
-      tuckDownAccum = 0;
-      const maxScroll = n.scrollBody.scrollHeight - n.scrollBody.clientHeight;
-      // 避開 iOS 撞底橡皮筋回彈（scrollTop 由超出底端折返）誤觸展開
-      if (actionsTucked && st < maxScroll - 12 && tuckUpAccum >= 20) setActionsTucked(false);
+    if (nextTucked !== null) {
+      setActionsTucked(nextTucked);
     }
   }
 
@@ -541,9 +549,12 @@ export function createBottomSheetController(deps) {
     const st = Math.max(0, n.scrollBody.scrollTop);
     savedScrollTop[expandedPane] = st;
     const scrolled = st > 4;
-    if (n.handle) n.handle.classList.toggle('has-scrolled', scrolled);
-    if (n.stickyTop) n.stickyTop.classList.toggle('has-scrolled', scrolled);
-    trackActionsTuck();
+    trackActionsTuck(st);
+    if (scrolled !== lastScrolledState) {
+      lastScrolledState = scrolled;
+      if (n.handle) n.handle.classList.toggle('has-scrolled', scrolled);
+      if (n.stickyTop) n.stickyTop.classList.toggle('has-scrolled', scrolled);
+    }
   }
 
   function updateHintLabel(targetDetent, immediate) {
@@ -867,8 +878,10 @@ export function createBottomSheetController(deps) {
     cancelScrollToTop();
     spring.stop();
     paneSpring.stop();
+    if (scrollSyncRafId) { cancelAnimationFrame(scrollSyncRafId); scrollSyncRafId = 0; }
     actionsTucked = false;
     floatBackOn = false;
+    lastScrolledState = false;
     detent = 'peek';
     lastBarMode = '';
     const n = getNodes();
@@ -889,13 +902,14 @@ export function createBottomSheetController(deps) {
     if (n.surface) {
       n.surface.classList.remove('is-full-lifted', 'is-actions-tucked');
     }
+    if (n.handle) n.handle.classList.remove('has-scrolled');
     if (n.stickyTop) n.stickyTop.classList.remove('has-scrolled');
     setMapFrozen(false);
     if (n.mapStage) n.mapStage.style.transform = '';
     if (n.scrim) { n.scrim.style.opacity = '0'; n.scrim.style.pointerEvents = 'none'; }
     if (n.header) { n.header.style.transform = ''; }
     if (n.headerFrost) { n.headerFrost.style.opacity = '0'; }
-    if (n.tools) { n.tools.style.opacity = ''; n.tools.style.transform = ''; n.tools.classList.remove('is-hidden-tools'); }
+    if (n.tools) { n.tools.style.opacity = ''; n.tools.style.transform = ''; n.tools.style.visibility = ''; n.tools.classList.remove('is-hidden-tools'); }
     applyScrollPad(n.scrollBody, false);
     if (n.actionRow) {
       n.actionRow.removeAttribute('data-bar-mode');
@@ -907,8 +921,8 @@ export function createBottomSheetController(deps) {
     if (indicator) indicator.classList.remove('is-liquid-moving');
     const paneList = document.getElementById('mobilePaneList');
     const paneDetail = document.getElementById('mobilePaneDetail');
-    if (paneList) { paneList.style.transform = ''; paneList.style.opacity = ''; }
-    if (paneDetail) { paneDetail.style.transform = ''; paneDetail.style.opacity = ''; }
+    if (paneList) { paneList.style.transform = ''; paneList.style.opacity = ''; paneList.classList.remove('is-inactive-pane'); }
+    if (paneDetail) { paneDetail.style.transform = ''; paneDetail.style.opacity = ''; paneDetail.classList.remove('is-inactive-pane'); }
     document.body.classList.remove('mobile-sheet-expanded');
     document.body.removeAttribute('data-sheet-detent');
   }
@@ -1304,13 +1318,23 @@ export function createBottomSheetController(deps) {
     bindVerticalDrag(n.floatHeader, null);
     bindVerticalDrag(n.scrollBody, n.scrollBody);
     if (n.scrollBody) {
-      n.scrollBody.addEventListener('scroll', () => syncScrollHairline(), { passive: true });
+      n.scrollBody.addEventListener('scroll', () => {
+        if (scrollSyncRafId) return;
+        scrollSyncRafId = requestAnimationFrame(() => {
+          scrollSyncRafId = 0;
+          syncScrollHairline();
+        });
+      }, { passive: true });
       n.scrollBody.addEventListener('wheel', cancelScrollToTop, { passive: true });
     }
     window.addEventListener('resize', () => handleViewportResize(false), { passive: true });
     window.addEventListener('orientationchange', () => setTimeout(() => handleViewportResize(true), 120), { passive: true });
 
     if (isMobileViewport()) {
+      const paneList = document.getElementById('mobilePaneList');
+      const paneDetail = document.getElementById('mobilePaneDetail');
+      if (paneList) paneList.classList.toggle('is-inactive-pane', expandedPane !== 'list');
+      if (paneDetail) paneDetail.classList.toggle('is-inactive-pane', expandedPane !== 'detail');
       refreshMetrics();
       snapToDetent('peek', 0, { immediate: true, recenterMap: false });
     }

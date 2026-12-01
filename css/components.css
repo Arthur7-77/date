@@ -295,7 +295,6 @@
   opacity: 0;
   transform: scale(0.65);
   pointer-events: none;
-  will-change: transform, opacity;
 }
 .rb-toggle-icon-wrap[data-ripple-tone="ok"] .rb-toggle-ripple,
 .rb-checkbox-wrap[data-ripple-tone="ok"] .rb-toggle-ripple {
@@ -303,7 +302,6 @@
 }
 .rb-toggle-svg {
   transform-origin: center center;
-  will-change: transform;
 }
 .rb-cb-svg {
   position: absolute;
@@ -350,7 +348,6 @@
   transform-origin: top center;
   transform: scaleY(0);
   opacity: 0;
-  will-change: transform, opacity;
   transition:
     transform 240ms var(--ease-ios-fluid) 0ms,
     opacity 220ms var(--ease-ios-fluid) 0ms;
@@ -379,7 +376,6 @@
   opacity: 0;
   transform: translate3d(0, -5px, 0);
   pointer-events: none;
-  will-change: transform, opacity;
   transition:
     opacity 220ms var(--ease-ios-fluid) 0ms,
     transform 240ms var(--ease-ios-fluid) 0ms,
@@ -758,7 +754,15 @@
 /* 長清單 content-visibility: auto 節能加速 ＋ 排序模式立即停用護欄（確保 FLIP 座標 100% 精準） */
 #spotList > [data-spot-id] {
   content-visibility: auto;
-  contain-intrinsic-size: auto 128px;
+  contain-intrinsic-size: auto none auto 156px;
+}
+#spotList > [data-spot-id][data-spot-section="included"] {
+  contain-intrinsic-size: auto none auto 200px;
+}
+@supports not (content-visibility: auto) {
+  #spotList > [data-spot-id] {
+    contain: layout style;
+  }
 }
 #spotList.rb-sort-mode > [data-spot-id],
 body.is-sorting-spots #spotList > [data-spot-id] {
@@ -2688,6 +2692,10 @@ body.is-map-frozen .pin-badge {
     -webkit-tap-highlight-color: transparent;
   }
 
+  body > footer {
+    display: none !important;
+  }
+
   /* 靜態液態玻璃外殼 #1：頂部懸浮標題列（精準貼齊 env(safe-area-inset-top) 正下方） */
   #appHeader {
     position: fixed !important;
@@ -3019,15 +3027,23 @@ body.is-map-frozen .pin-badge {
     transform-origin: top center;
     transform: translate3d(0, 0, 0);
     opacity: 1 !important;
+    visibility: visible;
     will-change: transform;
     transition:
       transform 260ms cubic-bezier(0.22, 1, 0.36, 1),
       opacity 180ms ease-out,
-      scale 180ms ease-out !important;
+      scale 180ms ease-out,
+      visibility 0s linear 0ms !important;
   }
   #mobileSheetSurface.is-actions-tucked #mobileSheetFloatHeader {
     transform: translate3d(0, calc(-100% - 8px), 0);
     pointer-events: none;
+    visibility: hidden;
+    transition:
+      transform 260ms cubic-bezier(0.22, 1, 0.36, 1),
+      opacity 180ms ease-out,
+      scale 180ms ease-out,
+      visibility 0s linear 260ms !important;
   }
   /* 夾層微光縫（Tucked Shelf Rim Glow）：操作列收進標題欄後方時，於標題欄下緣浮現 3 色夾層透光（零 backdrop-filter） */
   #mobileSheetTuckedRim {
@@ -3402,6 +3418,7 @@ body.is-map-frozen .pin-badge {
     height: 0 !important;
     overflow: hidden !important;
     pointer-events: none !important;
+    visibility: hidden;
   }
 
   #mobileSheetExpandedBody {
@@ -4478,6 +4495,7 @@ body.is-sorting-spots #mobileSheetFloatHeader {
   opacity: 0 !important;
   filter: none !important;
   pointer-events: none !important;
+  visibility: hidden !important;
 }
 body.is-sorting-spots #mobileSheetTuckedRim {
   opacity: 0 !important;
