@@ -35,6 +35,8 @@ let detailCarousel = null;
 let sheetController = null;
 let lastRenderedDetailSpotId = null;
 let mapFocusDebounceTimer = null;
+let isMapFrozenByFullSheet = false;
+let pendingMapRenderAfterUnfreeze = false;
 
 function scheduleMapFocus(spot, immediate) {
   if (mapFocusDebounceTimer) {
@@ -42,6 +44,10 @@ function scheduleMapFocus(spot, immediate) {
     mapFocusDebounceTimer = null;
   }
   if (!spot) return;
+  if (isMapFrozenByFullSheet) {
+    pendingMapRenderAfterUnfreeze = true;
+    return;
+  }
   const run = () => {
     mapFocusDebounceTimer = null;
     const detent = isMobileSheetViewport()
@@ -8920,6 +8926,10 @@ function updateMobileSheetSummary() {
 
     function focusSpotPairOnActiveMap(spot, detentOverride) {
       if (!spot) return;
+      if (isMapFrozenByFullSheet) {
+        pendingMapRenderAfterUnfreeze = true;
+        return;
+      }
       const pair = parseCoordPair(spot.coords);
       if (!pair) return;
       const map = activeMapEngine === 'google' ? gmapInstance : mapInstance;
@@ -10335,7 +10345,7 @@ function updateMobileSheetSummary() {
     // ==========================================
     // 11.3 站點清單 grip 把手排序引擎（全域手勢互斥鎖 ＋ 固定覆蓋層浮空卡 ＋ 磁吸落槽）
     // ==========================================
-    function reorderIncludedByIds(orderedIncludedIds) {
+    function applyReorderedIncludedOrderOnly(orderedIncludedIds) {
       if (!Array.isArray(orderedIncludedIds) || orderedIncludedIds.length < 2) return false;
       const byId = new Map();
       (state.spots || []).forEach((s) => { if (s && s.checked) byId.set(s.id, s); });
@@ -10349,6 +10359,12 @@ function updateMobileSheetSummary() {
       const candidates = state.spots.filter((s) => s && !s.checked);
       state.spots = [...newIncluded, ...candidates];
       if (lastOrderBeforeOptimize) clearUndoOptimizeState(true);
+      updateMobileSheetSummary();
+      return true;
+    }
+
+    function reorderIncludedByIds(orderedIncludedIds) {
+      if (!applyReorderedIncludedOrderOnly(orderedIncludedIds)) return false;
       renderAll();
       saveState();
       return true;
@@ -10414,6 +10430,10 @@ function updateMobileSheetSummary() {
       let outsideTap = null;
       let suppressOutsideClickTimer = null;
       let suppressOutsideClick = false;
+      let activeSortExitAnims = [];
+      let deferredSortCommitTimer = null;
+      let pendingSortCommit = false;
+      let unsubscribeSortCommitIdle = null;
 
       const getAllSpotRows = () => Array.from(listEl.querySelectorAll(':scope > [data-spot-id]'));
       const getIncludedRows = () => Array.from(listEl.querySelectorAll(':scope > [data-spot-section="included"]'));
@@ -10472,24 +10492,58 @@ function updateMobileSheetSummary() {
       const trayTopViewportOf = (s) => (slotCenterOf(s, 0) - s.rowH / 2 - TRAY_HEADER_H);
       const trayBottomViewportOf = (s) => (slotCenterOf(s, s.count - 1) + s.rowH / 2 + TRAY_PAD_BOTTOM);
 
-      // ---------- 純 GPU FLIP 群組動畫（零重排） ----------
-      const playFlip = (rows, firstTopMap, durationMs) => {
+      // ---------- 純 GPU FLIP 群組動畫（批次讀寫分離 ＋ 視口裁剪，零強制同步重排） ----------
+      const playFlip = (rows, firstTopMap, durationMs, opts) => {
         if (!rows || !firstTopMap || firstTopMap.size === 0 || prefersReducedMotion()) return;
+        const o = opts || {};
         const dur = durationMs || 280;
-        rows.forEach((row) => {
+        const viewportOnly = Boolean(o.viewportOnly);
+        const trackExit = Boolean(o.trackExit);
+        let visTop = 0;
+        let visBottom = window.innerHeight || 844;
+        if (viewportOnly && o.scrollerEl && typeof o.scrollerEl.getBoundingClientRect === 'function') {
+          const sr = o.scrollerEl.getBoundingClientRect();
+          visTop = Math.max(0, sr.top);
+          visBottom = Math.min(visBottom, sr.bottom);
+        }
+        const pad = 48;
+        const reads = [];
+        for (let i = 0; i < rows.length; i++) {
+          const row = rows[i];
           const sid = row.getAttribute('data-spot-id');
-          if (!sid || !firstTopMap.has(sid) || typeof row.animate !== 'function') return;
-          const deltaY = firstTopMap.get(sid) - row.getBoundingClientRect().top;
-          if (Math.abs(deltaY) < 0.8) return;
+          if (!sid || !firstTopMap.has(sid) || typeof row.animate !== 'function') continue;
+          const oldTop = firstTopMap.get(sid);
+          const rect = row.getBoundingClientRect();
+          const deltaY = oldTop - rect.top;
+          if (Math.abs(deltaY) < 0.8) continue;
+          if (viewportOnly) {
+            const oldBottom = oldTop + rect.height;
+            const inOld = oldBottom >= (visTop - pad) && oldTop <= (visBottom + pad);
+            const inNew = rect.bottom >= (visTop - pad) && rect.top <= (visBottom + pad);
+            if (!inOld && !inNew) continue;
+          }
+          reads.push({ row, deltaY });
+        }
+        for (let i = 0; i < reads.length; i++) {
+          const { row, deltaY } = reads[i];
           row.getAnimations().forEach((a) => a.cancel());
-          row.animate(
+          const anim = row.animate(
             [
               { transform: `translate3d(0, ${deltaY.toFixed(1)}px, 0)` },
               { transform: 'translate3d(0, 0, 0)' }
             ],
             { duration: dur, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' }
           );
-        });
+          if (trackExit) {
+            activeSortExitAnims.push(anim);
+            const drop = () => {
+              const idx = activeSortExitAnims.indexOf(anim);
+              if (idx >= 0) activeSortExitAnims.splice(idx, 1);
+            };
+            anim.onfinish = drop;
+            anim.oncancel = drop;
+          }
+        }
       };
 
       const currentTranslateY = (el) => {
@@ -10787,8 +10841,9 @@ function updateMobileSheetSummary() {
 
       // ---------- Z 軸環境壓光幕（純 GPU opacity 淡入，零雙層模糊、零抽屜 transform 衝突） ----------
       const ensureStageVeil = () => {
-        const host = isMobileSheetViewport()
-          ? document.getElementById('mobileSheetSurface')
+        const isMobile = isMobileSheetViewport();
+        const host = isMobile
+          ? document.body
           : document.getElementById('spotListSection');
         if (!host) return;
         let veil = document.getElementById('sortStageAmbientVeil');
@@ -10796,9 +10851,14 @@ function updateMobileSheetSummary() {
           veil = document.createElement('div');
           veil.id = 'sortStageAmbientVeil';
           veil.setAttribute('aria-hidden', 'true');
-          host.insertBefore(veil, host.firstChild);
+          if (isMobile) host.appendChild(veil);
+          else host.insertBefore(veil, host.firstChild);
           requestAnimationFrame(() => veil.classList.add('is-visible'));
         } else {
+          if (veil.parentElement !== host) {
+            if (isMobile) host.appendChild(veil);
+            else host.insertBefore(veil, host.firstChild);
+          }
           veil.classList.add('is-visible');
         }
       };
@@ -11051,15 +11111,54 @@ function updateMobileSheetSummary() {
           phase = 'idle';
           setMotionBusy('accordion-drag', false);
 
-          const changed = !options.discard && reorderIncludedByIds(orderedIds);
-          playFlip(getAllSpotRows(), firstTopMap, 320);
+          const changed = !options.discard && applyReorderedIncludedOrderOnly(orderedIds);
+          if (changed) updateBadges();
+          playFlip(getAllSpotRows(), firstTopMap, 350, {
+            viewportOnly: true,
+            trackExit: true,
+            scrollerEl: sc && sc.el
+          });
 
           bloomTimer = setTimeout(() => {
             bloomTimer = null;
             listEl.classList.remove('is-connectors-blooming');
-          }, 55);
+          }, 110);
 
           if (changed) {
+            pendingSortCommit = true;
+            if (deferredSortCommitTimer) {
+              clearTimeout(deferredSortCommitTimer);
+              deferredSortCommitTimer = null;
+            }
+            const flushSortCommit = () => {
+              if (!pendingSortCommit) return;
+              if (isMotionBusy()) {
+                if (!unsubscribeSortCommitIdle) {
+                  unsubscribeSortCommitIdle = onMotionIdle(() => {
+                    if (unsubscribeSortCommitIdle) {
+                      unsubscribeSortCommitIdle();
+                      unsubscribeSortCommitIdle = null;
+                    }
+                    flushSortCommit();
+                  });
+                }
+                return;
+              }
+              pendingSortCommit = false;
+              renderSpotList();
+              renderTimeline();
+              renderPreview({ skipCarouselSync: true, animateContent: false });
+              if (!isMapFrozenByFullSheet) {
+                renderMapMarkers();
+              } else {
+                pendingMapRenderAfterUnfreeze = true;
+              }
+              saveState();
+            };
+            deferredSortCommitTimer = setTimeout(() => {
+              deferredSortCommitTimer = null;
+              flushSortCommit();
+            }, 380);
             showStatusPill('已更新站點順序並重算路線', 1450, 'ok');
           }
         } catch {
@@ -11336,6 +11435,40 @@ function updateMobileSheetSummary() {
         return true;
       };
       window.isSortWorkbenchActive = () => (phase !== 'idle' || listEl.classList.contains('rb-sort-mode'));
+      window.finishSortExitAnimations = () => {
+        if (activeSortExitAnims.length > 0) {
+          const anims = activeSortExitAnims.slice();
+          activeSortExitAnims = [];
+          anims.forEach((a) => {
+            try { a.finish(); } catch (_) { try { a.cancel(); } catch (__) {} }
+          });
+        }
+        if (bloomTimer) {
+          clearTimeout(bloomTimer);
+          bloomTimer = null;
+          listEl.classList.remove('is-connectors-blooming');
+        }
+        if (deferredSortCommitTimer) {
+          clearTimeout(deferredSortCommitTimer);
+          deferredSortCommitTimer = null;
+        }
+        if (pendingSortCommit && !unsubscribeSortCommitIdle) {
+          unsubscribeSortCommitIdle = onMotionIdle(() => {
+            if (unsubscribeSortCommitIdle) {
+              unsubscribeSortCommitIdle();
+              unsubscribeSortCommitIdle = null;
+            }
+            if (!pendingSortCommit) return;
+            pendingSortCommit = false;
+            renderSpotList();
+            renderTimeline();
+            renderPreview({ skipCarouselSync: true, animateContent: false });
+            if (!isMapFrozenByFullSheet) renderMapMarkers();
+            else pendingMapRenderAfterUnfreeze = true;
+            saveState();
+          });
+        }
+      };
 
       listEl.addEventListener('pointerdown', onPointerDown);
       listEl.addEventListener('contextmenu', (e) => {
@@ -12531,8 +12664,17 @@ function updateMobileSheetSummary() {
       const doPrewarm = () => {
         if (detailCarousel) detailCarousel.refreshMetrics();
         if (sheetController) sheetController.refreshMetrics();
+        const surfaceEl = document.getElementById('mobileSheetSurface');
+        const firstCards = Array.from(document.querySelectorAll('#spotList > [data-spot-id]')).slice(0, 5);
+        const warmTargets = [surfaceEl, ...firstCards].filter(Boolean);
+        warmTargets.forEach((el) => { el.style.willChange = 'transform'; });
+        requestAnimationFrame(() => {
+          requestAnimationFrame(() => {
+            firstCards.forEach((el) => { el.style.willChange = ''; });
+            if (surfaceEl) surfaceEl.style.willChange = '';
+          });
+        });
         const prewarmEls = [
-          document.getElementById('mobilePaneDetail'),
           document.getElementById('spotModal'),
           document.getElementById('shareQuickImportModal'),
           document.getElementById('statusMicroPill')
@@ -12594,8 +12736,27 @@ function updateMobileSheetSummary() {
             }
           }
         },
+        onBeforeSheetDragStart() {
+          if (typeof window.finishSortExitAnimations === 'function') {
+            window.finishSortExitAnimations();
+          }
+        },
         onMapFreezeChange(frozen) {
-          if (frozen) cancelActiveMapCamera();
+          isMapFrozenByFullSheet = Boolean(frozen);
+          if (isMapFrozenByFullSheet) {
+            cancelActiveMapCamera();
+            if (mapInstance && activeMapEngine === 'leaflet') {
+              try { mapInstance.dragging?.disable(); mapInstance.scrollWheelZoom?.disable(); } catch (_) {}
+            }
+          } else {
+            if (mapInstance && activeMapEngine === 'leaflet') {
+              try { mapInstance.dragging?.enable(); mapInstance.scrollWheelZoom?.enable(); } catch (_) {}
+            }
+            if (pendingMapRenderAfterUnfreeze) {
+              pendingMapRenderAfterUnfreeze = false;
+              renderMapMarkers();
+            }
+          }
         },
         onPaneChanged(pane) {
           closeSpotActionMenu();

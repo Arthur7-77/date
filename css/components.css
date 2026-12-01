@@ -755,6 +755,7 @@
 #spotList > [data-spot-id] {
   content-visibility: auto;
   contain-intrinsic-size: auto none auto 156px;
+  contain: layout style;
 }
 #spotList > [data-spot-id][data-spot-section="included"] {
   contain-intrinsic-size: auto none auto 200px;
@@ -2424,10 +2425,10 @@ html.is-lg-scrubbing #spotModalScrollBody {
   touch-action: none;
 }
 /* 0Hz 節能休眠：抽屜進 FULL 停穩時凍結地圖互動與標點動畫（嚴禁使用 display: none） */
-body.is-map-frozen #interactiveMap {
+#interactiveMap[data-map-frozen="1"] {
   pointer-events: none !important;
 }
-body.is-map-frozen .pin-badge {
+#interactiveMap[data-map-frozen="1"] .pin-badge {
   animation: none !important;
   transition: none !important;
 }
@@ -2922,7 +2923,7 @@ body.is-map-frozen .pin-badge {
     box-shadow: var(--rim-light), 0 -10px 30px rgba(15, 23, 42, 0.10);
     overflow: hidden;
     transform-origin: center top;
-    transition: transform 360ms var(--ease-ios-fluid), opacity 360ms var(--ease-ios-fluid), box-shadow 260ms var(--ease-ios-fluid), border-top-color 260ms var(--ease-ios-fluid);
+    transition: transform 360ms var(--ease-ios-fluid), opacity 360ms var(--ease-ios-fluid);
   }
   /* 全開態前景浮起光感：柔和加深頂緣環境影與銳利純白反光邊，拉開前後景對比 */
   #mobileSheetSurface.is-full-lifted {
@@ -3395,6 +3396,7 @@ body.is-map-frozen .pin-badge {
   }
   #mobilePaneList.is-inactive-pane,
   #mobilePaneDetail.is-inactive-pane {
+    content-visibility: hidden !important;
     height: 0 !important;
     overflow: hidden !important;
     pointer-events: none !important;
@@ -3836,8 +3838,7 @@ body.is-map-frozen .pin-badge {
   background: #FFFFFF;
   transition:
     scale 200ms cubic-bezier(0.22, 1, 0.36, 1),
-    opacity 200ms cubic-bezier(0.22, 1, 0.36, 1),
-    box-shadow 200ms cubic-bezier(0.22, 1, 0.36, 1);
+    opacity 200ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 /* Jiggle 微抖動（±0.6deg 錯相微擺，純 GPU transform；退遠縮放改用獨立 scale 屬性，與 rotate 動畫可並存） */
 @keyframes rbSortJiggle {
@@ -3861,14 +3862,12 @@ body.is-map-frozen .pin-badge {
 #spotList.rb-sort-mode .rb-sort-trough .rb-spot-card {
   animation: none !important;
 }
-/* 候選區與分隔標頭：靜態遠景真模糊（固定半徑 4px，一次性套用，不逐幀改寫）＋ 退入景深 */
+/* 候選區與分隔標頭：純 GPU 退入景深（零 blur） */
 #spotList.rb-sort-mode [data-spot-section="candidate"],
 #spotList.rb-sort-mode #candidateSectionDivider {
-  filter: blur(2.5px) brightness(0.95);
-  scale: 0.97;
+  filter: none;
   transform-origin: center top;
   pointer-events: none !important;
-  transition: scale 200ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 /* 獨立浮起托盤：#spotList 保持扁平 DOM，托盤為絕對定位背板（z-index: 0，不攔截指標），已納入站點以 z-index: 2 浮於其上 */
@@ -3919,7 +3918,7 @@ body.is-map-frozen .pin-badge {
 
 /* 會說話的動態落點槽：內部居中顯示即時情境文案；跨站時槽緣浮現柔和珊瑚微光；近距磁吸時內圈微亮並微幅收束 */
 #spotList.rb-sort-mode .rb-sort-trough {
-  transition: box-shadow 160ms cubic-bezier(0.22, 1, 0.36, 1), scale 160ms cubic-bezier(0.22, 1, 0.36, 1);
+  transition: scale 160ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 #spotList.rb-sort-mode .rb-sort-trough > .rb-sort-trough-label {
   position: absolute;
@@ -4876,4 +4875,140 @@ body.is-memory-mode #mobileSheetTuckedRim {
   content: '';
   position: absolute;
   inset: -7px 0;
+}
+
+/* === BATCH-5-1-QUIET-JEWELRY-AND-FLOATING-SORT === */
+
+/* 1. 排序工作台：獨立懸浮視窗 ＋ 周圍徑向羽化暗角（行動端外殼透明退隱，消除頂部空灰橫條） */
+@media (max-width: 767px) {
+  body.is-sorting-spots #mobileSheetSurface {
+    background: transparent !important;
+    border-top-color: transparent !important;
+    box-shadow: none !important;
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+  }
+  body.is-sorting-spots #mobileSheetScrim {
+    opacity: 0 !important;
+    pointer-events: none !important;
+  }
+  #sortStageAmbientVeil {
+    position: fixed;
+    inset: 0;
+    z-index: 28;
+    border-radius: 0;
+    background: radial-gradient(
+      ellipse 76% 58% at 50% 48%,
+      rgba(15, 23, 42, 0.06) 0%,
+      rgba(15, 23, 42, 0.24) 56%,
+      rgba(15, 23, 42, 0.46) 100%
+    );
+    opacity: 0;
+    pointer-events: none;
+    will-change: opacity;
+    transition: opacity 240ms cubic-bezier(0.22, 1, 0.36, 1);
+  }
+  #sortStageAmbientVeil.is-visible {
+    opacity: 1;
+    pointer-events: auto;
+  }
+}
+@media (min-width: 768px) {
+  #sortStageAmbientVeil {
+    background: radial-gradient(
+      ellipse 80% 62% at 50% 48%,
+      rgba(15, 23, 42, 0.06) 0%,
+      rgba(15, 23, 42, 0.24) 56%,
+      rgba(15, 23, 42, 0.44) 100%
+    );
+  }
+}
+body.is-sorting-spots #mobileSheetExpandedBody > :not(#spotList):not(:has(#spotList)),
+body.is-sorting-spots #mobileSheetFooterTools,
+#spotList.rb-sort-mode > :not(#sortTrayBackdrop):not([data-spot-section="included"]) {
+  opacity: 0.18 !important;
+}
+#sortTrayBackdrop {
+  border: 1.5px solid rgba(255, 255, 255, 0.98) !important;
+  box-shadow:
+    inset 0 1.5px 0 #FFFFFF,
+    0 32px 68px -12px rgba(15, 23, 42, 0.38),
+    0 12px 28px -6px rgba(15, 23, 42, 0.20) !important;
+  transform: scale(0.965) translate3d(0, 10px, 0);
+}
+#sortTrayBackdrop.is-visible {
+  transform: scale(1) translate3d(0, 0, 0);
+  opacity: 1;
+}
+
+/* 2. Quiet Jewelry 頂部 #appHeader 去框降噪（僅開啟氣泡時原地亮起輕量白瓷選中框） */
+#appHeader .rb-header-glass-chip,
+#headerDateModule,
+#headerDateModule #datePickerDropdownBtn,
+#headerDateModule #dateHoursStatusBtn {
+  background: transparent !important;
+  border-color: transparent !important;
+  box-shadow: none !important;
+}
+#appHeader .rb-header-glass-chip::before {
+  opacity: 0;
+}
+#appHeader .rb-caret {
+  opacity: 0.45;
+  transition: transform var(--dur-fast) var(--ease-ios-spring), opacity 160ms ease;
+}
+#headerDateModule .rb-date-pill-sep {
+  background: rgba(15, 23, 42, 0.14);
+  height: 10px;
+}
+#appHeader .rb-dropdown-trigger[aria-expanded="true"] {
+  background: rgba(255, 255, 255, 0.92) !important;
+  border: 1px solid rgba(255, 255, 255, 0.98) !important;
+  box-shadow:
+    inset 0 1px 0 #FFFFFF,
+    0 2px 8px -2px rgba(15, 23, 42, 0.12),
+    0 0 0 0.5px rgba(15, 23, 42, 0.08) !important;
+  opacity: 1 !important;
+}
+#appHeader .rb-dropdown-trigger[aria-expanded="true"] .rb-caret {
+  opacity: 0.88;
+}
+body.is-memory-mode #appHeader .rb-dropdown-trigger[aria-expanded="true"] {
+  background: rgba(255, 253, 249, 0.94) !important;
+}
+@media (hover: hover) and (pointer: fine) {
+  #appHeader .rb-dropdown-trigger:hover:not([aria-expanded="true"]) {
+    background: rgba(255, 255, 255, 0.42) !important;
+  }
+}
+#headerShareBtn {
+  background: rgba(15, 23, 42, 0.05) !important;
+  border: 1px solid rgba(15, 23, 42, 0.06) !important;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.55) !important;
+  color: var(--ink-secondary) !important;
+}
+#headerShareBtn svg {
+  color: var(--ink-secondary) !important;
+  opacity: 0.82;
+}
+@media (hover: hover) and (pointer: fine) {
+  #headerShareBtn:hover {
+    background: rgba(255, 255, 255, 0.68) !important;
+    color: var(--ink-primary) !important;
+  }
+}
+
+/* 3. 展開態 + 新增地點 收斂為清透白瓷玻璃按鈕（實心珊瑚紅專留給 Peek 態 + 圓珠） */
+@media (max-width: 767px) {
+  #mobileSheetActionRow[data-bar-mode="half"] #mobilePrimaryAddSpotBtn,
+  #mobileSheetActionRow[data-bar-mode="full"] #mobilePrimaryAddSpotBtn {
+    background: var(--lg-light-primary-bg) !important;
+    border: 1px solid var(--lg-light-primary-border) !important;
+    box-shadow: var(--lg-light-primary-shadow) !important;
+    color: var(--accent-primary) !important;
+  }
+  #mobileSheetActionRow[data-bar-mode="half"] #mobilePrimaryAddSpotBtn::before,
+  #mobileSheetActionRow[data-bar-mode="full"] #mobilePrimaryAddSpotBtn::before {
+    background: var(--lg-light-primary-sheen) !important;
+  }
 }

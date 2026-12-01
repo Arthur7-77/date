@@ -86,6 +86,13 @@ Zero-Build 原生 HTML / CSS / ES Modules 行動端 PWA（雙人即時共編約�
   - **排序 Z 軸空間景深**：排序期間禁止對 `#mobileSheetHandle` 與背景疊加第二層模糊（已移除舊版 `filter: blur` 與 `scale: 0.97`）；採四層 Z 軸透視（Z-1 環境無模糊縮退 `scale(0.955)` ＋ `:not(#spotList):not(:has(#spotList))` 祖先免疫 ＋ 純 GPU 壓光幕 `#sortStageAmbientVeil` → Z0 白瓷托盤前浮 `scale(0.97) -> 1` 長距立體投影 → Z-0.2 內凹卡槽 → Z+1 指尖浮空卡）。
   - **回憶模式與彈窗淨化**：`body.is-memory-mode` 全套覆寫暖香檳金頂欄／漸層／凹槽／暖琥珀主鈕與唯讀鎖定，`toggleMemoryEditUnlock()` 同步呼叫 `renderSpotList()` 更新摘要文案；行程櫃健康時隱藏「後端正常」並以垃圾桶圖示區隔移出紀錄與關閉彈窗；店名套用 `text-wrap: pretty`。
 
+<!-- BATCH-5-1-PERF-FLOATING-SORT-QUIET-HEADER -->
+- **Batch 5.1 效能與靜謐精修條款**：
+  - **視口快取與局部凍結**：`js/sheet.js` 快取 `cachedViewportW / cachedViewportH / cachedIsMobile`，嚴禁於 `touchmove` / `rAF` / `scroll` 讀取 `window.innerWidth`；`setMapFrozen()` 改為操作 `#interactiveMap[data-map-frozen="1"]`，禁止切換 `document.body` class 觸發全頁 `UpdateLayoutTree`。
+  - **非作用中分頁凍結**：`#mobilePaneDetail.is-inactive-pane` 套用 `content-visibility: hidden !important`，僅於水平滑動鎖軸、點擊詳情分頁或觸碰 `清單｜詳情` 滑塊時提前喚醒並同步詳情。
+  - **獨立懸浮排序與 0ms 抽屜讓道**：行動端進入排序時 `#sortStageAmbientVeil` 掛載於 `document.body` 呈現周圍徑向羽化暗角、`#mobileSheetSurface` 全透明退隱；退出僅對視口內可見卡片執行 `350ms` FLIP，並延後完整重繪與 `saveState()`；若使用者於退場期間抓住抽屜，`onBeforeSheetDragStart` 立即呼叫 `window.finishSortExitAnimations()` 讓道。
+  - **Quiet Jewelry 頂欄與展開主鈕**：`#appHeader` 四顆控制項常態去框（僅 `aria-expanded="true"` 亮起白瓷底框），`#headerShareBtn` 收斂為輕量低對比樣式；展開態（`half`/`full`）`#mobilePrimaryAddSpotBtn` 採清透白瓷玻璃按鈕＋珊瑚紅字，實心珊瑚紅專留 `peek` 態 `+` 圓珠。
+
 <!-- BATCH-6-POLISH-HOVER-FENCE -->
 - **Batch 6 修正條款（排序景深穿幫修復 ＋ 房間彈窗淨化 ＋ 詳情頁減法 ＋ 全站 hover 防護）**：
   - **排序單層壓光幕**：排序期間僅 `#sortStageAmbientVeil` 作為唯一環境壓光幕（鋪滿 `#mobileSheetSurface` 含頂部圓角）；`#sortDepthScrim` 與抽屜 `::before/::after` 暗帶已停用。退後選擇器錨定 `#mobileSheetExpandedBody > :not(#spotList)`，嚴禁再以 `#mobilePaneList` 為錨點（會連同托盤一併壓暗）；桌機端壓光幕掛載於 `#spotListSection`。
