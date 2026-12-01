@@ -857,7 +857,10 @@ export function createBottomSheetController(deps) {
 
     if (track) {
       // 永久維持 translate3d 合成層，停下後亦絕不改回 transform: none
-      track.style.transform = `translate3d(${(-rawP * stepPx).toFixed(2)}px, 0, 0)`;
+      const trackP = isSwipeSource
+        ? rawP
+        : (rawP < 0 ? -Math.min(0.012, -rawP * 0.25) : (rawP > 1 ? 1 + Math.min(0.012, (rawP - 1) * 0.25) : rawP));
+      track.style.transform = `translate3d(${(-trackP * stepPx).toFixed(2)}px, 0, 0)`;
     }
 
     // 方案 A：退場微暗（1 -> 0.85）、進場提亮（0.85 -> 1），絕不縮放面板文字
@@ -942,11 +945,13 @@ export function createBottomSheetController(deps) {
     if (prefersReducedMotion()) return;
     const lens = document.querySelector('#mobileExpandedTabIndicator > .rb-lens-glass');
     if (!lens || typeof lens.animate !== 'function') return;
+    lens.style.transformOrigin = 'center center';
+    lens.style.transform = 'scale3d(1, 1, 1)';
     lens.getAnimations().forEach((a) => a.cancel());
     lens.animate(
       [
-        { transform: 'scale3d(0.88, 0.90, 1)', offset: 0 },
-        { transform: 'scale3d(1.025, 1.025, 1)', offset: 0.52 },
+        { transform: 'scale3d(0.90, 0.92, 1)', offset: 0 },
+        { transform: 'scale3d(1.02, 1.02, 1)', offset: 0.52 },
         { transform: 'scale3d(1, 1, 1)', offset: 1 }
       ],
       { duration: 220, easing: 'cubic-bezier(0.22, 1, 0.36, 1)', fill: 'none' }
@@ -990,6 +995,7 @@ export function createBottomSheetController(deps) {
 
     const targetP = nextPane === 'detail' ? 1 : 0;
     const paneGuideToken = scrollAnimToken;
+    let shouldCaptureOnSettle = false;
     const finalizePaneSettle = () => {
       if (paneList) paneList.classList.toggle('is-inactive-pane', nextPane !== 'list');
       if (paneDetail) paneDetail.classList.toggle('is-inactive-pane', nextPane !== 'detail');
@@ -999,6 +1005,10 @@ export function createBottomSheetController(deps) {
         syncScrollHairline();
       }
       applySwipeProgress(targetP, 0, false);
+      if (shouldCaptureOnSettle) {
+        shouldCaptureOnSettle = false;
+        playIndicatorMagneticCapture();
+      }
       if (isMobileViewport() && nextPane === 'detail' && opts.guideToInfoCard && detent !== 'peek' && paneGuideToken === scrollAnimToken) {
         guideDetailToInfoCard(paneChanged ? 20 : 130);
       }
@@ -1020,6 +1030,7 @@ export function createBottomSheetController(deps) {
       // 飛行期間雙頁皆保持可見以完整呈現 1:1 休眠↔喚醒景深與 18px 縫隙
       if (paneList) paneList.classList.remove('is-inactive-pane');
       if (paneDetail) paneDetail.classList.remove('is-inactive-pane');
+      shouldCaptureOnSettle = true;
 
       let lastVal = paneProgress;
       let lastNow = performance.now();
@@ -1032,6 +1043,8 @@ export function createBottomSheetController(deps) {
       paneSpring.start({
         from: paneProgress,
         to: targetP,
+        stiffness: SNAPPY_SPRING.stiffness,
+        damping: opts.fromSwipe ? SNAPPY_SPRING.damping : SHEET_PHYSICS.paneDamping,
         velocity: initialVelPPerSec,
         onHighFreq: (pVal, velPPerSec) => {
           const now = performance.now();

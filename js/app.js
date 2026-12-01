@@ -875,7 +875,13 @@ function updateMobileSheetSummary() {
 
     function getCurrentRoomName() {
       const custom = state.roomName && String(state.roomName).trim();
-      return custom || deriveCurrentTripTitle() || '約會行程';
+      if (custom) return custom;
+      const holiday = resolveHolidayForDate(state.plannedDate);
+      if (holiday) {
+        const topCity = detectTripCityName(state.spots);
+        return topCity ? `${holiday.title} · ${topCity}` : holiday.title;
+      }
+      return deriveCurrentTripTitle() || '約會行程';
     }
 
     function ensureFirebaseDb() {
@@ -1948,7 +1954,7 @@ function updateMobileSheetSummary() {
       if (provider !== 'google' && provider !== 'apple') return;
       const nextFn = pendingNavProviderCallback;
       pendingNavProviderCallback = null;
-      setNavProvider(provider, { silent: true });
+      setNavProvider(provider);
       const modal = document.getElementById('navProviderPromptModal');
       if (modal) closeUnifiedModal(modal);
       // 必須於同一同步點擊事件內呼叫，防止 iOS Safari / 行動瀏覽器攔截 window.open
@@ -1997,14 +2003,16 @@ function updateMobileSheetSummary() {
     let roleNavThumbX = 0;
     let roleNavInitialized = false;
 
-    function syncRoleNavSlider(animate) {
+    function syncRoleNavSlider(animate, velocityHint, options) {
       const track = document.getElementById('roleNavTrack');
       const thumb = document.getElementById('roleNavSliderThumb');
       if (!track || !thumb) return;
+      const opts = options || {};
       const chosen = hasChosenNavProvider();
       if (!chosen) {
         roleNavSpring.stop();
         thumb.classList.remove('is-visible');
+        thumb.style.transformOrigin = 'center center';
         roleNavInitialized = false;
         return;
       }
@@ -2014,27 +2022,53 @@ function updateMobileSheetSummary() {
         ? Math.max(0, track.clientWidth - thumb.offsetWidth - 6)
         : 0;
       if (travel <= 0) {
+        thumb.style.transformOrigin = 'center center';
         thumb.style.transform = isApple ? 'translate3d(100%, 0, 0)' : 'translate3d(0, 0, 0)';
         return;
       }
       const targetX = isApple ? travel : 0;
-      if (animate && roleNavInitialized && Math.abs(roleNavThumbX - targetX) > 0.5 && !prefersReducedMotion()) {
+      if (animate && (!roleNavInitialized || opts.firstSelection) && !prefersReducedMotion()) {
+        roleNavSpring.stop();
+        roleNavThumbX = targetX;
+        thumb.style.transformOrigin = 'center center';
+        thumb.style.transform = `translate3d(${targetX.toFixed(2)}px, 0, 0) scale3d(1, 1, 1)`;
+        if (typeof thumb.animate === 'function') {
+          thumb.getAnimations().forEach((a) => a.cancel());
+          thumb.animate(
+            [
+              { transform: `translate3d(${targetX.toFixed(2)}px, 0, 0) scale3d(0.92, 0.92, 1)`, opacity: 0 },
+              { transform: `translate3d(${targetX.toFixed(2)}px, 0, 0) scale3d(1, 1, 1)`, opacity: 1 }
+            ],
+            { duration: 220, easing: 'cubic-bezier(0.22, 1, 0.36, 1)', fill: 'none' }
+          );
+        }
+      } else if (animate && roleNavInitialized && Math.abs(roleNavThumbX - targetX) > 0.5 && !prefersReducedMotion()) {
+        const fromX = roleNavThumbX;
+        const dir = targetX > fromX ? 1 : -1;
+        thumb.style.transformOrigin = dir > 0 ? 'left center' : 'right center';
         roleNavSpring.start({
-          from: roleNavThumbX,
+          from: fromX,
           to: targetX,
-          onHighFreq: (x) => {
+          velocity: Number(velocityHint) || (dir * 220),
+          onHighFreq: (x, vel) => {
             roleNavThumbX = x;
-            thumb.style.transform = `translate3d(${x.toFixed(2)}px, 0, 0)`;
+            const velNorm = Math.min(1, Math.abs(Number(vel) || 0) / 1100);
+            const sx = 1 + 0.08 * velNorm;
+            const sy = 1 - 0.03 * velNorm;
+            thumb.style.transformOrigin = (vel || dir) >= 0 ? 'left center' : 'right center';
+            thumb.style.transform = `translate3d(${x.toFixed(2)}px, 0, 0) scale3d(${sx.toFixed(4)}, ${sy.toFixed(4)}, 1)`;
           },
           onSettle: () => {
             roleNavThumbX = targetX;
-            thumb.style.transform = `translate3d(${targetX.toFixed(2)}px, 0, 0)`;
+            thumb.style.transformOrigin = 'center center';
+            thumb.style.transform = `translate3d(${targetX.toFixed(2)}px, 0, 0) scale3d(1, 1, 1)`;
           }
         });
       } else {
         roleNavSpring.stop();
         roleNavThumbX = targetX;
-        thumb.style.transform = `translate3d(${targetX.toFixed(2)}px, 0, 0)`;
+        thumb.style.transformOrigin = 'center center';
+        thumb.style.transform = `translate3d(${targetX.toFixed(2)}px, 0, 0) scale3d(1, 1, 1)`;
       }
       roleNavInitialized = true;
     }
@@ -2046,8 +2080,9 @@ function updateMobileSheetSummary() {
       const changed = !wasChosen || localNavProvider !== provider;
       localNavProvider = provider;
       safeSetStorage(NAV_PROVIDER_STORAGE_KEY, provider);
-      syncNavProviderUI();
-      syncRoleNavSlider(true);
+      syncNavProviderUI({ skipSlider: true });
+      const velocityHint = wasChosen ? (provider === 'apple' ? 240 : -240) : 0;
+      syncRoleNavSlider(true, velocityHint, { firstSelection: !wasChosen });
       const activeSpot = state.spots.find(s => s.id === state.selectedId) || state.spots[0] || null;
       syncDetailPrimaryMapLink(activeSpot, provider);
       if (changed) {
@@ -2055,14 +2090,15 @@ function updateMobileSheetSummary() {
         if (!opts.silent) {
           showStatusPill(
             provider === 'apple' ? '預設導航：Apple 地圖' : '預設導航：Google 地圖',
-            1500,
-            'neutral'
+            1600,
+            'ok'
           );
         }
       }
     }
 
-    function syncNavProviderUI() {
+    function syncNavProviderUI(options) {
+      const opts = options || {};
       const activeProvider = getNavProvider();
       const isApple = activeProvider === 'apple';
 
@@ -2100,7 +2136,9 @@ function updateMobileSheetSummary() {
           ? (isApple ? 'Apple 導航' : 'Google 導航')
           : '開始導航';
       }
-      syncRoleNavSlider(false);
+      if (!opts.skipSlider) {
+        syncRoleNavSlider(false);
+      }
     }
 
     function buildPlaceIdLookupUrl(title, placeId) {
@@ -7824,6 +7862,7 @@ function updateMobileSheetSummary() {
         }
       }
       s = s.replace(/^[\s,，、-]+/, '').trim();
+      s = s.replace(/^[\u4e00-\u9fff]{1,4}里(?![鎮鄉市區])(?=\s*[\u4e00-\u9fff0-9]+(?:路|街|大道|段|巷|弄))/, '').trim();
       return s;
     }
 
@@ -9115,7 +9154,7 @@ function updateMobileSheetSummary() {
         return;
       }
       const pad = mobileInsets
-        ? { top: mobileInsets.top + 14, right: 24, bottom: mobileInsets.bottom + 20, left: 24 }
+        ? { top: mobileInsets.top + 14, right: 64, bottom: mobileInsets.bottom + 20, left: 24 }
         : { top: 45, right: 45, bottom: 45, left: 45 };
       const cam = computeBoundsCamera(coords, document.getElementById('interactiveMap'), pad, fitMaxZoom);
       animate(map, cam.lat, cam.lng, cam.zoom, 600);
@@ -11867,7 +11906,9 @@ function updateMobileSheetSummary() {
         const left = activeBtn.offsetLeft;
         if (w > 0) {
           const prevLeft = indicator.dataset.lastLeft;
-          const moved = prevLeft !== undefined && Math.abs(Number(prevLeft) - left) > 1;
+          const prevNum = prevLeft !== undefined ? Number(prevLeft) : NaN;
+          const deltaX = Number.isFinite(prevNum) ? (left - prevNum) : 0;
+          const moved = Number.isFinite(prevNum) && Math.abs(deltaX) > 1;
           indicator.dataset.lastLeft = String(left);
           indicator.style.width = `${w}px`;
           indicator.style.transform = `translate3d(${left}px, 0, 0)`;
@@ -11877,7 +11918,30 @@ function updateMobileSheetSummary() {
             const oldTimer = segmentedLiquidTimers.get(indicator);
             if (oldTimer) clearTimeout(oldTimer);
             indicator.classList.add('is-liquid-moving');
-            playMicroMotion('lens', indicator);
+            if (containerId === 'travelModeSegmented' || containerId === 'mobileTravelModeSegmented') {
+              const lens = indicator.querySelector('.rb-lens-glass') || indicator;
+              if (lens && typeof lens.animate === 'function' && !prefersReducedMotion()) {
+                const distNorm = Math.min(1.25, Math.max(0.85, Math.abs(deltaX) / Math.max(48, w)));
+                const sx = 1 + 0.10 * distNorm;
+                const sy = 1 - 0.10 * Math.min(1.15, distNorm);
+                lens.style.transformOrigin = deltaX > 0 ? 'right center' : 'left center';
+                if (typeof lens.getAnimations === 'function') {
+                  lens.getAnimations().forEach((a) => a.cancel());
+                }
+                const anim = lens.animate(
+                  [
+                    { transform: 'scale3d(1, 1, 1)', offset: 0 },
+                    { transform: `scale3d(${sx.toFixed(3)}, ${sy.toFixed(3)}, 1)`, offset: 0.34 },
+                    { transform: 'scale3d(0.985, 1.015, 1)', offset: 0.74 },
+                    { transform: 'scale3d(1, 1, 1)', offset: 1 }
+                  ],
+                  { duration: 260, easing: 'cubic-bezier(0.22, 1, 0.36, 1)', fill: 'none' }
+                );
+                anim.onfinish = () => { lens.style.transformOrigin = 'center center'; };
+              }
+            } else {
+              playMicroMotion('lens', indicator);
+            }
             const t = setTimeout(() => {
               indicator.classList.remove('is-liquid-moving');
               segmentedLiquidTimers.delete(indicator);
@@ -12968,7 +13032,30 @@ function updateMobileSheetSummary() {
       }
     }
 
+    let pinchZoomGuardBound = false;
+    function initPinchZoomGuard() {
+      if (pinchZoomGuardBound) return;
+      pinchZoomGuardBound = true;
+      const isInsideMap = (target) => Boolean(
+        target && typeof target.closest === 'function' && target.closest('#interactiveMap')
+      );
+      const preventSafariGesture = (e) => {
+        if (isInsideMap(e.target)) return;
+        if (e.cancelable !== false) e.preventDefault();
+      };
+      document.addEventListener('gesturestart', preventSafariGesture, { passive: false, capture: true });
+      document.addEventListener('gesturechange', preventSafariGesture, { passive: false, capture: true });
+      document.addEventListener('touchmove', (e) => {
+        if (!e.touches || e.touches.length <= 1) return;
+        for (let i = 0; i < e.touches.length; i++) {
+          if (isInsideMap(e.touches[i].target)) return;
+        }
+        if (e.cancelable !== false) e.preventDefault();
+      }, { passive: false, capture: true });
+    }
+
     function initUnifiedMotionEngine() {
+      initPinchZoomGuard();
       // 1. 桌機滑鼠微光追蹤（僅限 mouse 指標）
       let spotlightRaf = 0;
       document.addEventListener('pointermove', (e) => {

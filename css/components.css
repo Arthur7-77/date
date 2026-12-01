@@ -2670,6 +2670,8 @@ html.is-lg-scrubbing #spotModalScrollBody {
   body {
     height: 100vh;
     min-height: 100vh;
+    height: 100dvh;
+    min-height: 100dvh;
     overflow: hidden;
     overscroll-behavior: none;
     -webkit-tap-highlight-color: transparent;
@@ -2798,6 +2800,9 @@ html.is-lg-scrubbing #spotModalScrollBody {
     max-width: none !important;
     width: 100vw !important;
     height: 100vh !important;
+    min-height: 100vh !important;
+    height: 100dvh !important;
+    min-height: 100dvh !important;
     pointer-events: none;
   }
   #previewSection {
@@ -2811,6 +2816,7 @@ html.is-lg-scrubbing #spotModalScrollBody {
     inset: 0 !important;
     width: 100vw !important;
     height: 100vh !important;
+    height: 100dvh !important;
     z-index: 1;
     border: none !important;
     pointer-events: auto;
@@ -3208,11 +3214,13 @@ html.is-lg-scrubbing #spotModalScrollBody {
     box-shadow: var(--lg-btn-light-shadow-active) !important;
   }
   #mobileSheetActionRow .morph-label {
-    display: inline-block;
+    display: inline-flex;
+    align-items: center;
     overflow: hidden;
     white-space: nowrap;
     text-overflow: clip;
-    line-height: 1;
+    line-height: 1.32 !important;
+    padding: 2px 0 !important;
   }
   /* 60Hz 連續跟手變形插值（凍結 css/tokens.css 既定材質 Token；半開與全開維持 100% 一致佈局，僅收合 Peek 展開主導航膠囊） */
   #mobileSheetActionRow #mobilePrimaryAddSpotBtn {
@@ -4608,7 +4616,9 @@ body.is-sorting-spots #mobileSheetTuckedRim {
       0 12px 28px -4px rgba(15, 23, 42, 0.40) !important;
   }
   #spotListSection[data-detent="peek"] #mobileSheetActionRow #mobilePrimaryNavBtn .morph-label {
-    display: inline-block !important;
+    display: inline-flex !important;
+    align-items: center !important;
+    height: 100% !important;
     max-width: none !important;
     opacity: 1;
   }
@@ -4647,7 +4657,8 @@ body.is-sorting-spots #mobileSheetTuckedRim {
   #spotListSection[data-detent="full"] #mobileSheetActionRow #mobilePrimaryAddSpotBtn .morph-label,
   #spotListSection[data-detent="half"] #mobileSheetActionRow #mobileOptimizeRouteBtn .morph-label,
   #spotListSection[data-detent="full"] #mobileSheetActionRow #mobileOptimizeRouteBtn .morph-label {
-    display: inline-block !important;
+    display: inline-flex !important;
+    align-items: center !important;
     max-width: none !important;
     opacity: 1;
   }
@@ -5306,6 +5317,10 @@ body.is-memory-mode #appHeader #dateHoursStatusBtn[aria-expanded="true"] {
   #spotListSection[data-detent] #mobileSheetActionRow.is-dock-morphing > button.rb-action-pill::before {
     border-radius: 22px !important;
   }
+  #spotListSection[data-detent] #mobileSheetActionRow.is-dock-morphing #mobilePrimaryNavBtn::before {
+    inset: 1px 1px 42% 1px;
+    background: linear-gradient(180deg, rgba(255, 255, 255, 0.22) 0%, rgba(255, 255, 255, 0.04) 68%, rgba(255, 255, 255, 0) 100%);
+  }
   #spotListSection[data-detent] #mobileSheetActionRow.is-dock-morphing #mobilePrimaryAddSpotBtn {
     left: 0 !important;
     right: auto !important;
@@ -5349,7 +5364,9 @@ body.is-memory-mode #appHeader #dateHoursStatusBtn[aria-expanded="true"] {
   #spotListSection[data-detent] #mobileSheetActionRow.is-dock-morphing #mobilePrimaryAddSpotBtn .morph-label,
   #spotListSection[data-detent] #mobileSheetActionRow.is-dock-morphing #mobileOptimizeRouteBtn .morph-label,
   #spotListSection[data-detent] #mobileSheetActionRow.is-dock-morphing #mobilePrimaryNavBtn .morph-label {
-    display: inline-block !important;
+    display: inline-flex !important;
+    align-items: center !important;
+    height: 100% !important;
     flex-shrink: 0 !important;
     max-width: none !important;
     white-space: nowrap !important;
@@ -5604,17 +5621,17 @@ body.is-memory-mode #headerPopoverPortal #roleSwitcherPopover.rb-role-popover-sh
   color: var(--accent-primary) !important;
 }
 
-/* C. 排序工作台重構：方向 A 原位乾淨抽屜舞台（覆寫 Batch 5.1 透明抽屜露地圖條款 ＋ 零幽靈殘字） */
+/* C. 排序工作台重構：外殼單層冷珍珠毛玻璃 ＋ 聚光燈徑向羽化暗角 ＋ 地圖呼吸感 */
 @media (max-width: 767px) {
   body.is-sorting-spots #mobileSheetSurface {
-    background: rgba(244, 247, 251, 0.98) !important;
+    background: rgba(229, 235, 243, 0.84) !important;
     border-top-color: rgba(255, 255, 255, 0.92) !important;
     box-shadow: 0 -8px 28px -6px rgba(15, 23, 42, 0.14) !important;
-    backdrop-filter: none !important;
-    -webkit-backdrop-filter: none !important;
+    backdrop-filter: blur(22px) saturate(180%) !important;
+    -webkit-backdrop-filter: blur(22px) saturate(180%) !important;
   }
   body.is-sorting-spots #mobileSheetScrim {
-    opacity: 1 !important;
+    opacity: 0.24 !important;
     pointer-events: auto !important;
   }
 }
@@ -5623,7 +5640,7 @@ body.is-memory-mode #headerPopoverPortal #roleSwitcherPopover.rb-role-popover-sh
   inset: 0 !important;
   z-index: 1 !important;
   border-radius: inherit !important;
-  background: rgba(15, 23, 42, 0.14) !important;
+  background: radial-gradient(ellipse 84% 62% at 50% 48%, rgba(15, 23, 42, 0.03) 0%, rgba(15, 23, 42, 0.14) 64%, rgba(15, 23, 42, 0.28) 100%) !important;
   opacity: 0;
   pointer-events: none;
   will-change: opacity;
@@ -5697,13 +5714,16 @@ body.is-sorting-spots .route-connector-slot,
 }
 .rb-spot-card.is-selected::before {
   left: 6px !important;
-  top: 50% !important;
+  top: 16px !important;
   bottom: auto !important;
   width: 3px !important;
-  height: 52% !important;
-  transform: translate3d(0, -50%, 0) !important;
+  height: 28px !important;
+  transform: none !important;
   border-radius: 999px !important;
   background: #F43F5E !important;
+}
+#spotList.rb-sort-mode .rb-spot-card.is-selected::before {
+  display: none !important;
 }
 
 /* D. 頂部主標題放大 ＋ 下方日期｜營業雙段膠囊瘦身退讓 ＋ 右側輔助控制項降重 */
@@ -5866,4 +5886,39 @@ body.is-memory-mode #appHeader #syncStatusPillBtn[aria-expanded="true"] {
   #appHeader #headerShareBtn:hover {
     background: rgba(255, 255, 255, 0.55) !important;
   }
+}
+
+/* === BATCH-10-PINCH-GUARD-VELOCITY-OPTICAL-ALIGN === */
+@media (max-width: 767px) {
+  html,
+  body,
+  #appHeader,
+  #mobileSheetSurface,
+  .rb-modal-backdrop {
+    touch-action: pan-x pan-y;
+  }
+  #interactiveMap {
+    touch-action: none;
+  }
+}
+
+#travelModeSegmented > button,
+#mobileTravelModeSegmented > button {
+  position: relative;
+  z-index: 2;
+}
+#travelModeIndicator.is-liquid-moving,
+#mobileTravelModeIndicator.is-liquid-moving {
+  z-index: 1;
+}
+#travelModeIndicator > .rb-lens-glass,
+#mobileTravelModeIndicator > .rb-lens-glass {
+  transition-property: background-color, border-color, box-shadow;
+}
+
+#appHeader #headerDateModule {
+  margin-left: -4px !important;
+}
+#appHeader #datePickerDropdownBtn {
+  padding-left: 4px !important;
 }
