@@ -1,10 +1,7 @@
 // ============================================================
 // 地點詳情：純 GPU 虛擬無限環形軌道（js/carousel.js — 邊緣放大進場重寫版）
 // 1. 固定 5 槽絕對定位（offset ∈ [-2, +2]），每幀僅寫入 transform 與 opacity（零重排）
-// 2. 連續邊緣縮放浮現插值：
-//      |d| = 0 -> scale(1.00), opacity: 1.00, z-index: 4（正中央 Liquid Glass 主角框）
-//      |d| = 1 -> scale(0.82), opacity: 0.88, z-index: 2（左右預覽鄰站）
-//      |d| = 2 -> scale(0.66), opacity: 0.00, z-index: 1（左右邊緣淡入／淡出）
+// 2. 連續邊緣縮放浮現插值（|d| = 0 / 1 / 2 的 scale、opacity、z-index 規格見 renderFrame）
 // 3. 效能隔離：滑動與彈簧運行期間絕不重繪詳情 DOM 或平移地圖，鎖定目標才回調
 // ============================================================
 
@@ -450,7 +447,6 @@ export function createVirtualRingCarousel(options) {
     const nextItems = (orderedSpots || []).map((s) => ({
       id: s.id,
       name: carouselShortName(s.name || '未命名地點'),
-      fullName: s.name || '未命名地點',
       isIncluded: Boolean(s.checked),
       badge: s.checked ? `#${++incCounter}` : '候選'
     }));
@@ -522,20 +518,6 @@ export function createVirtualRingCarousel(options) {
 
   return {
     sync,
-    refreshMetrics,
-    stepBy(delta) {
-      if (items.length <= 1) return;
-      const step = delta >= 0 ? 1 : -1;
-      animateToVirtualIndex(Math.round(virtualIndex) + step, 0, step);
-    },
-    getState() {
-      return {
-        count: items.length,
-        activeId,
-        virtualIndex,
-        slotWidth: cachedSlotWidth,
-        isCruising
-      };
-    }
+    refreshMetrics
   };
 }

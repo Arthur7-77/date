@@ -20,9 +20,7 @@ import {
   isReorderLocked
 } from './vrr-physics.js';
 
-export { applyRubberBand };
-
-export const SHEET_PHYSICS = {
+const SHEET_PHYSICS = {
   sheetHeightRatio: 0.92,
   skirtPx: 64,
   halfOffsetRatio: 0.46,
@@ -52,7 +50,11 @@ const smoothstep = (t) => {
   return c * c * (3 - 2 * c);
 };
 
-export function resolveTargetSheetDetent(currentY, vy, startDetent, metrics, startY) {
+// 水平切頁／垂直拖曳共用的排除目標（輪播區 ＋ 互動控制項）
+const CAROUSEL_ZONE_SELECTOR = '.detail-carousel-stage, .detail-carousel-wrap, .detail-spot-rail';
+const INTERACTIVE_EXCLUDE_SELECTOR = '[data-drag-grip], .rb-drag-handle, input, textarea, select, .rb-dropdown-panel.is-open';
+
+function resolveTargetSheetDetent(currentY, vy, startDetent, metrics, startY) {
   const m = metrics;
   const v = Number(vy) || 0;
   const originY = typeof startY === 'number'
@@ -93,7 +95,6 @@ export function createBottomSheetController(deps) {
     }
   }
   let detent = 'peek';
-  let progress = 0;
   let currentY = 0;
   let expandedPane = 'list';
   let paneProgress = 0;
@@ -103,7 +104,6 @@ export function createBottomSheetController(deps) {
   let hintSwapTimer = null;
   let cachedSafeAreaBottomPx = 0;
   let cachedBasePeekVisiblePx = 192;
-  let cachedFloatHeaderH = 96;
   let lastResizeW = 0;
   let lastResizeH = 0;
   let nodes = null;
@@ -181,7 +181,6 @@ export function createBottomSheetController(deps) {
     const measuredH = n.floatHeader && n.floatHeader.offsetHeight > 40
       ? Math.round(n.floatHeader.offsetHeight)
       : 96;
-    cachedFloatHeaderH = measuredH;
     if (n.bodyStage) {
       n.bodyStage.style.setProperty('--action-bar-h', `${measuredH}px`);
     }
@@ -198,7 +197,7 @@ export function createBottomSheetController(deps) {
       );
     }
     lowFreqDepthAndBar.reset();
-    syncFloatHeaderPosition(0);
+    syncFloatHeaderPosition();
   }
 
   function getDetentMetrics() {
@@ -211,7 +210,6 @@ export function createBottomSheetController(deps) {
     return {
       vh,
       sheetHeight,
-      peekVisibleHeight,
       peekVisible: peekVisibleHeight,
       yFull,
       yHalf,
@@ -257,27 +255,22 @@ export function createBottomSheetController(deps) {
     }
   }, { minIntervalMs: 16.6, minDelta: 0.002 });
 
-  // 120Hz 滿血主軌：抽屜本體、背景地圖景深、頂欄預模糊與 1:1 剛性推收操作群組（僅彈簧飛行時疊加 ±3.5px Follow-Through）
+  // 120Hz 滿血主軌：抽屜本體、背景地圖景深、頂欄預模糊與地圖浮動工具退隱（操作群組不逐幀位移，見 setActionsTucked）
   let lastRenderFrameY = 0;
   let lastRenderFrameTs = 0;
-  let floatFollowThroughY = 0;
-  let isDrawerSpringFlying = false;
 
   function renderHighFreqFrame(yPx, metrics, forceLowFreq) {
     const m = metrics || getDetentMetrics();
     const clampedY = Number(yPx) || 0;
     const now = performance.now();
     const dt = Math.max(4, now - lastRenderFrameTs);
-    const instVy = lastRenderFrameTs > 0 ? (clampedY - lastRenderFrameY) / dt : 0;
     lastRenderFrameY = clampedY;
     lastRenderFrameTs = now;
 
     const p = computeProgressFromY(clampedY, m);
     currentY = clampedY;
-    progress = p;
 
     // 操作群組不再逐幀位移：改由 #mobileSheetSurface.is-actions-tucked 單一狀態 class 驅動 CSS 過渡（見 setActionsTucked）
-    floatFollowThroughY = 0;
     const n = getNodes();
     if (n.sheet) {
       n.sheet.style.transform = `translate3d(0, ${clampedY.toFixed(2)}px, 0)`;
@@ -339,15 +332,21 @@ export function createBottomSheetController(deps) {
     return p;
   }
 
+  // 半開態底部補償距：enabled 時套用 yHalf，否則移除
+  function applyScrollPad(scrollBody, enabled, metrics) {
+    if (!scrollBody) return;
+    if (enabled) {
+      const m = metrics || getDetentMetrics();
+      scrollBody.style.setProperty('--sheet-scroll-pad', `${Math.round(m.yHalf)}px`);
+    } else {
+      scrollBody.style.removeProperty('--sheet-scroll-pad');
+    }
+  }
+
   function updateScrollPadding(targetDetent, metrics) {
     const n = getNodes();
     if (!n.scrollBody) return;
-    if (targetDetent === 'half' && isMobileViewport()) {
-      const m = metrics || getDetentMetrics();
-      n.scrollBody.style.setProperty('--sheet-scroll-pad', `${Math.round(m.yHalf)}px`);
-    } else {
-      n.scrollBody.style.removeProperty('--sheet-scroll-pad');
-    }
+    applyScrollPad(n.scrollBody, targetDetent === 'half' && isMobileViewport(), metrics);
     if (targetDetent === 'peek') {
       n.scrollBody.scrollTop = 0;
     }
@@ -356,10 +355,6 @@ export function createBottomSheetController(deps) {
 
   let detailSwipeScrollPinY = 0;
   let lastSwipeHalfSide = 0;
-  let lastFullOpenFactor = 0;
-  let lastTabScrollTop = 0;
-  let lastEffectivePush = 0;
-  let lastFloatBackOp = 0;
   let scrollToTopRafId = 0;
   let scrollGuideTimer = null;
   let scrollAnimToken = 0;
@@ -449,10 +444,7 @@ export function createBottomSheetController(deps) {
       const n = getNodes();
       const infoCard = document.getElementById('storeInfoMicroCard');
       if (!n.scrollBody || !infoCard || infoCard.offsetHeight <= 0) return;
-      if (detent === 'half') {
-        const m = getDetentMetrics();
-        n.scrollBody.style.setProperty('--sheet-scroll-pad', `${Math.round(m.yHalf)}px`);
-      }
+      if (detent === 'half') applyScrollPad(n.scrollBody, true);
       const bodyRect = n.scrollBody.getBoundingClientRect();
       const cardRect = infoCard.getBoundingClientRect();
       const targetTop = Math.max(0, Math.round(n.scrollBody.scrollTop + (cardRect.top - bodyRect.top) - 22));
@@ -490,7 +482,6 @@ export function createBottomSheetController(deps) {
     actionsTucked = v;
     const n = getNodes();
     if (n.surface) n.surface.classList.toggle('is-actions-tucked', v);
-    lastEffectivePush = v ? cachedFloatHeaderH : 0;
   }
 
   function resetTuckTracking() {
@@ -512,7 +503,6 @@ export function createBottomSheetController(deps) {
     if (backOn !== floatBackOn && n.floatHeader) {
       floatBackOn = backOn;
       n.floatHeader.style.setProperty('--float-back-op', backOn ? '1' : '0');
-      lastFloatBackOp = backOn ? 1 : 0;
     }
 
     if (detent === 'peek' || st <= 12) {
@@ -542,10 +532,9 @@ export function createBottomSheetController(deps) {
     if (n.floatHeader.style.transform) n.floatHeader.style.transform = '';
     if (n.floatHeader.style.pointerEvents) n.floatHeader.style.pointerEvents = '';
     if (detent === 'peek' && actionsTucked) setActionsTucked(false);
-    if (detent !== 'half' && n.scrollBody && n.scrollBody.style.getPropertyValue('--sheet-scroll-pad')) {
-      n.scrollBody.style.removeProperty('--sheet-scroll-pad');
-    }
+    if (detent !== 'half') applyScrollPad(n.scrollBody, false);
   }
+
   function syncScrollHairline() {
     const n = getNodes();
     if (!n.scrollBody) return;
@@ -580,14 +569,13 @@ export function createBottomSheetController(deps) {
     const mobilePaneDetail = document.getElementById('mobilePaneDetail');
     const desktopDetailHost = document.getElementById('desktopDetailHost');
     if (!detailContent || !mobilePaneDetail || !desktopDetailHost) return;
-    const hasSpots = hooks.getSpotCount ? hooks.getSpotCount() > 0 : true;
     if (isMobileViewport()) {
       if (detailContent.parentElement !== mobilePaneDetail) {
         mobilePaneDetail.appendChild(detailContent);
       }
       const emptyPh = document.getElementById('mobileDetailEmptyPlaceholder');
-      if (emptyPh) emptyPh.classList.toggle('hidden', hasSpots);
-      detailContent.style.visibility = hasSpots ? 'visible' : 'hidden';
+      if (emptyPh) emptyPh.classList.add('hidden');
+      detailContent.style.visibility = 'visible';
     } else {
       if (detailContent.parentElement !== desktopDetailHost) {
         desktopDetailHost.appendChild(detailContent);
@@ -598,7 +586,7 @@ export function createBottomSheetController(deps) {
 
   // 整合式方案 A 左右切頁：純單一軌道 translate3d 平移（禁止縮放、雙速視差與動態 z-index 防糊字閃爍）
   // ＋ 退場微暗 opacity(1 -> 0.85) / 進場提亮 opacity(0.85 -> 1)
-  // ＋ 速度連動果凍流體形變（起步微縮 0.95/0.90 → 中段最高 scaleX(1.12) scaleY(0.86) → 平滑 180ms 淡出回靜止態）
+  // ＋ 速度連動膠囊微縮（|vx| 越快越小，最小 scale3d(0.82, 0.88)；停止後回靜止態 scale3d(1, 1, 1)）
   function applySwipeProgress(p, velocityPxPerMs, isMoving, launchProgress) {
     const viewport = document.getElementById('mobileSwipeViewport');
     const track = document.getElementById('mobileSwipeTrack');
@@ -606,6 +594,7 @@ export function createBottomSheetController(deps) {
     const lens = indicator ? indicator.querySelector('.rb-lens-glass') : null;
     const paneList = document.getElementById('mobilePaneList');
     const paneDetail = document.getElementById('mobilePaneDetail');
+    const speedNorm = isMoving ? Math.min(1, Math.abs(Number(velocityPxPerMs) || 0) / 1.25) : 0;
 
     const rawP = Number(p) || 0;
     const clamped = clamp01(rawP);
@@ -638,12 +627,11 @@ export function createBottomSheetController(deps) {
     if (indicator) {
       indicator.classList.toggle('is-liquid-moving', Boolean(isMoving));
       const trough = indicator.parentElement;
-    const travelPx = (trough && trough.clientWidth > 0 && indicator.offsetWidth > 0)
-      ? Math.max(16, trough.clientWidth - indicator.offsetWidth - 6)
-      : 63;
-    indicator.style.transform = `translate3d(${(clamped * travelPx).toFixed(2)}px, 0, 0)`;
+      const travelPx = (trough && trough.clientWidth > 0 && indicator.offsetWidth > 0)
+        ? Math.max(16, trough.clientWidth - indicator.offsetWidth - 6)
+        : 63;
+      indicator.style.transform = `translate3d(${(clamped * travelPx).toFixed(2)}px, 0, 0)`;
       if (isMoving) {
-        const speedNorm = Math.min(1, Math.abs(Number(velocityPxPerMs) || 0) / 1.25);
         const alpha = 0.96 - 0.51 * speedNorm;
         indicator.style.setProperty('--droplet-alpha', alpha.toFixed(3));
         indicator.style.setProperty('--droplet-halo', Math.min(1, Math.max(0.25, speedNorm * 1.4)).toFixed(3));
@@ -654,7 +642,6 @@ export function createBottomSheetController(deps) {
     }
     if (lens) {
       if (isMoving) {
-        const speedNorm = Math.min(1, Math.abs(Number(velocityPxPerMs) || 0) / 1.25);
         const shrinkX = Math.max(0.82, 1 - 0.18 * speedNorm);
         const shrinkY = Math.max(0.88, 1 - 0.12 * speedNorm);
         lens.style.transform = `scale3d(${shrinkX.toFixed(4)}, ${shrinkY.toFixed(4)}, 1)`;
@@ -662,7 +649,6 @@ export function createBottomSheetController(deps) {
         lens.style.transform = 'scale3d(1, 1, 1)';
       }
     }
-
 
     // 跨越 50% 門檻：僅於同步手指拖曳（isSyncTouch）觸發 iOS Taptic，非同步彈簧幀改標記 syncGesture: false
     if (isMoving) {
@@ -710,9 +696,7 @@ export function createBottomSheetController(deps) {
     if (nextPane === 'detail') {
       if (opts.resetDetailScroll) savedScrollTop.detail = 0;
       if (paneDetail) paneDetail.classList.remove('is-inactive-pane');
-      if (hooks.onBeforeSwipeToDetail) {
-        callHook('onBeforeSwipeToDetail');
-      }
+      callHook('onBeforeSwipeToDetail');
     }
 
     if (n.scrollBody && isMobileViewport() && paneChanged) {
@@ -736,7 +720,7 @@ export function createBottomSheetController(deps) {
       detailSwipeScrollPinY = 0;
       if (n.scrollBody && isMobileViewport() && nextPane === 'detail' && opts.resetDetailScroll && !opts.guideToInfoCard && n.scrollBody.scrollTop !== 0) {
         n.scrollBody.scrollTop = 0;
-        syncScrollHairline(true);
+        syncScrollHairline();
       }
       applySwipeProgress(targetP, 0, false);
       if (paneChanged && !immediate) {
@@ -815,7 +799,7 @@ export function createBottomSheetController(deps) {
     const targetY = getDetentY(nextDetent, m);
     syncDetailPortal();
 
-    // 離開 FULL 即喚醒底層地圖 WebGL（操作群組位置由 1:1 fullOpenFactor 自動物理連動，絕不另啟衝突動畫）
+    // 離開 FULL 即喚醒底層地圖 WebGL（操作群組由 is-actions-tucked 狀態 class 驅動，絕不另啟衝突動畫）
     if (nextDetent !== 'full') {
       setMapFrozen(false);
     }
@@ -831,13 +815,7 @@ export function createBottomSheetController(deps) {
     document.body.classList.toggle('mobile-sheet-expanded', nextDetent !== 'peek');
     updateHintLabel(nextDetent, Boolean(opts.immediate));
 
-    if (n.scrollBody) {
-      if (nextDetent === 'half' && isMobileViewport()) {
-        n.scrollBody.style.setProperty('--sheet-scroll-pad', `${Math.round(m.yHalf)}px`);
-      } else {
-        n.scrollBody.style.removeProperty('--sheet-scroll-pad');
-      }
-    }
+    applyScrollPad(n.scrollBody, nextDetent === 'half', m);
     if (opts.pane) {
       setExpandedPane(opts.pane, Boolean(opts.immediate), {
         resetDetailScroll: Boolean(opts.resetDetailScroll),
@@ -848,8 +826,6 @@ export function createBottomSheetController(deps) {
     }
 
     const onSettle = () => {
-      isDrawerSpringFlying = false;
-      floatFollowThroughY = 0;
       if (n.sheet) n.sheet.setAttribute('data-detent', nextDetent);
       if (n.actionRow) {
         lastBarMode = nextDetent;
@@ -860,24 +836,22 @@ export function createBottomSheetController(deps) {
         n.actionRow.style.setProperty('--drawer-p-high', clamp01((settledP - 0.5) / 0.5).toFixed(4));
       }
       updateScrollPadding(nextDetent, m);
-      syncFloatHeaderPosition(0);
+      syncFloatHeaderPosition();
       // 抽屜進 FULL 停穩後凍結背景地圖 WebGL（0Hz 休眠、絕不使用 display:none）
       setMapFrozen(nextDetent === 'full');
       callHook('onDetentSettled', nextDetent, opts);
-      if (opts.recenterMap && hooks.onRecenterMap) {
+      if (opts.recenterMap) {
         callHook('onRecenterMap', nextDetent);
       }
     };
 
     if (opts.immediate) {
-      isDrawerSpringFlying = false;
       spring.stop();
       renderHighFreqFrame(targetY, m, true);
       onSettle();
       return;
     }
 
-    isDrawerSpringFlying = true;
     spring.start({
       from: currentY,
       to: targetY,
@@ -890,18 +864,12 @@ export function createBottomSheetController(deps) {
   }
 
   function clearDesktopInlineStyles() {
-    isDrawerSpringFlying = false;
     cancelScrollToTop();
     spring.stop();
     paneSpring.stop();
     actionsTucked = false;
     floatBackOn = false;
-    lastEffectivePush = 0;
-    lastFullOpenFactor = 0;
-    lastTabScrollTop = 0;
-    lastFloatBackOp = 0;
     detent = 'peek';
-    progress = 0;
     lastBarMode = '';
     const n = getNodes();
     if (n.floatHeader) {
@@ -913,7 +881,6 @@ export function createBottomSheetController(deps) {
     if (n.bodyStage) {
       n.bodyStage.style.removeProperty('--action-bar-h');
     }
-    if (n.scrollBody) { n.scrollBody.style.transform = ''; }
     if (n.sheet) {
       n.sheet.classList.remove('is-dragging', 'is-full-zone');
       n.sheet.style.transform = '';
@@ -929,7 +896,7 @@ export function createBottomSheetController(deps) {
     if (n.header) { n.header.style.transform = ''; }
     if (n.headerFrost) { n.headerFrost.style.opacity = '0'; }
     if (n.tools) { n.tools.style.opacity = ''; n.tools.style.transform = ''; n.tools.classList.remove('is-hidden-tools'); }
-    if (n.scrollBody) n.scrollBody.style.removeProperty('--sheet-scroll-pad');
+    applyScrollPad(n.scrollBody, false);
     if (n.actionRow) {
       n.actionRow.removeAttribute('data-bar-mode');
       n.actionRow.style.removeProperty('--drawer-p');
@@ -948,9 +915,7 @@ export function createBottomSheetController(deps) {
 
   function isExcludedFromHorizontalPaneSwipe(targetEl) {
     if (!targetEl || typeof targetEl.closest !== 'function') return false;
-    return Boolean(targetEl.closest(
-      '.detail-carousel-stage, .detail-carousel-wrap, .detail-spot-rail, [data-drag-grip], .rb-drag-handle, input, textarea, select, .rb-dropdown-panel.is-open'
-    ));
+    return Boolean(targetEl.closest(`${CAROUSEL_ZONE_SELECTOR}, ${INTERACTIVE_EXCLUDE_SELECTOR}`));
   }
 
   // 1:1 跟手左右滑動切頁（VelocityTracker 多幀去噪速度注入 ＋ 對數橡皮筋邊界 ＋ 水滴相變指示器）
@@ -973,6 +938,9 @@ export function createBottomSheetController(deps) {
     let lastX = 0;
     let startPaneP = 0;
     let startTime = 0;
+    const computeSpanW = () => (fromSlider
+      ? Math.max(56, (segBar ? segBar.clientWidth : 120) * 0.5)
+      : Math.max(240, (viewport && viewport.clientWidth) || window.innerWidth || 360));
 
     const handleTouchStart = (e, isSegTrigger) => {
       if (isReorderLocked()) {
@@ -990,7 +958,7 @@ export function createBottomSheetController(deps) {
       // 0ms 可打斷物理：手指觸碰瞬間煞停飛行中的橫滑彈簧，無縫接手當前進度
       paneSpring.stop();
       // 準備橫滑瞬間立即預同步右抽屜詳情 DOM，確保滑過去絕不閃現舊地點
-      if (expandedPane === 'list' && hooks.onBeforeSwipeToDetail) {
+      if (expandedPane === 'list') {
         callHook('onBeforeSwipeToDetail');
       }
       active = true;
@@ -1037,9 +1005,7 @@ export function createBottomSheetController(deps) {
           savedScrollTop.detail = 0;
           const scrollBody = document.getElementById('mobileSheetScrollBody');
           detailSwipeScrollPinY = scrollBody && scrollBody.scrollTop > 0 ? scrollBody.scrollTop : 0;
-          if (hooks.onBeforeSwipeToDetail) {
-            callHook('onBeforeSwipeToDetail');
-          }
+          callHook('onBeforeSwipeToDetail');
         } else {
           detailSwipeScrollPinY = 0;
         }
@@ -1047,9 +1013,7 @@ export function createBottomSheetController(deps) {
         if (indicator) indicator.classList.add('is-swiping');
       }
 
-      const spanW = fromSlider
-        ? Math.max(56, (segBar ? segBar.clientWidth : 120) * 0.5)
-        : Math.max(240, (viewport && viewport.clientWidth) || window.innerWidth || 360);
+      const spanW = computeSpanW();
       const rawP = fromSlider ? (startPaneP + dx / spanW) : (startPaneP - dx / spanW);
       let dampedP = rawP;
       if (rawP < 0) {
@@ -1067,9 +1031,7 @@ export function createBottomSheetController(deps) {
       setMotionBusy('pane-swipe', false);
 
       const dx = lastX - startX;
-      const spanW = fromSlider
-        ? Math.max(56, (segBar ? segBar.clientWidth : 120) * 0.5)
-        : Math.max(240, (viewport && viewport.clientWidth) || window.innerWidth || 360);
+      const spanW = computeSpanW();
       const sampledVx = swipeVelTracker.getVelocity(performance.now());
       const fallbackVx = dx / Math.max(1, Date.now() - startTime);
       const velocity = Math.abs(sampledVx) > 0.01 ? sampledVx : fallbackVx;
@@ -1094,7 +1056,7 @@ export function createBottomSheetController(deps) {
 
     viewport.addEventListener('pointerdown', () => {
       paneSpring.stop();
-      if (isMobileViewport() && detent !== 'peek' && expandedPane === 'list' && hooks.onBeforeSwipeToDetail) {
+      if (isMobileViewport() && detent !== 'peek' && expandedPane === 'list') {
         callHook('onBeforeSwipeToDetail');
       }
     }, { passive: true });
@@ -1130,8 +1092,6 @@ export function createBottomSheetController(deps) {
     const velTracker = createVelocityTracker({ maxSamples: 4, maxAgeMs: 50 });
 
     const enterSheetDrag = (curY, now) => {
-      isDrawerSpringFlying = false;
-      floatFollowThroughY = 0;
       spring.stop();
       cancelScrollToTop();
       setMapFrozen(false);
@@ -1149,7 +1109,6 @@ export function createBottomSheetController(deps) {
 
     // 0ms 可打斷物理：手指觸碰瞬間立刻停止飛行中的抽屜彈簧與回頂動畫
     el.addEventListener('pointerdown', () => {
-      isDrawerSpringFlying = false;
       spring.stop();
       cancelScrollToTop();
     }, { passive: true });
@@ -1161,13 +1120,12 @@ export function createBottomSheetController(deps) {
       if (n.surface && targetEl && !n.surface.contains(targetEl)) { tracking = false; return; }
       startedInHorizontalZone = false;
       if (targetEl && typeof targetEl.closest === 'function') {
-        if (targetEl.closest('[data-drag-grip], .rb-drag-handle, input, textarea, select, .rb-dropdown-panel.is-open')) {
+        if (targetEl.closest(INTERACTIVE_EXCLUDE_SELECTOR)) {
           tracking = false;
           return;
         }
-        startedInHorizontalZone = Boolean(targetEl.closest('.detail-carousel-stage, .detail-carousel-wrap, .detail-spot-rail, #mobileExpandedSegmented'));
+        startedInHorizontalZone = Boolean(targetEl.closest(`${CAROUSEL_ZONE_SELECTOR}, #mobileExpandedSegmented`));
       }
-      isDrawerSpringFlying = false;
       spring.stop();
       cancelScrollToTop();
       if (dragRafId) { cancelAnimationFrame(dragRafId); dragRafId = 0; }
@@ -1328,6 +1286,13 @@ export function createBottomSheetController(deps) {
     snapToDetent(detent, 0, { immediate: true, recenterMap: false });
   }
 
+  // 三段循環：peek -> half -> full -> half
+  function stepDetent() {
+    if (detent === 'peek') snapToDetent('half', 0, { fromUserGesture: true });
+    else if (detent === 'half') snapToDetent('full', 0, { fromUserGesture: true });
+    else snapToDetent('half', 0, { fromUserGesture: true });
+  }
+
   function init() {
     lastResizeW = window.innerWidth || 0;
     lastResizeH = window.innerHeight || 0;
@@ -1358,21 +1323,12 @@ export function createBottomSheetController(deps) {
     getDetentMetrics,
     getDetent: () => detent,
     getExpandedPane: () => expandedPane,
-    getPaneProgress: () => paneProgress,
-    getCurrentY: () => currentY,
-    getProgress: () => progress,
-    getSavedScrollTop: () => ({ ...savedScrollTop }),
-    applySwipeProgress,
     snapToDetent,
     setExpandedPane,
     syncDetailPortal,
-    syncFloatHeaderPosition, smoothScrollTo, smoothScrollToTop, guideDetailToInfoCard,
-    renderFrame: renderHighFreqFrame,
     cycleDetent() {
       if (!isMobileViewport()) return;
-      if (detent === 'peek') snapToDetent('half', 0, { fromUserGesture: true });
-      else if (detent === 'half') snapToDetent('full', 0, { fromUserGesture: true });
-      else snapToDetent('half', 0, { fromUserGesture: true });
+      stepDetent();
     },
     handleHeaderClick() {
       if (suppressNextClick) { suppressNextClick = false; return; }
@@ -1382,13 +1338,11 @@ export function createBottomSheetController(deps) {
         smoothScrollToTop();
         return;
       }
-      if (detent === 'peek') snapToDetent('half', 0, { fromUserGesture: true });
-      else if (detent === 'half') snapToDetent('full', 0, { fromUserGesture: true });
-      else snapToDetent('half', 0, { fromUserGesture: true });
+      stepDetent();
     },
     handleTabClick(pane) {
       const next = pane === 'detail' ? 'detail' : 'list';
-      if (next === 'detail' && hooks.onBeforeSwipeToDetail) {
+      if (next === 'detail') {
         callHook('onBeforeSwipeToDetail');
       }
       if (isMobileViewport() && detent === 'peek') {
@@ -1399,14 +1353,6 @@ export function createBottomSheetController(deps) {
     },
     handleScrimClick() {
       if (isMobileViewport() && detent === 'full') snapToDetent('half', 0, { fromUserGesture: true });
-    },
-    getFloatHeaderState: () => ({
-      H: cachedFloatHeaderH,
-      fullOpenFactor: lastFullOpenFactor,
-      tabScrollTop: lastTabScrollTop,
-      effectivePush: lastEffectivePush,
-      backOp: lastFloatBackOp,
-      tuckP: cachedFloatHeaderH > 0 ? clamp01(lastEffectivePush / cachedFloatHeaderH) : 0
-    })
+    }
   };
 }

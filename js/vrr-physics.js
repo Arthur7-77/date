@@ -10,8 +10,7 @@ const vrrState = {
   probeSamples: [],
   thermalLock60: false,
   consecutiveHeavyFrames: 0,
-  cooldownTimer: null,
-  lastActivityTs: 0
+  cooldownTimer: null
 };
 
 // 全域動畫忙碌仲裁器（供 Firebase 遠端回呼延後套用，杜絕動畫中途搶幀）
@@ -38,23 +37,6 @@ export function onVisibilityChange(callback) {
   if (typeof callback !== 'function') return () => {};
   visibilityListeners.add(callback);
   return () => visibilityListeners.delete(callback);
-}
-
-/**
- * 速度連動果凍流體形變（起步微縮蓄力 0.95/0.90 → 中段高速拉伸最高 1.12/0.86 → 減速回彈 1/1）
- */
-export function computeJellyScale(velocityAbs, launchProgress) {
-  const lp = typeof launchProgress === 'number' ? Math.max(0, Math.min(1, launchProgress)) : 1;
-  if (lp < 0.16) {
-    const k = lp / 0.16;
-    const sx = 0.95 + 0.05 * k;
-    const sy = 0.90 + 0.10 * k;
-    return { sx, sy };
-  }
-  const speedNorm = Math.min(1, Math.abs(Number(velocityAbs) || 0) / 1.35);
-  const sx = 1 + 0.12 * speedNorm;
-  const sy = 1 - 0.14 * speedNorm;
-  return { sx, sy };
 }
 
 export function setMotionBusy(token, busy) {
@@ -84,31 +66,29 @@ export function onMotionIdle(callback) {
 
 // 全域排序手勢互斥鎖（isReordering）：站點把手抓起期間，凍結抽屜三段垂直拖拉、左右切頁，並鎖隱 Round 3A 頂部浮動操作群組
 let reorderLocked = false;
-const reorderLockListeners = new Set();
 
 export function setReorderLock(locked) {
   const next = Boolean(locked);
   if (reorderLocked === next) return;
   reorderLocked = next;
-  Array.from(reorderLockListeners).forEach((fn) => {
-    try { fn(next); } catch {}
-  });
 }
 
 export function isReorderLocked() {
   return reorderLocked;
 }
 
-export function onReorderLockChange(callback) {
-  if (typeof callback !== 'function') return () => {};
-  reorderLockListeners.add(callback);
-  return () => reorderLockListeners.delete(callback);
-}
-
 export function prefersReducedMotion() {
   return typeof window !== 'undefined' &&
     typeof window.matchMedia === 'function' &&
     window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+}
+
+// 以 dt 樣本中位數判定高刷（< 11ms 視為 120Hz）
+function applyMedianDt(dts) {
+  const sorted = [...dts].sort((a, b) => a - b);
+  const medianDt = sorted[Math.floor(sorted.length / 2)];
+  vrrState.isHighRefresh = medianDt < 11;
+  vrrState.detectedHz = vrrState.isHighRefresh ? 120 : 60;
 }
 
 // 啟動期一次性螢幕更新率偵測（僅跑 8 幀立即休眠回 0fps）
@@ -130,12 +110,7 @@ export function probeDisplayRefreshRate() {
       return;
     }
     vrrState.probeComplete = true;
-    if (dts.length >= 3) {
-      dts.sort((a, b) => a - b);
-      const medianDt = dts[Math.floor(dts.length / 2)];
-      vrrState.isHighRefresh = medianDt < 11;
-      vrrState.detectedHz = vrrState.isHighRefresh ? 120 : 60;
-    }
+    if (dts.length >= 3) applyMedianDt(dts);
   }
   requestAnimationFrame(sample);
 }
@@ -155,14 +130,10 @@ function scheduleThermalRecovery() {
 }
 
 function recordVrrFrameMetrics(dtMs, workMs) {
-  vrrState.lastActivityTs = performance.now();
   if (!vrrState.probeComplete && dtMs > 3 && dtMs < 40) {
     vrrState.probeSamples.push(dtMs);
     if (vrrState.probeSamples.length >= 6) {
-      const sorted = vrrState.probeSamples.toSorted((a, b) => a - b);
-      const median = sorted[Math.floor(sorted.length / 2)];
-      vrrState.isHighRefresh = median < 11;
-      vrrState.detectedHz = vrrState.isHighRefresh ? 120 : 60;
+      applyMedianDt(vrrState.probeSamples);
       vrrState.probeComplete = true;
     }
   }
@@ -183,15 +154,6 @@ function recordVrrFrameMetrics(dtMs, workMs) {
   } else {
     vrrState.consecutiveHeavyFrames = Math.max(0, vrrState.consecutiveHeavyFrames - 1);
   }
-}
-
-export function getVrrDiagnostics() {
-  return {
-    detectedHz: vrrState.detectedHz,
-    isHighRefresh: vrrState.isHighRefresh,
-    thermalLock60: vrrState.thermalLock60,
-    activeMotions: Array.from(activeMotionTokens)
-  };
 }
 
 export const HEAVY_SPRING = Object.freeze({
@@ -219,7 +181,7 @@ export function createLowFreqThrottle(callback, options) {
   let tick = 0;
 
   return {
-    emit(rawP, force, extraArg) {
+    emit(rawP, force) {
       const p = rawP < 0 ? 0 : rawP > 1 ? 1 : rawP;
       const now = performance.now();
       tick++;
@@ -233,7 +195,7 @@ export function createLowFreqThrottle(callback, options) {
       }
       lastP = p;
       lastInvokeTs = now;
-      callback(p, extraArg);
+      callback(p);
       return true;
     },
     reset() {
@@ -351,7 +313,7 @@ export function createVelocityTracker(options) {
 
 /**
  * Web VRR 解析解彈簧驅動器（On-Demand 0fps 休眠＋120Hz 尾韻/過載整數分頻 stride=2＋雙軌分頻）
- * 預設抽屜從容節奏：stiffness = 215, damping = 23.5（~520ms–600ms，無中途氣墊煞車牆）
+ * 預設抽屜從容節奏：stiffness = 220, damping = 24（~520ms–600ms，無中途氣墊煞車牆）
  */
 export function createSpringDriver(defaults) {
   const baseCfg = Object.assign({
@@ -494,8 +456,7 @@ export function createSpringDriver(defaults) {
 
   return {
     start,
-    stop,
-    isActive: () => active
+    stop
   };
 }
 
@@ -523,18 +484,6 @@ export function playMicroMotion(kind, target, opts) {
       { transform: 'scale3d(0.985, 1.02, 1)', offset: 0.74 },
       { transform: 'scale3d(1, 1, 1)', offset: 1 }
     ], { duration: 260, easing: 'cubic-bezier(0.2, 0.9, 0.3, 1.0)', fill: 'none' });
-    return;
-  }
-
-  if (kind === 'directional-enter') {
-    if (!target || typeof target.animate !== 'function') return;
-    const dir = Number(o.direction) || 1; // +1 從右滑入, -1 從左滑入
-    const offsetPx = (dir >= 0 ? 22 : -22);
-    cancelAnims(target);
-    target.animate([
-      { transform: `translate3d(${offsetPx}px, 0, 0)`, opacity: 0.2 },
-      { transform: 'translate3d(0, 0, 0)', opacity: 1 }
-    ], { duration: 380, easing: 'cubic-bezier(0.22, 1, 0.36, 1)', fill: 'none' });
     return;
   }
 
@@ -707,7 +656,6 @@ const HAPTIC_PATTERNS = Object.freeze({
 
 let iosHapticLabelEl = null;
 let lastHapticTs = 0;
-let lastHapticMeta = { pattern: '', ts: 0, count: 0 };
 
 function ensureIosHapticBridge() {
   if (iosHapticLabelEl && iosHapticLabelEl.isConnected) return iosHapticLabelEl;
@@ -743,7 +691,6 @@ export function triggerHaptic(pattern = 'tick', options = null) {
   const minGap = key === 'tick' ? 16 : 24;
   if (now - lastHapticTs < minGap) return false;
   lastHapticTs = now;
-  lastHapticMeta = { pattern: key, ts: Date.now(), count: lastHapticMeta.count + 1 };
 
   const ua = (typeof navigator !== 'undefined' && navigator.userAgent) || '';
   const isIOS = /iPhone|iPad|iPod/i.test(ua);
@@ -766,8 +713,4 @@ export function triggerHaptic(pattern = 'tick', options = null) {
     }
   }
   return false;
-}
-
-export function getHapticDiagnostics() {
-  return { ...lastHapticMeta, hasIosBridge: Boolean(document.getElementById('__iosTapticBridge')) };
 }

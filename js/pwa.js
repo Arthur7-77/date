@@ -2,7 +2,7 @@
 // PWA 獨立安裝、Service Worker 註冊與零重整房間號還原模組
 // ============================================================
 
-export const LAST_ROOM_STORAGE_KEY = 'date_map_last_room';
+const LAST_ROOM_STORAGE_KEY = 'date_map_last_room';
 
 function sanitizeRoomCode(raw) {
   const clean = String(raw || '').trim().toUpperCase().replace(/[^A-Z0-9]/g, '');
@@ -20,7 +20,7 @@ export function rememberRoomCode(roomId) {
   return clean;
 }
 
-export function readLastRoomCode() {
+function readLastRoomCode() {
   try {
     return sanitizeRoomCode(localStorage.getItem(LAST_ROOM_STORAGE_KEY));
   } catch {

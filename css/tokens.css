@@ -143,8 +143,7 @@
 /* ============================================================
    Level 0：安靜平貼資訊面（絕不與按鈕搶立體感）
    ============================================================ */
-.lg-surface-quiet,
-.lg-surface-card {
+.lg-surface-quiet {
   background: var(--lg-quiet-bg);
   border: 1px solid var(--lg-quiet-border);
   box-shadow: var(--lg-quiet-shadow);

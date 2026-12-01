@@ -22,16 +22,14 @@ import {
   isMotionBusy,
   onMotionIdle,
   onVisibilityChange,
-  getVrrDiagnostics,
   prefersReducedMotion,
   triggerHaptic,
-  getHapticDiagnostics,
   setReorderLock
 } from './vrr-physics.js';
 
 import { createBottomSheetController } from './sheet.js';
 import { createVirtualRingCarousel } from './carousel.js';
-import { renderIcon, getCategoryIconName } from './icons.js';
+import { renderIcon } from './icons.js';
 
 let detailCarousel = null;
 let sheetController = null;
@@ -78,9 +76,6 @@ function snapToDetent(detent, vy, options) {
 }
 function setMobileExpandedPane(pane, immediate, options) {
   if (sheetController) sheetController.setExpandedPane(pane, Boolean(immediate), options || {});
-}
-function syncMobileDetailPortal() {
-  if (sheetController) sheetController.syncDetailPortal();
 }
 function handleMobileSheetHeaderClick() {
   if (sheetController) sheetController.handleHeaderClick();
@@ -321,6 +316,8 @@ function updateMobileSheetSummary() {
       setPlannedDate(getQuickPlannedDateString(type));
     }
 
+    const DEFAULT_SPOT_NOTE = '一起去探索這個地方吧！';
+
     let state = {
       roomId: '',
       roomName: '',
@@ -344,10 +341,6 @@ function updateMobileSheetSummary() {
     const UNDO_OPTIMIZE_DURATION_MS = 10000;
     let lastOrderBeforeOptimize = null;
     let undoOptimizeExpireTimer = null;
-
-    function syncUndoOptimizeBanner() {
-      // 順路排程復原已由黑曜石動態島統一承載（零重排、免 DOM 橫幅）
-    }
 
     function clearUndoOptimizeState() {
       if (undoOptimizeExpireTimer) {
@@ -474,15 +467,6 @@ function updateMobileSheetSummary() {
       if (dotEl) dotEl.setAttribute('data-role-color', active.color);
     }
 
-    function getVoterKey(name) {
-      const clean = String(name || '').trim() || getActiveRoleName();
-      try {
-        return 'u_' + btoa(unescape(encodeURIComponent(clean))).replace(/[^a-zA-Z0-9_-]/g, '_');
-      } catch (e) {
-        return 'u_' + clean.replace(/[.#$\[\]\/\s]+/g, '_');
-      }
-    }
-
     function getSpotVoteInfo(spot) {
       if (!spot) return { count: 0, hasVoted: false, voterNames: [], voterChips: [] };
       const myRoleId = getActiveRoleId();
@@ -549,25 +533,6 @@ function updateMobileSheetSummary() {
         return `<span class="rb-voter-chip whitespace-nowrap"><span class="rb-voter-chip-dot" style="background:${c.colorHex}" aria-hidden="true"></span><span class="rb-card-voter-name">${escapeHtml(c.name)}</span></span>`;
       }
       return `<span class="rb-voter-chip whitespace-nowrap"><span>雙方</span></span>`;
-    }
-
-    function renderVoterChipsHtml(chips, maxVisible, options) {
-      if (!Array.isArray(chips) || chips.length === 0) return '';
-      const opts = options || {};
-      if (opts.compactDual && chips.length >= 2) {
-        return `<span class="rb-voter-chip whitespace-nowrap"><span>雙方</span></span>`;
-      }
-      const limit = typeof maxVisible === 'number' && maxVisible > 0 ? maxVisible : 2;
-      const shown = chips.slice(0, limit);
-      const extra = chips.length - shown.length;
-      const html = shown.map((c) =>
-        `<span class="rb-voter-chip whitespace-nowrap"><span class="rb-voter-chip-dot" style="background:${c.colorHex}" aria-hidden="true"></span><span class="rb-card-voter-name">${escapeHtml(c.name)}</span></span>`
-      ).join('<span class="opacity-45 mx-0.5" aria-hidden="true">·</span>');
-      return extra > 0 ? `${html}<span class="ml-0.5">+${extra}</span>` : html;
-    }
-
-    function getRoomParticipantNames() {
-      return [getRoleObj('p1').name, getRoleObj('p2').name];
     }
 
     function setMobileTab(tab) {
@@ -677,6 +642,15 @@ function updateMobileSheetSummary() {
     // ==========================================
     // 2. 應用程式初始化與雙人雲端即時同步
     // ==========================================
+    function applyLoadedRoomData(data) {
+      state.spots = Array.isArray(data.spots) ? data.spots : [];
+      state.roomName = typeof data.roomName === 'string' ? data.roomName.trim() : '';
+      state.travelMode = data.travelMode || 'transit';
+      if (data.plannedDate) state.plannedDate = data.plannedDate;
+      if (data.backendUrl && !state.backendUrl) state.backendUrl = normalizeBackendUrl(data.backendUrl);
+      return data.roles || null;
+    }
+
     function initApp() {
       // 0ms 優先攔截原生 PWA share_target（?share_url / ?share_text / ?share_title / ?share）並立即清洗網址列
       const shareIntent = captureInitialShareIntent();
@@ -717,21 +691,10 @@ function updateMobileSheetSummary() {
       let loadedRawRoles = null;
 
       if (hashData && Array.isArray(hashData.spots)) {
-        state.spots = hashData.spots;
-        state.roomName = typeof hashData.roomName === 'string' ? hashData.roomName.trim() : '';
-        state.travelMode = hashData.travelMode || 'transit';
-        if (hashData.plannedDate) state.plannedDate = hashData.plannedDate;
-        if (hashData.backendUrl && !state.backendUrl) state.backendUrl = normalizeBackendUrl(hashData.backendUrl);
-        if (hashData.roles) loadedRawRoles = hashData.roles;
+        loadedRawRoles = applyLoadedRoomData(hashData);
       } else if (localSaved) {
         try {
-          const parsed = JSON.parse(localSaved);
-          state.spots = Array.isArray(parsed.spots) ? parsed.spots : [];
-          state.roomName = typeof parsed.roomName === 'string' ? parsed.roomName.trim() : '';
-          state.travelMode = parsed.travelMode || 'transit';
-          if (parsed.plannedDate) state.plannedDate = parsed.plannedDate;
-          if (parsed.backendUrl && !state.backendUrl) state.backendUrl = normalizeBackendUrl(parsed.backendUrl);
-          if (parsed.roles) loadedRawRoles = parsed.roles;
+          loadedRawRoles = applyLoadedRoomData(JSON.parse(localSaved));
         } catch (e) {
           state.spots = [];
           state.roomName = '';
@@ -744,14 +707,8 @@ function updateMobileSheetSummary() {
       // 安全補齊固定雙角色（p1 / p2）並還原此裝置在該房間的角色選擇
       state.roles = normalizeRoomRoles(loadedRawRoles, state.spots);
       const savedRoleForRoom = readSavedRoleForRoom(room);
-      if (savedRoleForRoom) {
-        state.activeRoleId = savedRoleForRoom;
-      } else if (createdBrandNewRoom) {
-        state.activeRoleId = 'p1';
-        saveRoleForRoom(room, 'p1');
-      } else {
-        state.activeRoleId = 'p1';
-      }
+      state.activeRoleId = savedRoleForRoom || 'p1';
+      if (!savedRoleForRoom && createdBrandNewRoom) saveRoleForRoom(room, 'p1');
       syncActiveRoleHeaderUI();
 
       if (state.spots.length > 0) {
@@ -800,6 +757,11 @@ function updateMobileSheetSummary() {
       return custom || deriveCurrentTripTitle() || '約會行程';
     }
 
+    function ensureFirebaseDb() {
+      if (!firebase.apps.length) firebase.initializeApp(firebaseConfig);
+      db = firebase.database();
+    }
+
     function syncActiveRoomMeta(force) {
       if (!state.roomId) return;
       const roomName = getCurrentRoomName();
@@ -808,8 +770,7 @@ function updateMobileSheetSummary() {
 
       if (!db && typeof firebase !== 'undefined' && firebaseConfig.databaseURL) {
         try {
-          if (!firebase.apps.length) firebase.initializeApp(firebaseConfig);
-          db = firebase.database();
+          ensureFirebaseDb();
         } catch (_) {}
       }
       if (!db) {
@@ -829,15 +790,6 @@ function updateMobileSheetSummary() {
       } catch (_) {}
     }
 
-    function setRoomName(nextName) {
-      const cleaned = String(nextName || '').trim().slice(0, 32);
-      if (cleaned === (state.roomName || '')) return;
-      state.roomName = cleaned;
-      saveState();
-      upsertCabinetRecord();
-      syncActiveRoomMeta(true);
-    }
-
     function resetBackgroundSyncTracker() {
       if (typeof window.exitSortWorkbench === 'function') window.exitSortWorkbench({ discard: true });
       clearUndoOptimizeState();
@@ -853,8 +805,6 @@ function updateMobileSheetSummary() {
         bgWakeupFeedbackTimer = null;
       }
     }
-
-    let lastPinBounceMeta = { ids: [], animatedCount: 0, mode: '', ts: 0 };
 
     function animateNewMapPinsEntrance(spotIds, options) {
       const opts = options || {};
@@ -911,12 +861,6 @@ function updateMobileSheetSummary() {
           }
         );
       });
-      lastPinBounceMeta = {
-        ids,
-        animatedCount,
-        mode: opts.quickImport ? 'quick-import' : 'bg-wakeup',
-        ts: Date.now()
-      };
       return animatedCount;
     }
 
@@ -928,7 +872,7 @@ function updateMobileSheetSummary() {
       foregroundResumeWatch = null;
 
       const firstSpot = state.spots.find((s) => s && s.id === ids[0]) || null;
-      const firstShort = firstSpot ? (smartShortSpotName(firstSpot.name) || firstSpot.name) : '新收藏地點';
+      const firstShort = firstSpot ? smartShortSpotName(firstSpot.name) : '新收藏地點';
       const msg = ids.length === 1
         ? `已收進《${firstShort}》`
         : `已收進《${firstShort}》等 ${ids.length} 站`;
@@ -1135,10 +1079,7 @@ function updateMobileSheetSummary() {
       const options = opts || {};
       try {
         if (typeof firebase !== 'undefined' && firebaseConfig.databaseURL) {
-          if (!firebase.apps.length) {
-            firebase.initializeApp(firebaseConfig);
-          }
-          db = firebase.database();
+          ensureFirebaseDb();
           if (!options.skipInitialActiveRoomWrite) {
             syncActiveRoomMeta(true);
           }
@@ -1157,8 +1098,7 @@ function updateMobileSheetSummary() {
               return;
             }
             applyRemoteRoomSnapshot(data, firstLoadOpts);
-          }, (error) => {
-            console.warn('Firebase 連線提示:', error);
+          }, () => {
             setSyncStatus(false, '本機', '目前離線，變更暫存於本機');
             if (!hasShownOfflineSyncNotice) {
               hasShownOfflineSyncNotice = true;
@@ -1168,8 +1108,7 @@ function updateMobileSheetSummary() {
         } else {
           setSyncStatus(false, '本機', '本機/網址共編模式');
         }
-      } catch (e) {
-        console.warn('Firebase 初始化略過:', e);
+      } catch {
         setSyncStatus(false, '本機', '本機/網址共編模式');
       }
     }
@@ -1224,7 +1163,7 @@ function updateMobileSheetSummary() {
     function saveState() {
       const nowTs = Date.now();
       lastLocalSavedAt = nowTs <= lastLocalSavedAt ? lastLocalSavedAt + 1 : nowTs;
-      const payload = JSON.parse(JSON.stringify({
+      const payloadJson = JSON.stringify({
         roomName: state.roomName || '',
         plannedDate: state.plannedDate,
         backendUrl: getActiveBackendUrl(),
@@ -1232,8 +1171,9 @@ function updateMobileSheetSummary() {
         travelMode: state.travelMode,
         roles: state.roles,
         updatedAt: lastLocalSavedAt
-      }));
-      safeSetStorage(`dp_room_${state.roomId}`, JSON.stringify(payload));
+      });
+      const payload = JSON.parse(payloadJson);
+      safeSetStorage(`dp_room_${state.roomId}`, payloadJson);
       lastAppliedSnapshotFingerprint = computeRoomFingerprint(
         state.plannedDate,
         state.travelMode,
@@ -1244,7 +1184,7 @@ function updateMobileSheetSummary() {
       foregroundResumeWatch = null;
 
       if (db) {
-        db.ref(`rooms/${state.roomId}`).set(payload).catch(err => console.warn(err));
+        db.ref(`rooms/${state.roomId}`).set(payload).catch(() => {});
       } else {
         encodeStateToHash(payload);
       }
@@ -1280,8 +1220,7 @@ function updateMobileSheetSummary() {
       og_image: 3,
       google_view: 3,
       osm_address: 2,
-      osm_guess: 1,
-      '': 0
+      osm_guess: 1
     };
 
     function getCoordTrustRank(source) {
@@ -1385,8 +1324,7 @@ function updateMobileSheetSummary() {
       // 嚴格排除區/鄉/鎮/市/路/街作為區名內部字元，杜絕「台中市西屯區市政北七路」誤配成「台中市西屯區市」
       const m = norm.match(/((?:台北|新北|桃園|台中|台南|高雄|基隆|新竹|苗栗|彰化|南投|雲林|嘉義|屏東|宜蘭|花蓮|台東)[市縣][^\s,，、區鄉鎮市路街道巷弄號\d]{1,3}[區鄉鎮市])/);
       if (m) return m[1];
-      const city = extractTaiwanCity(norm);
-      return city ? `${city}` : '';
+      return extractTaiwanCity(norm);
     }
 
     // 價位格式化函式（detail = 詳情頁完整參考區間 ｜ compact = 清單精簡顯示）
@@ -1702,22 +1640,22 @@ function updateMobileSheetSummary() {
     }
 
     // 裝置環境與 Apple Unified Maps URLs（iOS 18.4+ / iPadOS 18.4+ / macOS 15.4+ 或非 Apple 瀏覽器）偵測
-    function isAppleDevice(customUa, customTouchPoints) {
-      const ua = typeof customUa === 'string' ? customUa : (navigator.userAgent || '');
-      const touchPts = typeof customTouchPoints === 'number'
-        ? customTouchPoints
-        : (typeof navigator.maxTouchPoints === 'number' ? navigator.maxTouchPoints : 0);
+    function isAppleDevice() {
+      const ua = navigator.userAgent || '';
+      const touchPts = typeof navigator.maxTouchPoints === 'number' ? navigator.maxTouchPoints : 0;
       if (/iPhone|iPad|iPod/i.test(ua)) return true;
       if (/Macintosh|Mac OS X/i.test(ua)) return true;
       if (touchPts > 1 && /MacIntel/i.test(navigator.platform || '')) return true;
       return false;
     }
 
-    function supportsAppleUnifiedUrls(customUa, customTouchPoints) {
-      const ua = typeof customUa === 'string' ? customUa : (navigator.userAgent || '');
-      const touchPts = typeof customTouchPoints === 'number'
-        ? customTouchPoints
-        : (typeof navigator.maxTouchPoints === 'number' ? navigator.maxTouchPoints : 0);
+    function isVerAtLeast(maj, min, reqMaj, reqMin) {
+      return maj > reqMaj || (maj === reqMaj && min >= reqMin);
+    }
+
+    function supportsAppleUnifiedUrls() {
+      const ua = navigator.userAgent || '';
+      const touchPts = typeof navigator.maxTouchPoints === 'number' ? navigator.maxTouchPoints : 0;
 
       // 1. iPhone / iPad / iPod：需 iOS / iPadOS 18.4+
       if (/iPhone|iPad|iPod/i.test(ua)) {
@@ -1725,7 +1663,7 @@ function updateMobileSheetSummary() {
         if (!iosMatch) return true;
         const maj = parseInt(iosMatch[1], 10);
         const min = parseInt(iosMatch[2], 10);
-        return maj > 18 || (maj === 18 && min >= 4);
+        return isVerAtLeast(maj, min, 18, 4);
       }
 
       // 2. iPadOS 桌面模式（Macintosh + maxTouchPoints > 1）或 macOS：需 macOS 15.4+（Safari 18.4+）
@@ -1736,7 +1674,7 @@ function updateMobileSheetSummary() {
           if (safariVerMatch) {
             const vMaj = parseInt(safariVerMatch[1], 10);
             const vMin = parseInt(safariVerMatch[2], 10);
-            return vMaj > 18 || (vMaj === 18 && vMin >= 4);
+            return isVerAtLeast(vMaj, vMin, 18, 4);
           }
           return true;
         }
@@ -1751,7 +1689,7 @@ function updateMobileSheetSummary() {
             if (safariVerMatch) {
               const vMaj = parseInt(safariVerMatch[1], 10);
               const vMin = parseInt(safariVerMatch[2], 10);
-              return vMaj > 18 || (vMaj === 18 && vMin >= 4);
+              return isVerAtLeast(vMaj, vMin, 18, 4);
             }
             return true;
           }
@@ -1777,9 +1715,9 @@ function updateMobileSheetSummary() {
     }
 
     // 單點 Apple 地圖連結產生器（自動相容 Unified 與舊版系統）
-    function buildAppleMapsSpotUrl(spot, unifiedOverride) {
+    function buildAppleMapsSpotUrl(spot) {
       if (!spot) return '#';
-      const unified = typeof unifiedOverride === 'boolean' ? unifiedOverride : supportsAppleUnifiedUrls();
+      const unified = supportsAppleUnifiedUrls();
       const pair = parseCoordPair(spot.coords);
       const name = String(spot.name || '').trim();
       const address = String(spot.address || '').trim();
@@ -1787,7 +1725,7 @@ function updateMobileSheetSummary() {
 
       if (unified) {
         if (pair) {
-          const coordStr = `${pair[0].toFixed(6)},${pair[1].toFixed(6)}`;
+          const coordStr = formatCoordPair(pair[0], pair[1]);
           let url = `https://maps.apple.com/place?coordinate=${coordStr}&name=${encodeURIComponent(name || '約會地點')}`;
           if (address) url += `&address=${encodeURIComponent(address)}`;
           return url;
@@ -1796,7 +1734,7 @@ function updateMobileSheetSummary() {
       }
 
       if (pair) {
-        const coordStr = `${pair[0].toFixed(6)},${pair[1].toFixed(6)}`;
+        const coordStr = formatCoordPair(pair[0], pair[1]);
         return `https://maps.apple.com/?q=${encodeURIComponent(name || '約會地點')}&ll=${coordStr}`;
       }
       return `https://maps.apple.com/?q=${encodeURIComponent(queryFallback)}`;
@@ -1806,7 +1744,7 @@ function updateMobileSheetSummary() {
     function formatAppleStopParam(spot) {
       if (!spot) return '';
       const pair = parseCoordPair(spot.coords);
-      if (pair) return `${pair[0].toFixed(6)},${pair[1].toFixed(6)}`;
+      if (pair) return formatCoordPair(pair[0], pair[1]);
       return [spot.name, spot.address].map(v => String(v || '').trim()).filter(Boolean).join(' ').trim();
     }
 
@@ -1896,8 +1834,6 @@ function updateMobileSheetSummary() {
       if (typeof nextFn === 'function') nextFn();
     }
 
-    let navWaveTimers = [];
-
     // 詳情頁單一主導航鍵：依本機預設導航同步文案、圖示與連結；尚未選偏好時維持「在地圖中開啟」＋ href="#"
     function syncDetailPrimaryMapLink(spot, provider) {
       const link = document.getElementById('previewExternalLink');
@@ -1916,10 +1852,6 @@ function updateMobileSheetSummary() {
       link.href = spot ? (preferApple ? buildAppleMapsSpotUrl(spot) : buildGoogleMapsSpotUrl(spot)) : '#';
     }
 
-    function syncDetailNavButtonsOnly(provider) {
-      syncDetailPrimaryMapLink(state.spots.find(s => s.id === state.selectedId), provider);
-    }
-
     // 未選偏好時攔截首次點擊：先詢問一次，選完於同一個使用者手勢內開啟外部地圖（防行動瀏覽器攔截彈窗）
     function handleDetailPrimaryMapClick(e) {
       if (hasChosenNavProvider()) return;
@@ -1932,60 +1864,6 @@ function updateMobileSheetSummary() {
       });
     }
 
-    function applyCardNavButtonsState(rowEl, preferApple, animateWave) {
-      if (!rowEl) return;
-      const gLink = rowEl.querySelector('a[data-card-map="google"]');
-      const aLink = rowEl.querySelector('a[data-card-map="apple"]');
-      const prefCls = 'rb-btn rb-card-nav-pref lg-btn-light-subtle';
-      const dimCls = 'rb-btn rb-card-nav-dim lg-btn-light-subtle';
-      if (gLink) {
-        gLink.className = preferApple ? dimCls : prefCls;
-        gLink.innerHTML = `<span>Google</span>${renderIcon('arrow-up-right', 'w-3 h-3 opacity-80')}`;
-      }
-      if (aLink) {
-        aLink.className = preferApple ? prefCls : dimCls;
-        aLink.innerHTML = `<span>Apple</span>${renderIcon('arrow-up-right', 'w-3 h-3 opacity-80')}`;
-      }
-      if (animateWave) {
-        const activeLink = preferApple ? aLink : gLink;
-        if (activeLink && typeof activeLink.animate === 'function') {
-          activeLink.getAnimations().forEach(a => a.cancel());
-          activeLink.animate(
-            [
-              { transform: 'scale(0.94)', opacity: 0.65 },
-              { transform: 'scale(1.045)', opacity: 1, offset: 0.55 },
-              { transform: 'scale(1)', opacity: 1 }
-            ],
-            { duration: 240, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' }
-          );
-        }
-      }
-    }
-
-    // 站點卡片導航偏好「由下往上（Bottom-to-Top）」波浪同步（每卡錯開 35ms，原地更新零重建）
-    function runCardNavPreferenceWave(provider) {
-      navWaveTimers.forEach(t => clearTimeout(t));
-      navWaveTimers = [];
-      const preferApple = provider === 'apple';
-      const rows = Array.from(document.querySelectorAll('#spotList > [data-spot-id]'));
-      const total = rows.length;
-      if (total === 0) return;
-
-      for (let i = total - 1; i >= 0; i--) {
-        const row = rows[i];
-        const waveStep = (total - 1) - i;
-        const delayMs = waveStep * 35;
-        if (delayMs === 0) {
-          applyCardNavButtonsState(row, preferApple, true);
-        } else {
-          const timer = setTimeout(() => {
-            applyCardNavButtonsState(row, preferApple, true);
-          }, delayMs);
-          navWaveTimers.push(timer);
-        }
-      }
-    }
-
     function setNavProvider(provider, options) {
       if (provider !== 'google' && provider !== 'apple') return;
       const opts = options || {};
@@ -1994,9 +1872,8 @@ function updateMobileSheetSummary() {
       localNavProvider = provider;
       safeSetStorage(NAV_PROVIDER_STORAGE_KEY, provider);
       syncNavProviderUI();
-      syncDetailNavButtonsOnly(provider);
+      syncDetailPrimaryMapLink(state.spots.find(s => s.id === state.selectedId), provider);
       if (changed) {
-        runCardNavPreferenceWave(provider);
         triggerHaptic('tick');
         if (!opts.silent) {
           showStatusPill(
@@ -2005,10 +1882,6 @@ function updateMobileSheetSummary() {
             'neutral'
           );
         }
-      } else {
-        document.querySelectorAll('#spotList > [data-spot-id]').forEach((row) => {
-          applyCardNavButtonsState(row, provider === 'apple', false);
-        });
       }
     }
 
@@ -2026,19 +1899,8 @@ function updateMobileSheetSummary() {
       });
       syncSegmentedIndicator('navProviderSegmented', 'navProviderIndicator', activeDesktopBtn);
 
-      let activeMobileBtn = null;
-      document.querySelectorAll('.mobile-nav-provider-btn').forEach((btn) => {
-        const active = btn.getAttribute('data-mobile-nav-provider') === activeProvider;
-        if (active) activeMobileBtn = btn;
-        btn.className = active
-          ? 'mobile-nav-provider-btn is-active rb-btn h-8 px-2.5 rounded-full text-[11px] font-semibold text-[var(--ink-primary)] cursor-pointer text-center whitespace-nowrap'
-          : 'mobile-nav-provider-btn rb-btn h-8 px-2.5 rounded-full text-[11px] font-medium text-[var(--ink-secondary)] hover:text-[var(--ink-primary)] cursor-pointer text-center whitespace-nowrap';
-      });
-      syncSegmentedIndicator('mobileNavProviderSegmented', 'mobileNavProviderIndicator', activeMobileBtn);
-
       const desktopLbl = document.getElementById('desktopChainedRouteLabel');
       const desktopShortLbl = document.getElementById('desktopChainedRouteShortLabel');
-      const dockPrefix = document.getElementById('mobileDockNavPrefix');
       const dockLbl = document.getElementById('mobileDockNavLabel');
       if (desktopLbl) {
         desktopLbl.textContent = isApple ? '一鍵開啟 Apple 地圖多點串聯路線' : '一鍵開啟 Google 地圖多點串聯路線';
@@ -2282,7 +2144,7 @@ function updateMobileSheetSummary() {
         const lat = parseFloat(match[1]);
         const lng = parseFloat(match[2]);
         if (isTaiwanMainIslandCoord(lat, lng)) {
-          return `${lat.toFixed(6)},${lng.toFixed(6)}`;
+          return formatCoordPair(lat, lng);
         }
       }
       return '';
@@ -2303,7 +2165,7 @@ function updateMobileSheetSummary() {
         const lat = parseFloat(m[1]);
         const lng = parseFloat(m[2]);
         if (isTaiwanMainIslandCoord(lat, lng)) {
-          return `${lat.toFixed(6)},${lng.toFixed(6)}`;
+          return formatCoordPair(lat, lng);
         }
       }
       return '';
@@ -2326,7 +2188,7 @@ function updateMobileSheetSummary() {
         const lat = parseFloat(qCoordMatch[1]);
         const lng = parseFloat(qCoordMatch[2]);
         if (isTaiwanMainIslandCoord(lat, lng)) {
-          return { coords: `${lat.toFixed(6)},${lng.toFixed(6)}`, coordSource: 'google_pin' };
+          return { coords: formatCoordPair(lat, lng), coordSource: 'google_pin' };
         }
       }
 
@@ -2335,7 +2197,7 @@ function updateMobileSheetSummary() {
         const lat = parseFloat(viewMatch[1]);
         const lng = parseFloat(viewMatch[2]);
         if (isTaiwanMainIslandCoord(lat, lng)) {
-          return { coords: `${lat.toFixed(6)},${lng.toFixed(6)}`, coordSource: 'google_view' };
+          return { coords: formatCoordPair(lat, lng), coordSource: 'google_view' };
         }
       }
       return { coords: '', coordSource: '' };
@@ -2498,7 +2360,7 @@ function updateMobileSheetSummary() {
         const lng = parseFloat(match[1]);
         const lat = parseFloat(match[2]);
         if (isTaiwanMainIslandCoord(lat, lng)) {
-          coordsList.push(`${lat.toFixed(6)},${lng.toFixed(6)}`);
+          coordsList.push(formatCoordPair(lat, lng));
         }
       }
 
@@ -2586,7 +2448,7 @@ function updateMobileSheetSummary() {
           const lat = parseFloat(coordOnlyMatch[1]);
           const lng = parseFloat(coordOnlyMatch[2]);
           if (isTaiwanMainIslandCoord(lat, lng)) {
-            coords = `${lat.toFixed(6)},${lng.toFixed(6)}`;
+            coords = formatCoordPair(lat, lng);
           }
           name = `路線站點 ${stops.length + 1}`;
           needsReverseName = true;
@@ -2639,11 +2501,6 @@ function updateMobileSheetSummary() {
         };
       } catch (e) {}
       return { name: '', address: '', osmHint: '' };
-    }
-
-    async function reverseGeocodeTaiwanCoord(lat, lng) {
-      const meta = await reverseGeocodeTaiwanMeta(lat, lng);
-      return meta.name || '';
     }
 
     function extractInfoFromGoogleHtml(html, resolvedUrl) {
@@ -2824,12 +2681,16 @@ function updateMobileSheetSummary() {
       });
     }
 
+    function makeAbortError() {
+      const err = new Error('Aborted');
+      err.name = 'AbortError';
+      return err;
+    }
+
     function waitWithSignal(ms, signal) {
       return new Promise((resolve, reject) => {
         if (signal && signal.aborted) {
-          const err = new Error('Aborted');
-          err.name = 'AbortError';
-          reject(err);
+          reject(makeAbortError());
           return;
         }
         const timer = setTimeout(() => {
@@ -2838,9 +2699,7 @@ function updateMobileSheetSummary() {
         }, ms);
         function onAbort() {
           clearTimeout(timer);
-          const err = new Error('Aborted');
-          err.name = 'AbortError';
-          reject(err);
+          reject(makeAbortError());
         }
         if (signal) signal.addEventListener('abort', onAbort, { once: true });
       });
@@ -2858,6 +2717,34 @@ function updateMobileSheetSummary() {
       return map[String(errorCode || '').toUpperCase()] || '地點解析失敗，請確認輸入內容或稍後重試';
     }
 
+    function makeFailedResolve(errorCode, error, networkOrServerError) {
+      return {
+        ok: false,
+        status: 'FAILED',
+        warning: '',
+        source: '',
+        cached: false,
+        timingMs: 0,
+        finalUrl: '',
+        placeId: '',
+        title: '',
+        address: '',
+        phone: '',
+        rating: '',
+        reviewCount: '',
+        priceLevel: '',
+        categoryHint: '',
+        coords: '',
+        coordSource: '',
+        weeklyHours: null,
+        generalHours: '',
+        candidates: [],
+        errorCode,
+        error,
+        networkOrServerError
+      };
+    }
+
     // 統一解析入口：單次呼叫 Cloudflare Worker /resolve（逾時 11500ms，5xx / 網路異常指數退避重試 1 次）
     async function resolveViaWorker(rawInput, options) {
       const opts = options || {};
@@ -2866,60 +2753,12 @@ function updateMobileSheetSummary() {
       const cleanedQuery = preprocessLocationInput(rawInput);
 
       if (!cleanedQuery) {
-        return {
-          ok: false,
-          status: 'FAILED',
-          warning: '',
-          source: '',
-          cached: false,
-          timingMs: 0,
-          finalUrl: '',
-          placeId: '',
-          title: '',
-          address: '',
-          phone: '',
-          rating: '',
-          reviewCount: '',
-          priceLevel: '',
-          categoryHint: '',
-          coords: '',
-          coordSource: '',
-          weeklyHours: null,
-          generalHours: '',
-          candidates: [],
-          errorCode: 'EMPTY_INPUT',
-          error: '請輸入地點名稱或貼上 Google 地圖連結',
-          networkOrServerError: false
-        };
+        return makeFailedResolve('EMPTY_INPUT', '請輸入地點名稱或貼上 Google 地圖連結', false);
       }
 
       const backendUrl = getActiveBackendUrl();
       if (!backendUrl) {
-        return {
-          ok: false,
-          status: 'FAILED',
-          warning: '',
-          source: '',
-          cached: false,
-          timingMs: 0,
-          finalUrl: '',
-          placeId: '',
-          title: '',
-          address: '',
-          phone: '',
-          rating: '',
-          reviewCount: '',
-          priceLevel: '',
-          categoryHint: '',
-          coords: '',
-          coordSource: '',
-          weeklyHours: null,
-          generalHours: '',
-          candidates: [],
-          errorCode: 'NO_BACKEND',
-          error: '尚未設定雲端解析服務網址',
-          networkOrServerError: true
-        };
+        return makeFailedResolve('NO_BACKEND', '尚未設定雲端解析服務網址', true);
       }
 
       const qs = new URLSearchParams();
@@ -2930,9 +2769,7 @@ function updateMobileSheetSummary() {
       let lastErrMessage = '雲端解析服務暫時無法連線';
       for (let attempt = 0; attempt < 2; attempt++) {
         if (signal && signal.aborted) {
-          const abortErr = new Error('Aborted');
-          abortErr.name = 'AbortError';
-          throw abortErr;
+          throw makeAbortError();
         }
 
         const wCtrl = new AbortController();
@@ -2948,36 +2785,12 @@ function updateMobileSheetSummary() {
           if (res.status >= 500) {
             lastErrMessage = `雲端解析服務暫時忙碌（HTTP ${res.status}）`;
             if (attempt === 0) {
-              await waitWithSignal(500 * Math.pow(2, attempt), signal);
+              await waitWithSignal(500, signal);
               continue;
             }
             backendHealthState = 'offline';
             updateBackendStatusUI();
-            return {
-              ok: false,
-              status: 'FAILED',
-              warning: '',
-              source: '',
-              cached: false,
-              timingMs: 0,
-              finalUrl: '',
-              placeId: '',
-              title: '',
-              address: '',
-              phone: '',
-              rating: '',
-              reviewCount: '',
-              priceLevel: '',
-              categoryHint: '',
-              coords: '',
-              coordSource: '',
-              weeklyHours: null,
-              generalHours: '',
-              candidates: [],
-              errorCode: `HTTP_${res.status}`,
-              error: lastErrMessage,
-              networkOrServerError: true
-            };
+            return makeFailedResolve(`HTTP_${res.status}`, lastErrMessage, true);
           }
 
           let data = null;
@@ -2986,34 +2799,10 @@ function updateMobileSheetSummary() {
           } catch (parseErr) {
             lastErrMessage = '解析服務回應格式異常';
             if (attempt === 0) {
-              await waitWithSignal(500 * Math.pow(2, attempt), signal);
+              await waitWithSignal(500, signal);
               continue;
             }
-            return {
-              ok: false,
-              status: 'FAILED',
-              warning: '',
-              source: '',
-              cached: false,
-              timingMs: 0,
-              finalUrl: '',
-              placeId: '',
-              title: '',
-              address: '',
-              phone: '',
-              rating: '',
-              reviewCount: '',
-              priceLevel: '',
-              categoryHint: '',
-              coords: '',
-              coordSource: '',
-              weeklyHours: null,
-              generalHours: '',
-              candidates: [],
-              errorCode: 'INVALID_JSON',
-              error: lastErrMessage,
-              networkOrServerError: true
-            };
+            return makeFailedResolve('INVALID_JSON', lastErrMessage, true);
           }
 
           if (backendHealthState !== 'online') {
@@ -3077,9 +2866,7 @@ function updateMobileSheetSummary() {
           if (signal) signal.removeEventListener('abort', onExternalAbort);
 
           if (signal && signal.aborted) {
-            const abortErr = new Error('Aborted');
-            abortErr.name = 'AbortError';
-            throw abortErr;
+            throw makeAbortError();
           }
 
           lastErrMessage = (err && err.name === 'AbortError')
@@ -3087,65 +2874,17 @@ function updateMobileSheetSummary() {
             : '無法連線至雲端解析服務';
 
           if (attempt === 0) {
-            await waitWithSignal(500 * Math.pow(2, attempt), signal);
+            await waitWithSignal(500, signal);
             continue;
           }
 
           backendHealthState = 'offline';
           updateBackendStatusUI();
-          return {
-            ok: false,
-            status: 'FAILED',
-            warning: '',
-            source: '',
-            cached: false,
-            timingMs: 0,
-            finalUrl: '',
-            placeId: '',
-            title: '',
-            address: '',
-            phone: '',
-            rating: '',
-            reviewCount: '',
-            priceLevel: '',
-            categoryHint: '',
-            coords: '',
-            coordSource: '',
-            weeklyHours: null,
-            generalHours: '',
-            candidates: [],
-            errorCode: 'NETWORK_ERROR',
-            error: lastErrMessage,
-            networkOrServerError: true
-          };
+          return makeFailedResolve('NETWORK_ERROR', lastErrMessage, true);
         }
       }
 
-      return {
-        ok: false,
-        status: 'FAILED',
-        warning: '',
-        source: '',
-        cached: false,
-        timingMs: 0,
-        finalUrl: '',
-        placeId: '',
-        title: '',
-        address: '',
-        phone: '',
-        rating: '',
-        reviewCount: '',
-        priceLevel: '',
-        categoryHint: '',
-        coords: '',
-        coordSource: '',
-        weeklyHours: null,
-        generalHours: '',
-        candidates: [],
-        errorCode: 'WORKER_UNAVAILABLE',
-        error: lastErrMessage,
-        networkOrServerError: true
-      };
+      return makeFailedResolve('WORKER_UNAVAILABLE', lastErrMessage, true);
     }
 
     // 降級最後備援：僅在 Worker 完全無法連線或回傳 5xx 時才啟用免費公共代理
@@ -3212,64 +2951,6 @@ function updateMobileSheetSummary() {
       }
     }
 
-    async function fetchExpandedShortUrlInfo(shortUrl, externalSignal) {
-      const workerRes = await resolveViaWorker(shortUrl, { signal: externalSignal });
-      if (!workerRes.networkOrServerError) {
-        if (workerRes.status === 'ROUTE' && workerRes.finalUrl) {
-          const route = extractMultiStopRouteFromUrl(workerRes.finalUrl);
-          return {
-            name: '',
-            address: '',
-            phone: '',
-            rating: '',
-            reviewCount: '',
-            priceLevel: '',
-            coords: '',
-            coordSource: '',
-            placeId: '',
-            categoryHint: '',
-            openingHours: '',
-            weeklyHours: null,
-            finalUrl: workerRes.finalUrl,
-            routeStops: route ? route.stops : null,
-            routeTravelMode: route ? route.travelMode : '',
-            workerResponse: workerRes
-          };
-        }
-        if (workerRes.status === 'RESOLVED') {
-          const isOfficial = workerRes.source === 'google-places-api';
-          const urlInfo = workerRes.finalUrl ? extractDetailsFromExpandedUrl(workerRes.finalUrl) : { name: '', address: '', coords: '', coordSource: '' };
-          const bestName = isOfficial && workerRes.title
-            ? preprocessLocationInput(workerRes.title)
-            : pickBestPlaceName(urlInfo.name, workerRes.title);
-          return {
-            name: bestName,
-            isOfficialTitle: isOfficial && Boolean(workerRes.title),
-            placeId: workerRes.placeId,
-            address: workerRes.address || urlInfo.address || '',
-            phone: workerRes.phone || '',
-            rating: workerRes.rating || '',
-            reviewCount: workerRes.reviewCount || '',
-            priceLevel: workerRes.priceLevel || '',
-            coords: workerRes.coords || urlInfo.coords || '',
-            coordSource: workerRes.coordSource || urlInfo.coordSource || '',
-            categoryHint: workerRes.categoryHint || '',
-            openingHours: workerRes.generalHours || '',
-            weeklyHours: workerRes.weeklyHours || null,
-            finalUrl: workerRes.finalUrl || '',
-            warning: workerRes.warning || '',
-            routeStops: null,
-            routeTravelMode: '',
-            workerResponse: workerRes
-          };
-        }
-        return null;
-      }
-
-      // 僅在 Worker 無法連線或 5xx 時啟用公共代理最後備援
-      return await fallbackExpandShortUrlViaPublicProxies(shortUrl, externalSignal);
-    }
-
     // 候選分店點選確認清單 UI 控制
     function clearCandidatePicker() {
       currentResolveCandidates = [];
@@ -3322,6 +3003,19 @@ function updateMobileSheetSummary() {
       box.classList.remove('hidden');
     }
 
+    const PARSE_HINT_CLASS = {
+      warn: 'text-[11px] text-[var(--status-warn)] mt-1 font-medium',
+      ok: 'text-[11px] text-[var(--status-ok)] mt-1 font-medium',
+      accent: 'text-[11px] text-[var(--accent-primary)] mt-1 font-medium',
+      soft: 'text-[11px] text-[#4F7A65] mt-1 font-medium',
+      amber: 'text-[11px] text-amber-600 mt-1 font-medium'
+    };
+
+    function setParseHint(hint, text, tone) {
+      hint.textContent = text;
+      hint.className = PARSE_HINT_CLASS[tone];
+    }
+
     async function selectResolveCandidate(idx) {
       const candidate = currentResolveCandidates[idx];
       if (!candidate) return;
@@ -3335,10 +3029,7 @@ function updateMobileSheetSummary() {
       const ctrl = new AbortController();
       activeModalResolveController = ctrl;
 
-      if (hint) {
-        hint.textContent = `正在載入「${candidate.title || '所選分店'}」完整資訊與 7 日營業時間...`;
-        hint.className = 'text-[11px] text-[var(--status-warn)] mt-1 font-medium';
-      }
+      if (hint) setParseHint(hint, `正在載入「${candidate.title || '所選分店'}」完整資訊與 7 日營業時間...`, 'warn');
 
       const lookupUrl = candidate.placeId
         ? buildPlaceIdLookupUrl(candidate.title, candidate.placeId)
@@ -3378,18 +3069,12 @@ function updateMobileSheetSummary() {
           applyAutoCategoryToModal(fallbackName, '', candidate.coords || '', requestId, candidate.address || '');
           modalMetaFetchedAt = Date.now();
           clearCandidatePicker();
-          if (hint) {
-            hint.textContent = `已套用分店：${fallbackName}`;
-            hint.className = 'text-[11px] text-[var(--status-ok)] mt-1 font-medium';
-          }
+          if (hint) setParseHint(hint, `已套用分店：${fallbackName}`, 'ok');
         } catch (err) {
           if (err && err.name === 'AbortError') return;
           if (requestId !== activeShortUrlRequestId) return;
           if (clickedBtn) setButtonLoading(clickedBtn, false);
-          if (hint) {
-            hint.textContent = '分店詳情讀取逾時，請再點選一次或手動補充。';
-            hint.className = 'text-[11px] text-[var(--status-warn)] mt-1 font-medium';
-          }
+          if (hint) setParseHint(hint, '分店詳情讀取逾時，請再點選一次或手動補充。', 'warn');
         } finally {
           if (activeModalResolveController === ctrl) {
             activeModalResolveController = null;
@@ -3410,10 +3095,7 @@ function updateMobileSheetSummary() {
       const hint = document.getElementById('parseHint');
       if (resolvedName && inputEl) {
         inputEl.value = resolvedName;
-        if (hint) {
-          hint.textContent = `已套用官方店名：${resolvedName}`;
-          hint.className = 'text-[11px] text-[var(--status-ok)] mt-1 font-medium';
-        }
+        if (hint) setParseHint(hint, `已套用官方店名：${resolvedName}`, 'ok');
       }
     }
 
@@ -3512,7 +3194,7 @@ function updateMobileSheetSummary() {
         if (hasDistanceMismatch) {
           hint.innerHTML = `解析完成（<strong>${escapeHtml(finalName || '此地點')}</strong>），但偵測到座標與地點可能有落差（DISTANCE_MISMATCH），請於地圖上確認位置。`;
           hint.className = 'text-[11px] text-amber-800 bg-amber-50 border border-amber-300 rounded-xl px-2.5 py-1.5 mt-1.5 font-medium';
-          showToast('偵測到座標與地點距離異常，請確認地圖位置');
+          showStatusPill('偵測到座標與地點距離異常，請確認地圖位置');
         } else if (finalName) {
           const currentInputVal = (document.getElementById('inputSmartLocation')?.value || '').trim();
           if (!isUrlInput && !isCandidateSelection && currentInputVal && currentInputVal !== finalName) {
@@ -3545,10 +3227,6 @@ function updateMobileSheetSummary() {
       const s = preprocessLocationInput(rawText);
       if (!s) return false;
       return /(?:maps\.app\.goo\.gl|goo\.gl\/maps|google\.com\/maps|maps\.apple)/i.test(s) || Boolean(extractMapUrlFromText(s));
-    }
-
-    function setModalPrefetchChip() {
-      // 預解析完全於背景靜默執行，不渲染任何干擾狀態膠囊
     }
 
     function prunePrefetchCache() {
@@ -3595,10 +3273,10 @@ function updateMobileSheetSummary() {
         const existing = getFreshPrefetchEntry(cleanedQuery);
         if (existing) {
           if (existing.result) {
-            return { entry: existing, promise: Promise.resolve(existing.result), fromCache: true, reusedInFlight: false };
+            return { entry: existing, promise: Promise.resolve(existing.result), fromCache: true };
           }
           if (existing.promise) {
-            return { entry: existing, promise: existing.promise, fromCache: false, reusedInFlight: true };
+            return { entry: existing, promise: existing.promise, fromCache: false };
           }
         }
       }
@@ -3645,7 +3323,7 @@ function updateMobileSheetSummary() {
         });
 
       prefetchCache.set(cleanedQuery, entry);
-      return { entry, promise: entry.promise, fromCache: false, reusedInFlight: false };
+      return { entry, promise: entry.promise, fromCache: false };
     }
 
     function abortActiveModalResolve(options) {
@@ -3670,7 +3348,6 @@ function updateMobileSheetSummary() {
       activeModalResolveKey = '';
       activeShortUrlRequestId++;
       activeHoursModalReqId++;
-      setModalPrefetchChip('idle');
     }
 
     function retryLastResolve() {
@@ -3678,10 +3355,6 @@ function updateMobileSheetSummary() {
       if (!target) return;
       const isUrl = HAS_ANY_URL_SCHEME_RE.test(target);
       resolveLocationInModal(target, { isUrl, nocache: true });
-    }
-
-    function retryLastShortUrlResolve() {
-      retryLastResolve();
     }
 
     function buildPendingStopsFromAppleRoute(routeStops) {
@@ -3692,7 +3365,7 @@ function updateMobileSheetSummary() {
         const rawQuery = preprocessLocationInput(item.query || item.name || '');
         const rawCoords = String(item.coords || '').trim();
         const pair = parseCoordPair(rawCoords);
-        const formattedCoords = pair ? `${pair[0].toFixed(6)},${pair[1].toFixed(6)}` : '';
+        const formattedCoords = pair ? formatCoordPair(pair[0], pair[1]) : '';
 
         let cleanName = '';
         if (rawQuery && !looksLikeCoordinateText(rawQuery) && !isAppleMeaninglessTitle(rawQuery)) {
@@ -3751,7 +3424,6 @@ function updateMobileSheetSummary() {
       let islandSettled = false;
 
       if (!fromCache) {
-        setModalPrefetchChip('loading');
         if (hint) {
           const isAppleInput = isAppleMapsUrl(rawMatchedUrl || cleanedQuery);
           hint.textContent = isUrlInput
@@ -3797,16 +3469,11 @@ function updateMobileSheetSummary() {
 
               if (parsedStops.length > 0) {
                 if (!editIdVal) {
-                  setModalPrefetchChip('ready');
                   applyMultiStopRouteToModal(parsedStops, parsedTravelMode, { provider: routeProvider });
                   morphResolveIsland(`已解析 ${parsedStops.length} 站路線`, 'success', 1800);
                   return;
                 }
-                setModalPrefetchChip('idle');
-                if (hint) {
-                  hint.textContent = '目前為單點編輯模式，若要匯入多點路線請改用「+ 新增地點」。';
-                  hint.className = 'text-[11px] text-[var(--status-warn)] mt-1 font-medium';
-                }
+                if (hint) setParseHint(hint, '目前為單點編輯模式，若要匯入多點路線請改用「+ 新增地點」。', 'warn');
                 morphResolveIsland('編輯模式不支援多點路線', 'warning', 2000);
                 triggerShake(smartInput);
                 return;
@@ -3814,18 +3481,13 @@ function updateMobileSheetSummary() {
             }
 
             if (data.status === 'AMBIGUOUS' || (!isUrlInput && data.candidates && data.candidates.length > 1)) {
-              setModalPrefetchChip('ready');
               renderCandidatePicker(data.candidates);
-              if (hint) {
-                hint.textContent = `找到 ${data.candidates.length} 筆相符地點，請從下方清單點選正確分店（不會自動覆寫輸入框）。`;
-                hint.className = 'text-[11px] text-[var(--accent-primary)] mt-1 font-medium';
-              }
+              if (hint) setParseHint(hint, `找到 ${data.candidates.length} 筆相符地點，請從下方清單點選正確分店（不會自動覆寫輸入框）。`, 'accent');
               morphResolveIsland(`找到 ${data.candidates.length} 個分店，請選擇`, 'warning', 2200);
               return;
             }
 
             if (data.status === 'RESOLVED') {
-              setModalPrefetchChip('ready');
               applyWorkerResolvedDataToModal(data, {
                 requestId,
                 isUrlInput,
@@ -3848,10 +3510,7 @@ function updateMobileSheetSummary() {
                   if (osmMeta.address) applyStoreMetaToModal({ address: osmMeta.address });
                   applyAutoCategoryToModal(cleanedQuery, osmMeta.osmHint || '', osmMeta.coords, requestId, osmMeta.address || '');
                   renderModalResolvedPreview();
-                  if (hint) {
-                    hint.textContent = `已完成基本定位：${cleanedQuery}`;
-                    hint.className = 'text-[11px] text-[#4F7A65] mt-1 font-medium';
-                  }
+                  if (hint) setParseHint(hint, `已完成基本定位：${cleanedQuery}`, 'soft');
                   morphResolveIsland(`已帶入《${smartShortSpotName(cleanedQuery)}》`, 'success', 1800);
                   return;
                 }
@@ -3859,7 +3518,6 @@ function updateMobileSheetSummary() {
             }
 
             // FAILED（明確業務失敗，如 NO_MATCH）：顯示明確錯誤與重試按鈕＋黑曜石錯誤態
-            setModalPrefetchChip('idle');
             clearCandidatePicker();
             const errMsg = getResolveErrorMessage(data.errorCode, data.error);
             if (hint) {
@@ -3910,9 +3568,8 @@ function updateMobileSheetSummary() {
                 morphResolveIsland(`已帶入《${smartShortSpotName(resolvedTitle || '地點')}》`, 'success', 1800);
                 return;
               }
-            } catch (proxyErr) {
+            } catch {
               if (ctrl.signal.aborted) return;
-              console.error('[resolveLocationInModal] 備援代理展開失敗:', proxyErr);
             }
           } else if (!isUrlInput) {
             const osmMeta = await resolveSingleSpotMeta(cleanedQuery, document.getElementById('inputAddress')?.value || '');
@@ -3921,10 +3578,7 @@ function updateMobileSheetSummary() {
               setModalCoordsIfBetter(osmMeta.coords, osmMeta.coordSource || 'osm_guess');
               if (osmMeta.address) applyStoreMetaToModal({ address: osmMeta.address });
               renderModalResolvedPreview();
-              if (hint) {
-                hint.textContent = '雲端後端暫時離線，已改用開放地圖完成基本定位。';
-                hint.className = 'text-[11px] text-amber-600 mt-1 font-medium';
-              }
+              if (hint) setParseHint(hint, '雲端後端暫時離線，已改用開放地圖完成基本定位。', 'amber');
               morphResolveIsland(`已帶入《${smartShortSpotName(cleanedQuery)}》`, 'success', 1800);
               return;
             }
@@ -3936,10 +3590,7 @@ function updateMobileSheetSummary() {
             document.getElementById('resolvedName').value = fallbackName;
             document.getElementById('inputSmartLocation').value = fallbackName;
             applyAutoCategoryToModal(fallbackName, '', '', requestId, '');
-            if (hint) {
-              hint.textContent = `雲端暫時無法連線，已先保留分享名稱：${fallbackName}`;
-              hint.className = 'text-[11px] text-amber-600 mt-1 font-medium';
-            }
+            if (hint) setParseHint(hint, `雲端暫時無法連線，已先保留分享名稱：${fallbackName}`, 'amber');
             morphResolveIsland(`已保留名稱《${smartShortSpotName(fallbackName)}》`, 'warning', 2000);
           } else {
             const errMsg = getResolveErrorMessage(data.errorCode, data.error);
@@ -3987,15 +3638,7 @@ function updateMobileSheetSummary() {
       return runPromise;
     }
 
-    async function resolveShortGoogleMapsUrl(shortUrl) {
-      return resolveLocationInModal(shortUrl, { isUrl: true, rawMatchedUrl: shortUrl });
-    }
-
     let userManuallySelectedCategory = false;
-
-    function markCategoryManuallySelected() {
-      userManuallySelectedCategory = true;
-    }
 
     function inferSmartCategoryWithConfidence(nameText, categoryHint) {
       const name = String(nameText || '').toLowerCase();
@@ -4099,6 +3742,10 @@ function updateMobileSheetSummary() {
       }
     }
 
+    function formatCoordPair(lat, lng) {
+      return `${lat.toFixed(6)},${lng.toFixed(6)}`;
+    }
+
     function parseCoordPair(coordStr) {
       if (!coordStr || typeof coordStr !== 'string') return null;
       const parts = coordStr.split(',').map(v => parseFloat(v.trim()));
@@ -4186,7 +3833,7 @@ function updateMobileSheetSummary() {
                 const addrStr = [a.city || a.county || '', a.suburb || a.district || a.town || '', a.road || '', a.house_number ? `${a.house_number}號` : ''].filter(Boolean).join('');
                 best = {
                   score,
-                  coords: `${lat.toFixed(6)},${lng.toFixed(6)}`,
+                  coords: formatCoordPair(lat, lng),
                   coordSource: isAddrQuery ? 'osm_address' : 'osm_guess',
                   address: addrStr,
                   osmHint: [item.class, item.type].filter(Boolean).join(' ')
@@ -4220,7 +3867,7 @@ function updateMobileSheetSummary() {
               if (!best || score > best.score) {
                 best = {
                   score,
-                  coords: `${lat.toFixed(6)},${lng.toFixed(6)}`,
+                  coords: formatCoordPair(lat, lng),
                   coordSource: isAddrQuery ? 'osm_address' : 'osm_guess',
                   address: [props.city || props.county || '', props.district || '', props.street || '', props.housenumber ? `${props.housenumber}號` : ''].filter(Boolean).join(''),
                   osmHint: [props.osm_key, props.osm_value, props.type].filter(Boolean).join(' ')
@@ -4345,28 +3992,25 @@ function updateMobileSheetSummary() {
       const norm = normalizeHoursPunctuation(segment);
       const ranges = [];
       const seen = new Set();
+      const add = (formatted) => {
+        if (seen.has(formatted)) return;
+        seen.add(formatted);
+        ranges.push(formatted);
+      };
 
       const cnAmPmRegex = /(上午|下午|晚上|晚間|凌晨)\s*([0-1]?\d)(?::([0-5]\d))?\s*(?:–|-|至|到)\s*(上午|下午|晚上|晚間|凌晨)?\s*([0-1]?\d)(?::([0-5]\d))?/g;
       let m;
       while ((m = cnAmPmRegex.exec(norm)) !== null) {
         const start = convert12hTo24h(m[2], m[3] || '00', m[1]);
         const end = convert12hTo24h(m[5], m[6] || '00', m[4] || m[1]);
-        const formatted = `${start}–${end}`;
-        if (!seen.has(formatted)) {
-          seen.add(formatted);
-          ranges.push(formatted);
-        }
+        add(`${start}–${end}`);
       }
 
       const enAmPmRegex = /([0-1]?\d)(?::([0-5]\d))?\s*(AM|PM)\s*(?:–|-|to)+\s*([0-1]?\d)(?::([0-5]\d))?\s*(AM|PM)/gi;
       while ((m = enAmPmRegex.exec(norm)) !== null) {
         const start = convert12hTo24h(m[1], m[2] || '00', m[3]);
         const end = convert12hTo24h(m[4], m[5] || '00', m[6]);
-        const formatted = `${start}–${end}`;
-        if (!seen.has(formatted)) {
-          seen.add(formatted);
-          ranges.push(formatted);
-        }
+        add(`${start}–${end}`);
       }
 
       if (ranges.length === 0) {
@@ -4377,11 +4021,7 @@ function updateMobileSheetSummary() {
           if (sh <= 24 && eh <= 24) {
             const sNorm = m[1].length === 4 ? '0' + m[1] : m[1];
             const eNorm = m[2].length === 4 ? '0' + m[2] : m[2];
-            const formatted = `${sNorm}–${eNorm}`;
-            if (!seen.has(formatted)) {
-              seen.add(formatted);
-              ranges.push(formatted);
-            }
+            add(`${sNorm}–${eNorm}`);
           }
         }
       }
@@ -4607,6 +4247,10 @@ function updateMobileSheetSummary() {
       return (typeof val === 'string' && val.trim()) ? val.trim() : '';
     }
 
+    function hasWeeklyHoursData(weeklyHours) {
+      return [0, 1, 2, 3, 4, 5, 6].some(d => Boolean(readWeeklyDayValue(weeklyHours, d)));
+    }
+
     function getSpotHoursForPlannedDate(spot) {
       if (!spot) return null;
       const dateInfo = getPlannedDateInfo(state.plannedDate);
@@ -4667,7 +4311,7 @@ function updateMobileSheetSummary() {
     function renderModalWeeklyPreview(weeklyHours) {
       const box = document.getElementById('modalWeeklyHoursPreview');
       if (!box) return;
-      const hasAny = weeklyHours && [0, 1, 2, 3, 4, 5, 6].some(d => Boolean(readWeeklyDayValue(weeklyHours, d)));
+      const hasAny = weeklyHours && hasWeeklyHoursData(weeklyHours);
       if (!hasAny) {
         box.classList.add('hidden');
         box.replaceChildren();
@@ -4679,9 +4323,9 @@ function updateMobileSheetSummary() {
 
     function togglePreviewWeeklyHours() {
       const spot = state.spots.find(s => s.id === state.selectedId);
-      const hasWeekly = spot && spot.weeklyHours && [0, 1, 2, 3, 4, 5, 6].some(d => Boolean(readWeeklyDayValue(spot.weeklyHours, d)));
+      const hasWeekly = spot && spot.weeklyHours && hasWeeklyHoursData(spot.weeklyHours);
       if (!hasWeekly) {
-        showToast('此站點目前僅有單日營業時間，點擊右側重新整理鍵可重新抓取完整一週時段');
+        showStatusPill('此站點目前僅有單日營業時間，點擊右側重新整理鍵可重新抓取完整一週時段');
         return;
       }
       previewWeeklyDrawerOpen = !previewWeeklyDrawerOpen;
@@ -4691,7 +4335,7 @@ function updateMobileSheetSummary() {
     function renderPreviewWeeklyDrawer(spot) {
       const drawer = document.getElementById('previewWeeklyHoursDrawer');
       if (!drawer) return;
-      const hasWeekly = spot && spot.weeklyHours && [0, 1, 2, 3, 4, 5, 6].some(d => Boolean(readWeeklyDayValue(spot.weeklyHours, d)));
+      const hasWeekly = spot && spot.weeklyHours && hasWeeklyHoursData(spot.weeklyHours);
       if (!previewWeeklyDrawerOpen || !hasWeekly) {
         drawer.classList.add('hidden');
         drawer.replaceChildren();
@@ -4795,7 +4439,7 @@ function updateMobileSheetSummary() {
     }
 
     // 統一改走 Worker /resolve（優先使用 placeId 精準查詢；僅在 Worker 無法連線或 5xx 時降級公共代理備援）
-    async function queryOpeningHoursMultiSource(name, coords, spotUrl, ftid, addressHint, options) {
+    async function queryOpeningHoursMultiSource(name, coords, spotUrl, addressHint, options) {
       const opts = options || {};
       const placeId = String(opts.placeId || '').trim();
       const nocache = Boolean(opts.nocache);
@@ -4941,7 +4585,7 @@ function updateMobileSheetSummary() {
         }
         const resolvedUrl = spotUrl || document.getElementById('resolvedUrl').value.trim();
         const addr = addressHint || (document.getElementById('inputAddress') && document.getElementById('inputAddress').value.trim()) || '';
-        const found = await queryOpeningHoursMultiSource(name, coords, resolvedUrl, '', addr, { placeId });
+        const found = await queryOpeningHoursMultiSource(name, coords, resolvedUrl, addr, { placeId });
         if (reqId !== activeHoursModalReqId) return;
 
         if (found && found.placeId && document.getElementById('inputPlaceId') && !document.getElementById('inputPlaceId').value) {
@@ -4968,7 +4612,7 @@ function updateMobileSheetSummary() {
       const dateInfo = getPlannedDateInfo(state.plannedDate);
 
       if (!name && !coords && !spotUrl && !placeId) {
-        showToast('請先輸入地點名稱或貼上網址');
+        showStatusPill('請先輸入地點名稱或貼上網址');
         return;
       }
 
@@ -4976,7 +4620,7 @@ function updateMobileSheetSummary() {
       hoursHint.textContent = `⏳ 正在強制重新查詢店家資訊與 ${dateInfo.weekdayLabel} 營業時間...`;
       hoursHint.className = 'text-[11px] text-amber-600 mt-1 font-medium';
 
-      const found = await queryOpeningHoursMultiSource(name, coords, spotUrl, '', addr, {
+      const found = await queryOpeningHoursMultiSource(name, coords, spotUrl, addr, {
         placeId,
         nocache: true
       });
@@ -4990,11 +4634,11 @@ function updateMobileSheetSummary() {
       }
       const applied = applyScheduleResultToModal(found, true);
       if (applied) {
-        showToast(`已重新讀取店家資訊與 ${dateInfo.weekdayLabel} 營業時間`);
+        showStatusPill(`已重新讀取店家資訊與 ${dateInfo.weekdayLabel} 營業時間`);
       } else {
         hoursHint.textContent = `未查到 ${dateInfo.weekdayLabel} 公開營業時間，歡迎直接手動填寫。`;
         hoursHint.className = 'text-[11px] text-latte mt-1';
-        showToast('未查到公開店家資訊');
+        showStatusPill('未查到公開店家資訊');
       }
     }
 
@@ -5002,11 +4646,9 @@ function updateMobileSheetSummary() {
     function mergeWorkerInfoIntoSpot(liveSpot, found, forceOverwrite) {
       if (!liveSpot || !found) return false;
       let changed = false;
-      if (found.placeId && (forceOverwrite || !liveSpot.placeId)) {
-        if (liveSpot.placeId !== found.placeId) {
-          liveSpot.placeId = found.placeId;
-          changed = true;
-        }
+      if (found.placeId && (forceOverwrite || !liveSpot.placeId) && liveSpot.placeId !== found.placeId) {
+        liveSpot.placeId = found.placeId;
+        changed = true;
       }
       if (found.weeklyHours) {
         liveSpot.weeklyHours = found.weeklyHours;
@@ -5055,7 +4697,7 @@ function updateMobileSheetSummary() {
       const spot = state.spots.find(s => s.id === state.selectedId);
       if (!spot) return;
       if (hoursFetchingInFlight.has(spot.id)) {
-        showToast('正在查詢店家資訊與營業時間中，請稍候...');
+        showStatusPill('正在查詢店家資訊與營業時間中，請稍候...');
         return;
       }
 
@@ -5066,7 +4708,7 @@ function updateMobileSheetSummary() {
       renderAll();
 
       try {
-        const found = await queryOpeningHoursMultiSource(spot.name, spot.coords, spot.url, spot.ftid, spot.address, {
+        const found = await queryOpeningHoursMultiSource(spot.name, spot.coords, spot.url, spot.address, {
           placeId: spot.placeId || '',
           nocache: true
         });
@@ -5088,19 +4730,31 @@ function updateMobileSheetSummary() {
         }
 
         if (updated && liveSpot) {
-          showToast(`已強制更新「${liveSpot.name}」店家資訊與營業時間`);
+          showStatusPill(`已強制更新「${liveSpot.name}」店家資訊與營業時間`);
         } else if (found && found.networkOrServerError) {
-          showToast('雲端服務暫時無法連線，請稍後再試');
+          showStatusPill('雲端服務暫時無法連線，請稍後再試');
         } else {
-          showToast('已重新確認，暫無更多公開資訊，可點擊「✎ 手動補充」填寫');
+          showStatusPill('已重新確認，暫無更多公開資訊，可點擊「✎ 手動補充」填寫');
         }
       } catch (e) {
-        showToast('查詢逾時，請稍後再試或手動填寫');
+        showStatusPill('查詢逾時，請稍後再試或手動填寫');
       } finally {
         hoursFetchingInFlight.delete(spot.id);
         hoursAttemptedIds.add(spot.id);
         renderAll();
       }
+    }
+
+    // 背景補抓遇暫時性失敗：每站最多於 3.5 秒後自動重試 1 次，避免單次失敗永久鎖死；回傳是否已排程
+    function scheduleBgRetry(spotId, retryCountMap, canRetry, requeue) {
+      const retries = retryCountMap.get(spotId) || 0;
+      if (retries >= 1) return false;
+      retryCountMap.set(spotId, retries + 1);
+      setTimeout(() => {
+        const stillHere = state.spots.find(s => s.id === spotId);
+        if (stillHere && canRetry(stillHere)) requeue();
+      }, 3500);
+      return true;
     }
 
     function processHoursQueue() {
@@ -5109,6 +4763,19 @@ function updateMobileSheetSummary() {
         activeHoursWorkers++;
         (async () => {
           let scheduledRetry = false;
+          const retryLater = () => {
+            if (scheduleBgRetry(
+              spotId,
+              hoursBgRetryCount,
+              (s) => !isSpotMetaFresh(s) && !hoursFetchingInFlight.has(spotId),
+              () => {
+                hoursAttemptedIds.delete(spotId);
+                hoursFetchingInFlight.add(spotId);
+                hoursTaskQueue.push(spotId);
+                processHoursQueue();
+              }
+            )) scheduledRetry = true;
+          };
           try {
             const currentSpot = state.spots.find(s => s.id === spotId);
             if (!currentSpot || isSpotMetaFresh(currentSpot)) return;
@@ -5121,7 +4788,6 @@ function updateMobileSheetSummary() {
               currentSpot.name,
               currentSpot.coords,
               currentSpot.url,
-              currentSpot.ftid,
               currentSpot.address,
               { placeId: currentSpot.placeId || '', nocache: false }
             );
@@ -5129,21 +4795,7 @@ function updateMobileSheetSummary() {
             if (!liveSpot) return;
 
             if (found && found.networkOrServerError) {
-              const retries = hoursBgRetryCount.get(spotId) || 0;
-              if (retries < 1) {
-                hoursBgRetryCount.set(spotId, retries + 1);
-                scheduledRetry = true;
-                setTimeout(() => {
-                  const stillHere = state.spots.find(s => s.id === spotId);
-                  if (stillHere && !isSpotMetaFresh(stillHere) && !hoursFetchingInFlight.has(spotId)) {
-                    hoursAttemptedIds.delete(spotId);
-                    hoursFetchingInFlight.add(spotId);
-                    hoursTaskQueue.push(spotId);
-                    processHoursQueue();
-                  }
-                }, 3500);
-                return;
-              }
+              retryLater();
             } else if (found) {
               const changed = !found.noMatch && mergeWorkerInfoIntoSpot(liveSpot, found, false);
               if (found.resolvedByWorker && !liveSpot.metaFetchedAt) {
@@ -5153,21 +4805,8 @@ function updateMobileSheetSummary() {
                 saveState();
               }
             }
-          } catch (e) {
-            const retries = hoursBgRetryCount.get(spotId) || 0;
-            if (retries < 1) {
-              hoursBgRetryCount.set(spotId, retries + 1);
-              scheduledRetry = true;
-              setTimeout(() => {
-                const stillHere = state.spots.find(s => s.id === spotId);
-                if (stillHere && !isSpotMetaFresh(stillHere) && !hoursFetchingInFlight.has(spotId)) {
-                  hoursAttemptedIds.delete(spotId);
-                  hoursFetchingInFlight.add(spotId);
-                  hoursTaskQueue.push(spotId);
-                  processHoursQueue();
-                }
-              }, 3500);
-            }
+          } catch {
+            retryLater();
           } finally {
             hoursFetchingInFlight.delete(spotId);
             if (!scheduledRetry) {
@@ -5338,32 +4977,27 @@ function updateMobileSheetSummary() {
       if (!pairA || !pairB) return null;
 
       const straightKm = calcHaversineKm(pairA, pairB);
-      if (straightKm === null) return null;
 
       const activeMode = mode || state.travelMode || 'transit';
       let roadFactor = 1.28;
       let speedKmh = 20;
       let overheadMin = 0;
       let icon = '🚇';
-      let label = '大眾運輸';
 
       if (activeMode === 'walking') {
         roadFactor = 1.24;
         speedKmh = 4.6;
         icon = '🚶';
-        label = '步行';
       } else if (activeMode === 'driving') {
         roadFactor = 1.28;
         speedKmh = straightKm > 8 ? 42 : 24;
         overheadMin = 2;
         icon = '🚗';
-        label = '開車/騎車';
       } else {
         roadFactor = 1.32;
         speedKmh = straightKm > 10 ? 30 : 18;
         overheadMin = straightKm < 0.8 ? 2 : 6;
         icon = '🚇';
-        label = '大眾運輸';
       }
 
       const estKm = Math.max(0.05, straightKm * roadFactor);
@@ -5373,7 +5007,7 @@ function updateMobileSheetSummary() {
         ? `${Math.floor(minutes / 60)} 小時 ${minutes % 60 > 0 ? `${minutes % 60} 分` : ''}`.trim()
         : `${minutes} 分鐘`;
 
-      return { estKm, minutes, distText, timeText, icon, label };
+      return { estKm, minutes, distText, timeText, icon };
     }
 
     function openSingleLegDirections(fromSpotId, toSpotId) {
@@ -5413,7 +5047,7 @@ function updateMobileSheetSummary() {
       });
 
       if (checkedIndices.length < 3) {
-        showToast('需至少勾選 3 個約會地點才能自動順路排程喔！');
+        showStatusPill('需至少勾選 3 個約會地點才能自動順路排程喔！');
         return;
       }
 
@@ -5422,7 +5056,7 @@ function updateMobileSheetSummary() {
       const withoutCoords = checkedSpots.filter(s => !parseCoordPair(s.coords));
 
       if (withCoords.length < 3) {
-        showToast('目前已完成定位的勾選站點少於 3 站，請稍候定位完成再試！');
+        showStatusPill('目前已完成定位的勾選站點少於 3 站，請稍候定位完成再試！');
         return;
       }
 
@@ -5471,7 +5105,7 @@ function updateMobileSheetSummary() {
       const isSameOrder = finalCheckedOrder.every((s, idx) => s.id === checkedSpots[idx].id);
 
       if (isSameOrder) {
-        showToast('目前已經是最順路的約會動線囉');
+        showStatusPill('目前已經是最順路的約會動線囉');
         return;
       }
 
@@ -5609,9 +5243,7 @@ function updateMobileSheetSummary() {
           saveState();
           renderSpotList();
           if (state.selectedId === live.id) renderPreview();
-        } catch (err) {
-          console.warn('Apple 路線站點補齊略過:', err);
-        }
+        } catch {}
       }
     }
 
@@ -5741,7 +5373,6 @@ function updateMobileSheetSummary() {
       outOfRange: false,
       entered: false,
       isScrubbing: false,
-      pointerId: null,
       suppressNextClick: false,
       onSelect: null
     };
@@ -5871,7 +5502,6 @@ function updateMobileSheetSummary() {
       lgScrubState.phase = 'idle';
       lgScrubState.open = false;
       lgScrubState.isScrubbing = false;
-      lgScrubState.pointerId = null;
       lgScrubState.activeIndex = -1;
       lgScrubState.fingerIdx = -1;
     }
@@ -5989,7 +5619,6 @@ function updateMobileSheetSummary() {
       lgScrubState.fingerIdx = -1;
       lgScrubState.outOfRange = false;
       lgScrubState.entered = false;
-      lgScrubState.pointerId = typeof options.pointerId === 'number' ? options.pointerId : null;
       lgScrubState.onSelect = (val) => {
         if (isCategory) {
           const catInput = document.getElementById('inputCategory');
@@ -6132,7 +5761,7 @@ function updateMobileSheetSummary() {
         clearHold();
         lgScrubState.outOfRange = false;
         triggerHaptic('longPress', { syncGesture });
-        openLgScrubPicker(press.kind, press.trigger, { scrubMode: true, pointerId: press.pointerId });
+        openLgScrubPicker(press.kind, press.trigger, { scrubMode: true });
         press.scrubbed = true;
       };
 
@@ -6314,6 +5943,19 @@ function updateMobileSheetSummary() {
           continue;
         }
         let scheduledRetry = false;
+        const retryLater = () => {
+          if (scheduleBgRetry(
+            spotId,
+            geocodeBgRetryCount,
+            (s) => !parseCoordPair(s.coords) && !geocodeInFlightIds.has(spotId),
+            () => {
+              geocodeAttemptedIds.delete(spotId);
+              geocodeInFlightIds.add(spotId);
+              geocodeQueue.push(spotId);
+              processGeocodeQueue();
+            }
+          )) scheduledRetry = true;
+        };
         try {
           let foundCoords = '';
           let foundSource = '';
@@ -6379,7 +6021,7 @@ function updateMobileSheetSummary() {
                   }
                   if (expanded.address) foundAddress = expanded.address;
                 }
-              } catch (e) {}
+              } catch {}
             }
           }
 
@@ -6419,36 +6061,10 @@ function updateMobileSheetSummary() {
 
           // 若因暫時性網路異常仍未定位，3.5 秒後自動重試 1 次，避免單次失敗永久鎖死
           if (!foundCoords && workerTransientErr) {
-            const retries = geocodeBgRetryCount.get(spotId) || 0;
-            if (retries < 1) {
-              geocodeBgRetryCount.set(spotId, retries + 1);
-              scheduledRetry = true;
-              setTimeout(() => {
-                const stillHere = state.spots.find(s => s.id === spotId);
-                if (stillHere && !parseCoordPair(stillHere.coords) && !geocodeInFlightIds.has(spotId)) {
-                  geocodeAttemptedIds.delete(spotId);
-                  geocodeInFlightIds.add(spotId);
-                  geocodeQueue.push(spotId);
-                  processGeocodeQueue();
-                }
-              }, 3500);
-            }
+            retryLater();
           }
-        } catch (e) {
-          const retries = geocodeBgRetryCount.get(spotId) || 0;
-          if (retries < 1) {
-            geocodeBgRetryCount.set(spotId, retries + 1);
-            scheduledRetry = true;
-            setTimeout(() => {
-              const stillHere = state.spots.find(s => s.id === spotId);
-              if (stillHere && !parseCoordPair(stillHere.coords) && !geocodeInFlightIds.has(spotId)) {
-                geocodeAttemptedIds.delete(spotId);
-                geocodeInFlightIds.add(spotId);
-                geocodeQueue.push(spotId);
-                processGeocodeQueue();
-              }
-            }, 3500);
-          }
+        } catch {
+          retryLater();
         } finally {
           geocodeInFlightIds.delete(spotId);
           if (!scheduledRetry) {
@@ -6576,7 +6192,7 @@ function updateMobileSheetSummary() {
       const ratingInput = document.getElementById('inputRating');
       const reviewCountInput = document.getElementById('inputReviewCount');
       const priceLevelInput = document.getElementById('inputPriceLevel');
-      const catSelect = document.getElementById('inputCategory');
+      const catInput = document.getElementById('inputCategory');
       const hoursInput = document.getElementById('inputOpeningHours');
       const weeklyJsonInput = document.getElementById('inputWeeklyHoursJson');
       const noteInput = document.getElementById('inputNote');
@@ -6618,7 +6234,7 @@ function updateMobileSheetSummary() {
         ratingInput.value = existing.rating || '';
         reviewCountInput.value = existing.reviewCount || '';
         priceLevelInput.value = existing.priceLevel || '';
-        catSelect.value = normalizeSpotCategoryLabel(existing.category || '景點玩樂');
+        catInput.value = normalizeSpotCategoryLabel(existing.category || '景點玩樂');
         syncCategoryPickerUI();
         noteInput.value = existing.note || '';
         updateModalCoordBadge(existing.coords, existing.coordSource);
@@ -6655,7 +6271,7 @@ function updateMobileSheetSummary() {
         ratingInput.value = '';
         reviewCountInput.value = '';
         priceLevelInput.value = '';
-        catSelect.value = '景點玩樂';
+        catInput.value = '景點玩樂';
         syncCategoryPickerUI();
         hoursInput.value = '';
         weeklyJsonInput.value = '';
@@ -6670,7 +6286,6 @@ function updateMobileSheetSummary() {
         hoursHint.className = 'hidden text-[11px] text-latte mt-1';
       }
 
-      resetModalDeleteConfirmState(Boolean(existing));
       renderModalResolvedPreview();
       closeAllCustomDropdowns();
       openUnifiedModal(modal);
@@ -6689,47 +6304,6 @@ function updateMobileSheetSummary() {
       clearCandidatePicker();
       setModalAdvancedAccordionOpen(false);
       setButtonLoading(document.getElementById('saveSpotSubmitBtn'), false);
-    }
-
-    let modalDeleteArmed = false;
-    let modalDeleteResetTimer = null;
-
-    function resetModalDeleteConfirmState(showBtn) {
-      modalDeleteArmed = false;
-      if (modalDeleteResetTimer) {
-        clearTimeout(modalDeleteResetTimer);
-        modalDeleteResetTimer = null;
-      }
-      const wrap = document.getElementById('modalDeleteSpotWrap');
-      const btn = document.getElementById('modalDeleteSpotBtn');
-      const lbl = document.getElementById('modalDeleteSpotLabel');
-      if (wrap && typeof showBtn === 'boolean') wrap.classList.toggle('hidden', !showBtn);
-      if (btn) btn.classList.remove('is-armed-danger');
-      if (lbl) lbl.textContent = '刪除此地點';
-    }
-
-    function handleModalDeleteSpotClick() {
-      const editId = (document.getElementById('editSpotId')?.value || '').trim();
-      if (!editId) return;
-      if (!modalDeleteArmed) {
-        modalDeleteArmed = true;
-        const btn = document.getElementById('modalDeleteSpotBtn');
-        const lbl = document.getElementById('modalDeleteSpotLabel');
-        if (btn) btn.classList.add('is-armed-danger');
-        if (lbl) lbl.textContent = '再次點擊確認刪除';
-        triggerHaptic('tick');
-        if (modalDeleteResetTimer) clearTimeout(modalDeleteResetTimer);
-        modalDeleteResetTimer = setTimeout(() => resetModalDeleteConfirmState(), 3000);
-        return;
-      }
-      resetModalDeleteConfirmState(false);
-      closeSpotModal();
-      deleteSpot(editId);
-    }
-
-    function openEditCurrentSpot() {
-      if (!state.selectedId) return;
-      openSpotModal(state.selectedId);
     }
 
     async function pasteFromClipboardToLocation(e) {
@@ -6761,9 +6335,7 @@ function updateMobileSheetSummary() {
         }
         // 不跳重複貼上通知，直接觸發解析由黑曜石動態島呈現即時進度
         handleSmartLocationInput(cleaned, { immediate: true });
-        return;
-      } catch (err) {
-        console.warn('Clipboard API 讀取受限:', err);
+      } catch {
         input.focus();
         showStatusPill('請於輸入框長按貼上', 2000, 'warning');
       }
@@ -6962,6 +6534,143 @@ function updateMobileSheetSummary() {
       }
     }
 
+    function importPendingRouteStops(targetOrderIdx) {
+      const chosenStops = pendingRouteStops.filter(s => s.selected && s.name && s.name.trim());
+      if (chosenStops.length === 0) {
+        showStatusPill('請至少勾選 1 個有效的路線站點');
+        return;
+      }
+
+      const insertIdx = isNaN(targetOrderIdx)
+        ? state.spots.length
+        : Math.max(0, Math.min(state.spots.length, targetOrderIdx));
+
+      const nowTs = Date.now();
+      const myRoleId = getActiveRoleId();
+      const myRoleName = getActiveRoleName();
+      const enrichQueue = [];
+      const createdSpots = chosenStops.map((item, idx) => {
+        const spotId = `spot-${nowTs}-${idx}-${Math.random().toString(36).slice(2, 5)}`;
+        const spotObj = {
+          id: spotId,
+          name: item.name.trim(),
+          address: item.address || '',
+          phone: '',
+          rating: '',
+          reviewCount: '',
+          priceLevel: '',
+          category: item.category || inferSmartCategory(item.name),
+          openingHours: '',
+          note: '由多點路線自動匯入',
+          url: item.url || `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(item.name.trim())}`,
+          placeId: item.placeId || '',
+          metaFetchedAt: 0,
+          coords: item.coords || '',
+          coordSource: item.coordSource || '',
+          ftid: item.ftid || '',
+          checked: true,
+          votes: 1,
+          voters: { [myRoleId]: myRoleName },
+          lastVotedAt: nowTs,
+          comments: []
+        };
+        if (item.sourceProvider === 'apple' || item.sourceProvider === 'google') {
+          spotObj.sourceProvider = item.sourceProvider;
+        }
+        if (item.needsWorkerEnrich || item.needsReverseName) {
+          enrichQueue.push({
+            id: spotId,
+            rawQuery: item.rawQuery || item.name.trim(),
+            needsReverseName: Boolean(item.needsReverseName)
+          });
+        }
+        return spotObj;
+      });
+
+      state.spots.splice(insertIdx, 0, ...createdSpots);
+      state.selectedId = createdSpots[0].id;
+      lastFocusedSpotId = null;
+      lastOrderBeforeOptimize = null;
+
+      if (pendingRouteTravelMode && ['transit', 'walking', 'driving'].includes(pendingRouteTravelMode)) {
+        state.travelMode = pendingRouteTravelMode;
+      }
+
+      saveState();
+      closeSpotModal();
+      schedulePostModalRender({
+        toastMessage: `已依序接續匯入 ${createdSpots.length} 個多點路線站點！`,
+        afterClose: () => {
+          fitAllMapMarkers();
+          if (enrichQueue.length > 0) {
+            enrichImportedRouteSpotsInBackground(enrichQueue);
+          }
+        }
+      });
+    }
+
+    function applySpotEdit(editId, fields) {
+      const { finalName, address, phone, rating, reviewCount, priceLevel, category, note, finalUrl, placeId, sourceProvider, effectiveMetaFetchedAt, coords, coordSource, openingHoursVal, weeklyHours, targetOrderIdx } = fields;
+      const currentIdx = state.spots.findIndex(s => s.id === editId);
+      if (currentIdx < 0) return;
+      const existing = state.spots[currentIdx];
+      const locationChanged = existing.name !== finalName || (existing.address || '') !== address || (coords && existing.coords !== coords) || (placeId && (existing.placeId || '') !== placeId);
+
+      existing.name = finalName;
+      existing.address = address;
+      existing.phone = phone;
+      existing.rating = rating;
+      existing.reviewCount = reviewCount;
+      existing.priceLevel = priceLevel;
+      existing.category = category;
+      existing.note = note || DEFAULT_SPOT_NOTE;
+      existing.url = finalUrl;
+      existing.placeId = placeId || (locationChanged ? '' : (existing.placeId || ''));
+      if (sourceProvider === 'apple' || sourceProvider === 'google') {
+        existing.sourceProvider = sourceProvider;
+      }
+      existing.metaFetchedAt = effectiveMetaFetchedAt || (locationChanged ? 0 : (existing.metaFetchedAt || 0));
+
+      if (coords) {
+        existing.coords = coords;
+        existing.coordSource = coordSource || existing.coordSource || 'worker_expand';
+      } else if (locationChanged) {
+        existing.coords = '';
+        existing.coordSource = '';
+      }
+      existing.openingHours = openingHoursVal;
+      if (weeklyHours) {
+        existing.weeklyHours = weeklyHours;
+      } else if (locationChanged) {
+        delete existing.weeklyHours;
+      }
+
+      if (!existing.coords) {
+        geocodeAttemptedIds.delete(existing.id);
+        geocodeBgRetryCount.delete(existing.id);
+      }
+      if (!existing.openingHours && !existing.weeklyHours && !isSpotMetaFresh(existing)) {
+        hoursAttemptedIds.delete(existing.id);
+        hoursBgRetryCount.delete(existing.id);
+      }
+
+      if (!isNaN(targetOrderIdx) && targetOrderIdx !== currentIdx) {
+        const [moved] = state.spots.splice(currentIdx, 1);
+        const clampedIdx = Math.max(0, Math.min(state.spots.length, targetOrderIdx));
+        state.spots.splice(clampedIdx, 0, moved);
+      }
+
+      state.selectedId = existing.id;
+      lastFocusedSpotId = null;
+      saveState();
+      triggerHaptic('confirm');
+      closeSpotModal();
+      schedulePostModalRender({
+        toastMessage: `已更新「${finalName}」`,
+        scrollToSpotId: existing.id
+      });
+    }
+
     let isSavingSpot = false;
 
     async function handleSaveSpot(e) {
@@ -7054,7 +6763,7 @@ function updateMobileSheetSummary() {
         // 若候選分店清單正在顯示且輸入框仍為未確認的網址，提醒先點選分店
         const pickerBox = document.getElementById('candidatePickerBox');
         if (pickerBox && !pickerBox.classList.contains('hidden') && HAS_ANY_URL_SCHEME_RE.test(rawInput)) {
-          showToast('請先從下方候選清單點選正確的分店再送出喔！');
+          showStatusPill('請先從下方候選清單點選正確的分店再送出喔！');
           triggerShake(pickerBox);
           return;
         }
@@ -7071,78 +6780,7 @@ function updateMobileSheetSummary() {
         }
 
         if (!editId && pendingRouteStops.length > 0) {
-          const chosenStops = pendingRouteStops.filter(s => s.selected && s.name && s.name.trim());
-          if (chosenStops.length === 0) {
-            showToast('請至少勾選 1 個有效的路線站點');
-            return;
-          }
-
-          const insertIdx = isNaN(targetOrderIdx)
-            ? state.spots.length
-            : Math.max(0, Math.min(state.spots.length, targetOrderIdx));
-
-          const nowTs = Date.now();
-          const myRoleId = getActiveRoleId();
-          const myRoleName = getActiveRoleName();
-          const enrichQueue = [];
-          const createdSpots = chosenStops.map((item, idx) => {
-            const spotId = `spot-${nowTs}-${idx}-${Math.random().toString(36).slice(2, 5)}`;
-            const spotObj = {
-              id: spotId,
-              name: item.name.trim(),
-              address: item.address || '',
-              phone: '',
-              rating: '',
-              reviewCount: '',
-              priceLevel: '',
-              category: item.category || inferSmartCategory(item.name),
-              openingHours: '',
-              note: '由多點路線自動匯入',
-              url: item.url || `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(item.name.trim())}`,
-              placeId: item.placeId || '',
-              metaFetchedAt: 0,
-              coords: item.coords || '',
-              coordSource: item.coordSource || '',
-              ftid: item.ftid || '',
-              checked: true,
-              votes: 1,
-              voters: { [myRoleId]: myRoleName },
-              lastVotedAt: nowTs,
-              comments: []
-            };
-            if (item.sourceProvider === 'apple' || item.sourceProvider === 'google') {
-              spotObj.sourceProvider = item.sourceProvider;
-            }
-            if (item.needsWorkerEnrich || item.needsReverseName) {
-              enrichQueue.push({
-                id: spotId,
-                rawQuery: item.rawQuery || item.name.trim(),
-                needsReverseName: Boolean(item.needsReverseName)
-              });
-            }
-            return spotObj;
-          });
-
-          state.spots.splice(insertIdx, 0, ...createdSpots);
-          state.selectedId = createdSpots[0].id;
-          lastFocusedSpotId = null;
-          lastOrderBeforeOptimize = null;
-
-          if (pendingRouteTravelMode && ['transit', 'walking', 'driving'].includes(pendingRouteTravelMode)) {
-            state.travelMode = pendingRouteTravelMode;
-          }
-
-          saveState();
-          closeSpotModal();
-          schedulePostModalRender({
-            toastMessage: `已依序接續匯入 ${createdSpots.length} 個多點路線站點！`,
-            afterClose: () => {
-              fitAllMapMarkers();
-              if (enrichQueue.length > 0) {
-                enrichImportedRouteSpotsInBackground(enrichQueue);
-              }
-            }
-          });
+          importPendingRouteStops(targetOrderIdx);
           return;
         }
 
@@ -7152,7 +6790,7 @@ function updateMobileSheetSummary() {
           : ((!isAppleMeaninglessTitle(resolvedName) && resolvedName) || rawInput);
 
         if (!finalName) {
-          showToast('請輸入地點名稱或貼上 Google / Apple 地圖連結');
+          showStatusPill('請輸入地點名稱或貼上 Google / Apple 地圖連結');
           triggerShake(document.getElementById('inputSmartLocation'));
           return;
         }
@@ -7164,7 +6802,7 @@ function updateMobileSheetSummary() {
             if (parsed && typeof parsed === 'object' && Object.keys(parsed).length > 0) {
               weeklyHours = parsed;
             }
-          } catch (err) {}
+          } catch {}
         }
 
         const dateInfo = getPlannedDateInfo(state.plannedDate);
@@ -7180,65 +6818,25 @@ function updateMobileSheetSummary() {
           || (placeId || coordSource === 'google_places_api' ? Date.now() : 0);
 
         if (editId) {
-          const currentIdx = state.spots.findIndex(s => s.id === editId);
-          if (currentIdx >= 0) {
-            const existing = state.spots[currentIdx];
-            const locationChanged = existing.name !== finalName || (existing.address || '') !== address || (coords && existing.coords !== coords) || (placeId && (existing.placeId || '') !== placeId);
-
-            existing.name = finalName;
-            existing.address = address;
-            existing.phone = phone;
-            existing.rating = rating;
-            existing.reviewCount = reviewCount;
-            existing.priceLevel = priceLevel;
-            existing.category = category;
-            existing.note = note || '一起去探索這個地方吧！';
-            existing.url = finalUrl;
-            existing.placeId = placeId || (locationChanged ? '' : (existing.placeId || ''));
-            if (sourceProvider === 'apple' || sourceProvider === 'google') {
-              existing.sourceProvider = sourceProvider;
-            }
-            existing.metaFetchedAt = effectiveMetaFetchedAt || (locationChanged ? 0 : (existing.metaFetchedAt || 0));
-
-            if (coords) {
-              existing.coords = coords;
-              existing.coordSource = coordSource || existing.coordSource || 'worker_expand';
-            } else if (locationChanged) {
-              existing.coords = '';
-              existing.coordSource = '';
-            }
-            existing.openingHours = openingHoursVal;
-            if (weeklyHours) {
-              existing.weeklyHours = weeklyHours;
-            } else if (locationChanged) {
-              delete existing.weeklyHours;
-            }
-
-            if (!existing.coords) {
-              geocodeAttemptedIds.delete(existing.id);
-              geocodeBgRetryCount.delete(existing.id);
-            }
-            if (!existing.openingHours && !existing.weeklyHours && !isSpotMetaFresh(existing)) {
-              hoursAttemptedIds.delete(existing.id);
-              hoursBgRetryCount.delete(existing.id);
-            }
-
-            if (!isNaN(targetOrderIdx) && targetOrderIdx !== currentIdx) {
-              const [moved] = state.spots.splice(currentIdx, 1);
-              const clampedIdx = Math.max(0, Math.min(state.spots.length, targetOrderIdx));
-              state.spots.splice(clampedIdx, 0, moved);
-            }
-
-            state.selectedId = existing.id;
-            lastFocusedSpotId = null;
-            saveState();
-            triggerHaptic('confirm');
-            closeSpotModal();
-            schedulePostModalRender({
-              toastMessage: `已更新「${finalName}」`,
-              scrollToSpotId: existing.id
-            });
-          }
+          applySpotEdit(editId, {
+            finalName,
+            address,
+            phone,
+            rating,
+            reviewCount,
+            priceLevel,
+            category,
+            note,
+            finalUrl,
+            placeId,
+            sourceProvider,
+            effectiveMetaFetchedAt,
+            coords,
+            coordSource,
+            openingHoursVal,
+            weeklyHours,
+            targetOrderIdx
+          });
         } else {
           const myRoleId = getActiveRoleId();
           const myRoleName = getActiveRoleName();
@@ -7252,7 +6850,7 @@ function updateMobileSheetSummary() {
             priceLevel,
             category,
             openingHours: openingHoursVal,
-            note: note || '一起去探索這個地方吧！',
+            note: note || DEFAULT_SPOT_NOTE,
             url: finalUrl,
             placeId,
             metaFetchedAt: effectiveMetaFetchedAt,
@@ -7325,7 +6923,6 @@ function updateMobileSheetSummary() {
       const label = document.getElementById('backendBtnLabel');
       if (!dot || !label) return;
 
-      label.classList.remove('is-backend-healthy');
       if (backendHealthState === 'offline') {
         if (btn) btn.classList.remove('is-backend-healthy');
         dot.className = 'w-1.5 h-1.5 rounded-full bg-red-400 shrink-0';
@@ -7363,11 +6960,6 @@ function updateMobileSheetSummary() {
         if (showNotice) showStatusPill('後端暫時離線，已切換備援模式', 1800, 'warn');
       }
     }
-
-    let latestDateHoursStatusState = {
-      hasInteractiveClosed: false,
-      toastText: ''
-    };
 
     function handleDateHoursStatusClick() {
       toggleCustomDropdown('dateHoursStatus');
@@ -7461,13 +7053,6 @@ function updateMobileSheetSummary() {
           summaryText = `已切換顯示 ${info.dateStr}（${info.weekdayLabel}）營業時間（${withHoursCount}/${checkedSpots.length} 站已取得），目前無已知公休站點。`;
         }
 
-        latestDateHoursStatusState = {
-          hasInteractiveClosed: closedSpots.length > 0,
-          toastText: closedSpots.length > 0
-            ? `${titleText}：${closedSpots.map(s => s.name).join('、')}`
-            : `${titleText}・${summaryText}`
-        };
-
         if (statusDot) statusDot.className = dotCls;
         if (popDot) popDot.className = popDotCls;
         if (shortLabel) {
@@ -7520,9 +7105,17 @@ function updateMobileSheetSummary() {
 
     let lastSpotContentSignature = '';
 
+    function candidateDividerText(count) {
+      return `候選地點（${count}）· 依想去熱度排序`;
+    }
+
+    function emptyLegPayload() {
+      return { active: false, fromId: '', toId: '', sig: '', html: '' };
+    }
+
     function buildConnectorLegPayload(spot, nextCheckedSpotById, activeModeShort) {
       if (!spot.checked || !nextCheckedSpotById.has(spot.id)) {
-        return { active: false, fromId: '', toId: '', sig: '', html: '' };
+        return emptyLegPayload();
       }
       const nextSpot = nextCheckedSpotById.get(spot.id);
       const leg = estimateLegTravel(spot, nextSpot, state.travelMode);
@@ -7588,9 +7181,6 @@ function updateMobileSheetSummary() {
 
       if (countEl) countEl.textContent = String(state.spots.length);
       if (mobileBadgeEl) mobileBadgeEl.textContent = String(state.spots.length);
-
-      const canUndoOptimize = Boolean(lastOrderBeforeOptimize && state.spots.length >= 2);
-      syncUndoOptimizeBanner(canUndoOptimize, true);
 
       const orderedSpots = getOrderedSpots();
       const includedSpots = orderedSpots.filter(s => s.checked);
@@ -7685,7 +7275,7 @@ function updateMobileSheetSummary() {
           dividerEl.setAttribute('data-candidate-divider', 'true');
         }
         dividerEl.className = `rb-candidate-divider${includedSpots.length === 0 ? ' is-first-section' : ''}`;
-        dividerEl.textContent = `候選地點（${candidateSpots.length}）· 依想去熱度排序`;
+        dividerEl.textContent = candidateDividerText(candidateSpots.length);
         return dividerEl;
       };
 
@@ -7793,7 +7383,7 @@ function updateMobileSheetSummary() {
             slotEl.classList.toggle('hidden', !showSlot);
             const payload = showSlot
               ? buildConnectorLegPayload(spot, nextCheckedSpotById, activeModeShort)
-              : { active: false, fromId: '', toId: '', sig: '', html: '' };
+              : emptyLegPayload();
             const pillBtn = slotEl.querySelector('.connector-pill');
             const pillInner = slotEl.querySelector('.connector-pill-inner');
             const wasActive = slotEl.classList.contains('is-active');
@@ -7871,7 +7461,7 @@ function updateMobileSheetSummary() {
         let dividerHtml = '';
         if (!isIncluded && !dividerEmitted) {
           dividerEmitted = true;
-          dividerHtml = `<div id="candidateSectionDivider" data-candidate-divider="true" class="rb-candidate-divider${includedCount === 0 ? ' is-first-section' : ''}">候選地點（${candidateCount}）· 依想去熱度排序</div>`;
+          dividerHtml = `<div id="candidateSectionDivider" data-candidate-divider="true" class="rb-candidate-divider${includedCount === 0 ? ' is-first-section' : ''}">${candidateDividerText(candidateCount)}</div>`;
         }
 
         const voteInfo = getSpotVoteInfo(spot);
@@ -7917,7 +7507,7 @@ function updateMobileSheetSummary() {
         const showSlot = isIncluded && curIncIdx < includedCount - 1;
         const legPayload = showSlot
           ? buildConnectorLegPayload(spot, nextCheckedSpotById, activeModeShort)
-          : { active: false, fromId: '', toId: '', sig: '', html: '' };
+          : emptyLegPayload();
         const connectorSlotHtml = `
           <div class="route-connector-slot ${legPayload.active ? 'is-active' : ''} ${showSlot ? '' : 'hidden'}" data-connector-after="${spot.id}">
             <span class="connector-line" aria-hidden="true"></span>
@@ -7973,7 +7563,7 @@ function updateMobileSheetSummary() {
                     <div class="rb-card-meta">${inlineMetaHtml}</div>
                   </div>
 
-                  ${spot.note && spot.note.trim() !== '一起去探索這個地方吧！' ? `<p class="rb-card-fold-hide text-[12px] text-[var(--ink-muted)] mt-1.5 leading-relaxed line-clamp-1">${escapeHtml(spot.note)}</p>` : ''}
+                  ${spot.note && spot.note.trim() !== DEFAULT_SPOT_NOTE ? `<p class="rb-card-fold-hide text-[12px] text-[var(--ink-muted)] mt-1.5 leading-relaxed line-clamp-1">${escapeHtml(spot.note)}</p>` : ''}
                 </div>
 
                 <button type="button" data-drag-grip="${spot.id}"
@@ -8057,7 +7647,6 @@ function updateMobileSheetSummary() {
 
     function renderStoreInfoMicroCard(spot) {
       const card = document.getElementById('storeInfoMicroCard');
-      const microTitle = document.getElementById('microCardTitle');
       const precisionBadge = document.getElementById('microCardPrecisionBadge');
       const metaRow = document.getElementById('microCardMetaRow');
       const phoneRow = document.getElementById('microCardPhoneRow');
@@ -8070,7 +7659,6 @@ function updateMobileSheetSummary() {
       const hintText = document.getElementById('microCardHintText');
       if (!card || !metaRow || !addrRow || !addrText) return;
 
-      if (microTitle && microTitle.textContent !== '店家資訊') microTitle.textContent = '店家資訊';
       const precision = getCoordPrecisionBadgeInfo(spot);
       if (precisionBadge) {
         precisionBadge.innerHTML = `${lucideIcon(precision.icon || 'locate-arrow', 'w-3 h-3 shrink-0')}<span>${escapeHtml(precision.text)}</span>`;
@@ -8198,34 +7786,26 @@ function updateMobileSheetSummary() {
       }
     }
 
-    function copyCurrentSpotAddress() {
-      const spot = state.spots.find(s => s.id === state.selectedId);
-      if (!spot || !spot.address) {
-        showToast('此地點尚未有地址資訊');
-        return;
-      }
-      if (copyTextToClipboard(spot.address)) {
-        showToast(`已複製地址：${spot.address}`);
-      } else {
-        showToast('無法自動複製地址');
-      }
-    }
-
     function copyCurrentSpotPhone() {
       const spot = state.spots.find(s => s.id === state.selectedId);
       if (!spot || !spot.phone) {
-        showToast('此地點尚未有電話資訊');
+        showStatusPill('此地點尚未有電話資訊');
         return;
       }
       if (copyTextToClipboard(spot.phone)) {
-        showToast(`已複製電話：${spot.phone}`);
+        showStatusPill(`已複製電話：${spot.phone}`);
       } else {
-        showToast('無法自動複製電話');
+        showStatusPill('無法自動複製電話');
       }
     }
 
     let detailSwitchExitTimer = null;
     let detailSwitchToken = 0;
+
+    function resetDetailAnimBodyStyle(el) {
+      el.style.transform = 'translate3d(0, 0, 0) scale(1)';
+      el.style.opacity = '1';
+    }
 
     // 詳情即時連動微跟手（柔和水平微位移與輕縮放，零生硬垂直震動）
     function applyDetailDragDepth(dxPx, progress01, isDragging) {
@@ -8246,8 +7826,7 @@ function updateMobileSheetSummary() {
         animBody.style.transform = `translate3d(${tx.toFixed(2)}px, 0, 0) scale(${scale.toFixed(4)})`;
         animBody.style.opacity = op.toFixed(3);
       } else {
-        animBody.style.transform = 'translate3d(0, 0, 0) scale(1)';
-        animBody.style.opacity = '1';
+        resetDetailAnimBodyStyle(animBody);
       }
     }
 
@@ -8270,8 +7849,7 @@ function updateMobileSheetSummary() {
           runSwap();
         } finally {
           if (animBody) {
-            animBody.style.transform = 'translate3d(0, 0, 0) scale(1)';
-            animBody.style.opacity = '1';
+            resetDetailAnimBodyStyle(animBody);
           }
         }
         return;
@@ -8282,8 +7860,7 @@ function updateMobileSheetSummary() {
 
       const playEnter = () => {
         if (token !== detailSwitchToken) return;
-        animBody.style.transform = 'translate3d(0, 0, 0) scale(1)';
-        animBody.style.opacity = '1';
+        resetDetailAnimBodyStyle(animBody);
         animBody.animate(
           [
             { transform: `translate3d(${sign * 14}px, 0, 0) scale(0.985)`, opacity: 0 },
@@ -8320,8 +7897,7 @@ function updateMobileSheetSummary() {
           playEnter();
           // 保險：進場動畫未接手（token 已被新一輪取代）時，仍強制清除退場殘留的 opacity 0
           if (token !== detailSwitchToken) {
-            animBody.style.transform = 'translate3d(0, 0, 0) scale(1)';
-            animBody.style.opacity = '1';
+            resetDetailAnimBodyStyle(animBody);
           }
         }
       }, 100);
@@ -8473,7 +8049,7 @@ function updateMobileSheetSummary() {
       }
       if (noteEl) {
         const cleanNote = String(spot.note || '').trim();
-        if (cleanNote && cleanNote !== '一起去探索這個地方吧！') {
+        if (cleanNote && cleanNote !== DEFAULT_SPOT_NOTE) {
           noteEl.textContent = cleanNote;
           noteEl.classList.remove('hidden');
         } else {
@@ -8487,7 +8063,7 @@ function updateMobileSheetSummary() {
         metaNoteGroup.classList.toggle('hidden', !hasVisibleNote);
       }
 
-      const hasWeekly = spot.weeklyHours && [0, 1, 2, 3, 4, 5, 6].some(d => Boolean(readWeeklyDayValue(spot.weeklyHours, d)));
+      const hasWeekly = spot.weeklyHours && hasWeeklyHoursData(spot.weeklyHours);
       if (hoursEl) {
         const dayHours = getSpotHoursForPlannedDate(spot);
         const formattedHours = formatSpotHoursDisplay(dayHours);
@@ -8536,7 +8112,7 @@ function updateMobileSheetSummary() {
                 <div class="max-w-[85%] rounded-2xl px-3.5 py-2 shadow-2xs ${
                   isMine
                     ? 'bg-gradient-to-br from-roseTea to-roseDeep text-white rounded-br-sm'
-                    : 'bg-milk text-cocoa rounded-bl-sm border border-roseTea/15'
+                    : 'text-cocoa rounded-bl-sm border border-roseTea/15'
                 }">
                   <div class="flex items-center gap-1.5 text-[10px] ${isMine ? 'text-white/85' : 'text-latte'} mb-0.5">
                     <span class="font-bold">${escapeHtml(c.author || '旅伴')}</span>
@@ -8565,8 +8141,7 @@ function updateMobileSheetSummary() {
           if (typeof detailAnimBody.getAnimations === 'function') {
             detailAnimBody.getAnimations().forEach((a) => a.cancel());
           }
-          detailAnimBody.style.transform = 'translate3d(0, 0, 0) scale(1)';
-          detailAnimBody.style.opacity = '1';
+          resetDetailAnimBodyStyle(detailAnimBody);
         }
       }
 
@@ -8577,9 +8152,8 @@ function updateMobileSheetSummary() {
     // 9. Google Maps 120Hz 向量互動地圖（官方 Bootstrap Loader + importLibrary + AdvancedMarkerElement）
     // ==========================================
     const GOOGLE_MAPS_JS_API_KEY = 'AIzaSyBhMo4q3-measrt9lTdUECxrLPsb0ow4xQ';
-    // Google Cloud Vector Map ID 設定位置：若尚未配置正式 Vector Map ID，預設降級為 'DEMO_MAP_ID' 以確保 AdvancedMarkerElement 正常運作
-    const CONFIGURED_GOOGLE_MAPS_ID = '8f10938ac126c5a3522486cd';
-    const MAP_ID = (CONFIGURED_GOOGLE_MAPS_ID && CONFIGURED_GOOGLE_MAPS_ID.trim()) || 'DEMO_MAP_ID';
+    // Google Cloud Vector Map ID（AdvancedMarkerElement 必需）
+    const MAP_ID = '8f10938ac126c5a3522486cd';
 
     let activeMapEngine = 'pending'; // 'pending' | 'google' | 'leaflet'
     let gmapApiLoadState = 'idle';   // 'idle' | 'loading' | 'ready' | 'failed'
@@ -8653,7 +8227,7 @@ function updateMobileSheetSummary() {
       activeMapEngine = 'leaflet';
       lastFocusedSpotId = null;
       if (!silent) {
-        showToast('向量地圖暫時無法載入，已自動切換為高清備援地圖');
+        showStatusPill('向量地圖暫時無法載入，已自動切換為高清備援地圖');
       }
       renderInteractiveMap();
     }
@@ -8754,7 +8328,7 @@ function updateMobileSheetSummary() {
       }
       if (!gmapInstance) {
         if (mapInstance) {
-          try { mapInstance.remove(); } catch (e) {}
+          try { mapInstance.remove(); } catch {}
           mapInstance = null;
           mapMarkerLayer = null;
           mapRouteLine = null;
@@ -8974,7 +8548,7 @@ function updateMobileSheetSummary() {
         });
         marker.__spotId = spot.id;
 
-        if (marker && typeof marker.addListener === 'function') {
+        if (typeof marker.addListener === 'function') {
           marker.addListener('gmp-click', () => {
             closeAllCustomDropdowns();
             // 選中瞬間立刻動態拉高該標點 zIndex 置頂
@@ -8989,7 +8563,7 @@ function updateMobileSheetSummary() {
           });
         }
 
-        if (marker) gmapMarkers.push(marker);
+        gmapMarkers.push(marker);
       });
 
       const PolylineCtor = gmapPolylineCtor || (window.google && window.google.maps && window.google.maps.Polyline);
@@ -9336,17 +8910,11 @@ function updateMobileSheetSummary() {
     function hasNearbyMapSpot(targetSpot, thresholdMeters = 220) {
       const targetPair = targetSpot ? parseCoordPair(targetSpot.coords) : null;
       if (!targetPair) return false;
-      const toRad = (deg) => (deg * Math.PI) / 180;
-      const [lat1, lng1] = targetPair;
       return (state.spots || []).some((other) => {
         if (!other || other.id === targetSpot.id) return false;
         const p2 = parseCoordPair(other.coords);
         if (!p2) return false;
-        const dLat = toRad(p2[0] - lat1);
-        const dLng = toRad(p2[1] - lng1);
-        const a = Math.sin(dLat / 2) ** 2 + Math.cos(toRad(lat1)) * Math.cos(toRad(p2[0])) * Math.sin(dLng / 2) ** 2;
-        const distM = 6371000 * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
-        return distM < thresholdMeters;
+        return computeCoordsDistanceMeters(targetPair, p2) < thresholdMeters;
       });
     }
 
@@ -9371,27 +8939,12 @@ function updateMobileSheetSummary() {
       // 調高近距離行程最大縮放上限（17.5），確保相距 < 200m 的 #1 與 #2 清楚拉開、輕鬆點選
       const fitMaxZoom = 17.5;
 
-      if (activeMapEngine === 'google' && map === gmapInstance) {
-        if (coords.length === 0) {
-          animateGoogleMapCamera(map, 23.6978, 120.9605, 7, 600);
-          showToast('尚無已定位的站點座標');
-          return;
-        }
-        if (coords.length === 1) {
-          panMapToLatLngSmart(map, coords[0], 15.5, detentOverride);
-          return;
-        }
-        const pad = mobileInsets
-          ? { top: mobileInsets.top + 14, right: 24, bottom: mobileInsets.bottom + 20, left: 24 }
-          : { top: 45, right: 45, bottom: 45, left: 45 };
-        const cam = computeBoundsCamera(coords, document.getElementById('interactiveMap'), pad, fitMaxZoom);
-        animateGoogleMapCamera(map, cam.lat, cam.lng, cam.zoom, 600);
-        return;
-      }
+      const isGoogle = activeMapEngine === 'google' && map === gmapInstance;
+      const animate = isGoogle ? animateGoogleMapCamera : animateLeafletMapCamera;
 
       if (coords.length === 0) {
-        animateLeafletMapCamera(map, 23.6978, 120.9605, 7, 600);
-        showToast('尚無已定位的站點座標');
+        animate(map, 23.6978, 120.9605, 7, 600);
+        showStatusPill('尚無已定位的站點座標');
         return;
       }
       if (coords.length === 1) {
@@ -9402,7 +8955,7 @@ function updateMobileSheetSummary() {
         ? { top: mobileInsets.top + 14, right: 24, bottom: mobileInsets.bottom + 20, left: 24 }
         : { top: 45, right: 45, bottom: 45, left: 45 };
       const cam = computeBoundsCamera(coords, document.getElementById('interactiveMap'), pad, fitMaxZoom);
-      animateLeafletMapCamera(map, cam.lat, cam.lng, cam.zoom, 600);
+      animate(map, cam.lat, cam.lng, cam.zoom, 600);
     }
 
     // 按需單次 GPS 定位（停用耗電 watchPosition，採 getCurrentPosition + 15s 快取；等待時於 ⌖ 顯示呼吸脈衝，失敗則無縫聚焦目前站點）
@@ -9452,7 +9005,7 @@ function updateMobileSheetSummary() {
       if (!map || !spot) return;
       const pair = parseCoordPair(spot.coords);
       if (!pair) {
-        showToast('此站點正在定位中，請稍候...');
+        showStatusPill('此站點正在定位中，請稍候...');
         return;
       }
       lastFocusedSpotId = spot.id;
@@ -9525,29 +9078,30 @@ function updateMobileSheetSummary() {
         animateContent: changed
       });
 
-      if (isMobile) {
-        const alreadyOnDetail = getMobileExpandedPane() === 'detail';
-        if (getMobileSheetDetent() !== 'half') {
-          snapToDetent('half', 0, {
-            pane: 'detail',
-            recenterMap: false,
-            resetDetailScroll: !alreadyOnDetail,
-            guideToInfoCard: true,
-            fromUserGesture: true
-          });
-        } else {
-          setMobileExpandedPane('detail', false, {
-            resetDetailScroll: !alreadyOnDetail,
-            guideToInfoCard: true,
-            fromUserGesture: true
-          });
-        }
-        if (detailCarousel) detailCarousel.sync(getOrderedSpots(), spotId, true);
-        const spot = state.spots.find(s => s.id === spotId);
-        if (spot) focusSpotPairOnActiveMap(spot, 'half');
-      } else if (changed) {
-        scrollMobileListToSpot(spotId, true);
+      if (!isMobile) {
+        if (changed) scrollMobileListToSpot(spotId, true);
+        return;
       }
+
+      const alreadyOnDetail = getMobileExpandedPane() === 'detail';
+      if (getMobileSheetDetent() !== 'half') {
+        snapToDetent('half', 0, {
+          pane: 'detail',
+          recenterMap: false,
+          resetDetailScroll: !alreadyOnDetail,
+          guideToInfoCard: true,
+          fromUserGesture: true
+        });
+      } else {
+        setMobileExpandedPane('detail', false, {
+          resetDetailScroll: !alreadyOnDetail,
+          guideToInfoCard: true,
+          fromUserGesture: true
+        });
+      }
+      if (detailCarousel) detailCarousel.sync(getOrderedSpots(), spotId, true);
+      const spot = state.spots.find(s => s.id === spotId);
+      if (spot) focusSpotPairOnActiveMap(spot, 'half');
     }
 
     // 設計即引導：行動端點擊清單卡片 → 半展開露出地圖對焦 ＋ 橫向滑進詳情頁，讓使用者一次建立左右雙頁空間心智
@@ -9580,20 +9134,11 @@ function updateMobileSheetSummary() {
       }
     }
 
-    function selectPreviewSpotById(id) {
-      selectSpot(id, false);
+    function cssEscapeId(id) {
+      return typeof CSS !== 'undefined' && CSS.escape ? CSS.escape(id) : id;
     }
 
-
-    // 相容包裝：所有既有關聯呼叫統一委派至單一 WAAPI 微互動工具 playMicroMotion()
-    function playToggleMotion(btnEl, iconEl, isOn, colorVar, checkPathEl = null) {
-      playMicroMotion('toggle', btnEl, { iconEl, isOn, colorVar, checkPathEl });
-    }
-
-    // 注意：CSS :active 以 transform: none !important 壓制，!important 會連 WAAPI 的 transform 一併蓋掉，故輕壓改動畫獨立 scale 屬性（不受影響）。
-    // 開關按鈕統一單段觸控接管：pointerdown 以 WAAPI 80ms 輕壓至 0.965 並保持；
-    // click 進入 playMicroMotion('toggle') 會先 cancel 此下壓並自 0.965 無縫單段釋放；
-    // pointercancel／手指移出未點擊則平滑歸回 scale(1)
+    // 輕壓改動畫獨立 scale 屬性：CSS :active 的 transform: none !important 會連 WAAPI transform 一併蓋掉；click 時 playMicroMotion('toggle') 自 0.965 單段釋放
     function initToggleTactilePress() {
       if (document.body && document.body.dataset.togglePressBound === '1') return;
       if (document.body) document.body.dataset.togglePressBound = '1';
@@ -9654,15 +9199,15 @@ function updateMobileSheetSummary() {
       triggerHaptic('damped');
       renderAll();
       saveState();
-      const escId = typeof CSS !== 'undefined' && CSS.escape ? CSS.escape(id) : id;
+      const escId = cssEscapeId(id);
       const cardCheckboxWrap = document.querySelector(`#spotList [data-spot-id="${escId}"] .rb-checkbox-wrap`);
       const cardCbInput = cardCheckboxWrap ? cardCheckboxWrap.querySelector('input.rb-spot-checkbox') : null;
       const cardTickPath = cardCheckboxWrap ? cardCheckboxWrap.querySelector('.rb-check-tick') : null;
       const detailCheckBtn = state.selectedId === id ? document.getElementById('menuCheckBtn') : null;
       const detailCheckSvg = detailCheckBtn ? document.getElementById('menuCheckSvg') : null;
       const detailTickPath = detailCheckBtn ? document.getElementById('menuCheckTick') : null;
-      playToggleMotion(cardCheckboxWrap, cardCbInput, isIncluded, 'var(--status-ok)', cardTickPath);
-      playToggleMotion(detailCheckBtn, detailCheckSvg, isIncluded, 'var(--status-ok)', detailTickPath);
+      playMicroMotion('toggle', cardCheckboxWrap, { iconEl: cardCbInput, isOn: isIncluded, colorVar: 'var(--status-ok)', checkPathEl: cardTickPath });
+      playMicroMotion('toggle', detailCheckBtn, { iconEl: detailCheckSvg, isOn: isIncluded, colorVar: 'var(--status-ok)', checkPathEl: detailTickPath });
     }
 
     function toggleMenuSpotCheck() {
@@ -9741,13 +9286,13 @@ function updateMobileSheetSummary() {
       triggerHaptic('damped');
       renderAll();
       saveState();
-      const escId = typeof CSS !== 'undefined' && CSS.escape ? CSS.escape(id) : id;
+      const escId = cssEscapeId(id);
       const cardVoteBtn = document.querySelector(`#spotList [data-spot-id="${escId}"] [data-card-vote-btn]`);
       const cardHeartSvg = cardVoteBtn ? cardVoteBtn.querySelector('.rb-toggle-svg') : null;
       const detailVoteBtn = state.selectedId === id ? document.getElementById('menuVoteBtn') : null;
       const detailHeartSvg = detailVoteBtn ? document.getElementById('menuVoteSvg') : null;
-      playToggleMotion(cardVoteBtn, cardHeartSvg, added, 'var(--accent-primary)', null);
-      playToggleMotion(detailVoteBtn, detailHeartSvg, added, 'var(--accent-primary)', null);
+      playMicroMotion('toggle', cardVoteBtn, { iconEl: cardHeartSvg, isOn: added, colorVar: 'var(--accent-primary)', checkPathEl: null });
+      playMicroMotion('toggle', detailVoteBtn, { iconEl: detailHeartSvg, isOn: added, colorVar: 'var(--accent-primary)', checkPathEl: null });
       if (added) {
         triggerVoteSpecularSweep(detailVoteBtn);
         triggerVoteSpecularSweep(cardVoteBtn);
@@ -9759,38 +9304,6 @@ function updateMobileSheetSummary() {
     function toggleMenuSpotVote() {
       if (!state.selectedId) return;
       toggleVote(state.selectedId);
-    }
-
-    // 僅於已納入路線區內上移／下移相鄰站點（跨過任何候選地點不混排，並觸發 GPU FLIP）
-    function moveIncludedSpot(spotId, delta) {
-      if (!spotId || !delta) return;
-      const includedIds = state.spots.filter(s => s && s.checked).map(s => s.id);
-      const curPos = includedIds.indexOf(spotId);
-      const targetPos = curPos + delta;
-      if (curPos < 0 || targetPos < 0 || targetPos >= includedIds.length) return;
-      const otherId = includedIds[targetPos];
-      const idxA = state.spots.findIndex(s => s.id === spotId);
-      const idxB = state.spots.findIndex(s => s.id === otherId);
-      if (idxA < 0 || idxB < 0) return;
-      captureReorderFlip(spotId, delta < 0 ? -1 : 1);
-      const temp = state.spots[idxA];
-      state.spots[idxA] = state.spots[idxB];
-      state.spots[idxB] = temp;
-      if (lastOrderBeforeOptimize) clearUndoOptimizeState(true);
-      renderAll();
-      saveState();
-    }
-
-    function moveSpot(index, delta) {
-      const newIndex = index + delta;
-      if (index < 0 || newIndex < 0 || index >= state.spots.length || newIndex >= state.spots.length) return;
-      const movedSpot = state.spots[index];
-      captureReorderFlip(movedSpot ? movedSpot.id : null, delta < 0 ? -1 : 1);
-      const [item] = state.spots.splice(index, 1);
-      state.spots.splice(newIndex, 0, item);
-      if (lastOrderBeforeOptimize) clearUndoOptimizeState(true);
-      renderAll();
-      saveState();
     }
 
     let spotActionMenuTargetId = null;
@@ -9931,7 +9444,7 @@ function updateMobileSheetSummary() {
       triggerHaptic('damped');
       renderAll();
 
-      const shortRemoved = smartShortSpotName(removed.name) || removed.name;
+      const shortRemoved = smartShortSpotName(removed.name);
       showStatusPill(`已刪除《${shortRemoved}》`, 5000, 'neutral', {
         tag: 'undo-delete',
         showProgress: true,
@@ -9960,7 +9473,7 @@ function updateMobileSheetSummary() {
       triggerHaptic('confirm');
       renderAll();
 
-      const shortName = smartShortSpotName(snap.spot.name) || snap.spot.name;
+      const shortName = smartShortSpotName(snap.spot.name);
       showStatusPill(`已復原《${shortName}》`, 1500, 'success');
     }
 
@@ -10048,7 +9561,7 @@ function updateMobileSheetSummary() {
     function openChainedRoute() {
       const checked = state.spots.filter(s => s.checked);
       if (checked.length === 0) {
-        showToast('請先勾選至少 1 個約會地點再開始導航喔！');
+        showStatusPill('請先勾選至少 1 個約會地點再開始導航喔！');
         return;
       }
       if (!hasChosenNavProvider()) {
@@ -10056,26 +9569,22 @@ function updateMobileSheetSummary() {
         return;
       }
       const provider = getNavProvider();
+      const openUrl = (url) => window.open(url, '_blank', 'noopener,noreferrer');
 
       if (provider === 'apple') {
         const unified = supportsAppleUnifiedUrls();
         const url = buildAppleMapsRouteUrl(checked, state.travelMode, unified);
         if (!url) return;
         if (checked.length > 2 && !unified) {
-          showToast('偵測到舊版系統，已開啟起終點導航；升級 iOS 18.4+ 可支援多停靠點', 4200);
+          showStatusPill('偵測到舊版系統，已開啟起終點導航；升級 iOS 18.4+ 可支援多停靠點', 4200);
         }
-        window.open(url, '_blank', 'noopener,noreferrer');
+        openUrl(url);
         return;
       }
 
-      if (checked.length === 0) {
-        showToast('請先勾選至少 1 個約會地點再開啟 Google 地圖導航喔！');
-        return;
-      }
       if (checked.length === 1) {
         const destination = encodeURIComponent(formatSpotForDirectionsParam(checked[0]));
-        const url = `https://www.google.com/maps/dir/?api=1&destination=${destination}&travelmode=${encodeURIComponent(state.travelMode)}`;
-        window.open(url, '_blank', 'noopener,noreferrer');
+        openUrl(`https://www.google.com/maps/dir/?api=1&destination=${destination}&travelmode=${encodeURIComponent(state.travelMode)}`);
         return;
       }
       const origin = encodeURIComponent(formatSpotForDirectionsParam(checked[0]));
@@ -10084,13 +9593,13 @@ function updateMobileSheetSummary() {
 
       let url = `https://www.google.com/maps/dir/?api=1&origin=${origin}&destination=${destination}&travelmode=${encodeURIComponent(state.travelMode)}`;
       if (waypoints) url += `&waypoints=${waypoints}`;
-      window.open(url, '_blank', 'noopener,noreferrer');
+      openUrl(url);
     }
 
     function copyItineraryText() {
       const checked = state.spots.filter(s => s.checked);
       if (checked.length === 0) {
-        showToast('請先勾選至少 1 個約會地點再複製行程文字');
+        showStatusPill('請先勾選至少 1 個約會地點再複製行程文字');
         return;
       }
       const dateInfo = getPlannedDateInfo(state.plannedDate);
@@ -10138,12 +9647,32 @@ function updateMobileSheetSummary() {
       }
     }
 
-    function createNewRoom() {
-      const newRoom = Math.random().toString(36).substring(2, 8).toUpperCase();
+    // 離開目前房間：關閉舊房間監聽並重置背景同步追蹤
+    function detachCurrentRoom() {
       if (db && state.roomId) {
         try { db.ref(`rooms/${state.roomId}`).off(); } catch (e) {}
       }
       resetBackgroundSyncTracker();
+    }
+
+    function updateRoomCodeDisplays(room) {
+      const rcEl = document.getElementById('roomCodeDisplay');
+      if (rcEl) rcEl.textContent = room;
+      const syncRoomEl = document.getElementById('syncStatusRoomCode');
+      if (syncRoomEl) syncRoomEl.textContent = room;
+    }
+
+    function writeRoomToUrl(room) {
+      try {
+        const params = new URLSearchParams(window.location.search);
+        params.set('room', room);
+        window.history.replaceState({}, '', `${window.location.pathname}?${params.toString()}`);
+      } catch (e) {}
+    }
+
+    function createNewRoom() {
+      const newRoom = Math.random().toString(36).substring(2, 8).toUpperCase();
+      detachCurrentRoom();
       state.roomId = newRoom;
       state.roomName = '';
       state.spots = [];
@@ -10162,16 +9691,8 @@ function updateMobileSheetSummary() {
       mobileTabScrollY.list = null;
       mobileTabScrollY.map = null;
       rememberRoomCode(newRoom);
-      const rcEl = document.getElementById('roomCodeDisplay');
-      if (rcEl) rcEl.textContent = newRoom;
-      const syncRoomEl = document.getElementById('syncStatusRoomCode');
-      if (syncRoomEl) syncRoomEl.textContent = newRoom;
-
-      try {
-        const params = new URLSearchParams(window.location.search);
-        params.set('room', newRoom);
-        window.history.replaceState({}, '', `${window.location.pathname}?${params.toString()}`);
-      } catch (e) {}
+      updateRoomCodeDisplays(newRoom);
+      writeRoomToUrl(newRoom);
 
       saveState();
       renderAll();
@@ -10360,56 +9881,9 @@ function updateMobileSheetSummary() {
       showStatusPill(`已更名為「${nextName}」`, 1450, 'ok');
     }
 
-    function openNicknameModal() {
-      openRoleSwitcherPopover(false);
-    }
-
-    function quickSwitchNickname(name) {
-      const clean = String(name || '').trim();
-      if (!clean) return;
-      const activeId = getActiveRoleId();
-      if (!state.roles) state.roles = normalizeRoomRoles(null, state.spots);
-      state.roles[activeId] = { name: clean, color: ROLE_META[activeId].color };
-      saveRoleForRoom(state.roomId, activeId);
-      syncActiveRoleHeaderUI();
-      closeNicknameModal();
-      saveState();
-      renderAll();
-      showStatusPill(`已更名為「${clean}」`, 1450, 'ok');
-    }
-
-    function closeNicknameModal() {
-      const modal = document.getElementById('nicknameModal');
-      if (!modal) return;
-      closeUnifiedModal(modal);
-    }
-
-    function saveNickname(e) {
-      e.preventDefault();
-      const input = document.getElementById('nicknameInput');
-      const val = input ? input.value.trim() : '';
-      if (!val) return;
-      quickSwitchNickname(val);
-    }
-
     let lastResizeWindowWidth = window.innerWidth;
     let lastResizeWindowHeight = window.innerHeight;
-    let cachedSafeAreaBottomPx = 0;
     let mapInvalidateTimer = null;
-
-    function refreshSafeAreaBottomPx() {
-      try {
-        const probe = document.createElement('div');
-        probe.style.cssText = 'position:fixed;bottom:0;height:env(safe-area-inset-bottom,0px);width:0;pointer-events:none;visibility:hidden;';
-        document.body.appendChild(probe);
-        const px = Math.max(0, Math.round(probe.getBoundingClientRect().height || 0));
-        probe.remove();
-        cachedSafeAreaBottomPx = px;
-      } catch (e) {
-        cachedSafeAreaBottomPx = 0;
-      }
-      return cachedSafeAreaBottomPx;
-    }
 
     function isAnyModalCurrentlyOpen() {
       return ['spotModal', 'shareQuickImportModal', 'navProviderPromptModal'].some((id) => {
@@ -10440,7 +9914,6 @@ function updateMobileSheetSummary() {
       lastResizeWindowHeight = curH;
 
       syncAllSegmentedIndicators();
-      positionStatusMicroPill();
       if (detailCarousel) detailCarousel.refreshMetrics();
       if ((forceRecalc || widthChanged) && (gmapInstance || mapInstance)) {
         if (mapInvalidateTimer) clearTimeout(mapInvalidateTimer);
@@ -10668,7 +10141,6 @@ function updateMobileSheetSummary() {
       const daysPast = getDaysDiffFromToday(dateStr);
       if (daysPast < 0) return `倒數 ${Math.abs(daysPast)} 天`;
       if (daysPast === 0) return '就是今天';
-      if (daysPast <= MEMORY_ARCHIVE_DAYS) return `${daysPast} 天前`;
       return `${daysPast} 天前`;
     }
 
@@ -10781,11 +10253,7 @@ function updateMobileSheetSummary() {
         closeAllCustomDropdowns();
         return;
       }
-      if (db && state.roomId) {
-        try { db.ref(`rooms/${state.roomId}`).off(); } catch (e) {}
-      }
-
-      resetBackgroundSyncTracker();
+      detachCurrentRoom();
       state.roomId = cleanRoom;
       state.roomName = '';
       state.memoryEditUnlocked = false;
@@ -10794,17 +10262,8 @@ function updateMobileSheetSummary() {
       lastOrderBeforeOptimize = null;
       previewWeeklyDrawerOpen = false;
       rememberRoomCode(cleanRoom);
-
-      const rcEl = document.getElementById('roomCodeDisplay');
-      if (rcEl) rcEl.textContent = cleanRoom;
-      const syncRoomEl = document.getElementById('syncStatusRoomCode');
-      if (syncRoomEl) syncRoomEl.textContent = cleanRoom;
-
-      try {
-        const params = new URLSearchParams(window.location.search);
-        params.set('room', cleanRoom);
-        window.history.replaceState({}, '', `${window.location.pathname}?${params.toString()}`);
-      } catch (e) {}
+      updateRoomCodeDisplays(cleanRoom);
+      writeRoomToUrl(cleanRoom);
 
       const localSaved = safeGetStorage(`dp_room_${cleanRoom}`);
       let loadedRoles = null;
@@ -10842,10 +10301,7 @@ function updateMobileSheetSummary() {
     function cloneTripAsNewRoom() {
       const sourceSpots = structuredClone(state.spots || []);
       const newRoom = Math.random().toString(36).substring(2, 8).toUpperCase();
-      if (db && state.roomId) {
-        try { db.ref(`rooms/${state.roomId}`).off(); } catch (e) {}
-      }
-      resetBackgroundSyncTracker();
+      detachCurrentRoom();
       state.roomId = newRoom;
       state.roomName = '';
       state.plannedDate = getLocalDateString();
@@ -10866,17 +10322,8 @@ function updateMobileSheetSummary() {
       lastOrderBeforeOptimize = null;
       previewWeeklyDrawerOpen = false;
       rememberRoomCode(newRoom);
-
-      const rcEl = document.getElementById('roomCodeDisplay');
-      if (rcEl) rcEl.textContent = newRoom;
-      const syncRoomEl = document.getElementById('syncStatusRoomCode');
-      if (syncRoomEl) syncRoomEl.textContent = newRoom;
-
-      try {
-        const params = new URLSearchParams(window.location.search);
-        params.set('room', newRoom);
-        window.history.replaceState({}, '', `${window.location.pathname}?${params.toString()}`);
-      } catch (e) {}
+      updateRoomCodeDisplays(newRoom);
+      writeRoomToUrl(newRoom);
 
       saveState();
       renderAll();
@@ -11400,13 +10847,11 @@ function updateMobileSheetSummary() {
         removeStageVeil();
         const tray = document.getElementById('sortTrayBackdrop');
         if (!tray) return;
-        tray.style.display = 'none';
-        tray.style.height = '0';
         tray.remove();
       };
 
       // ---------- 智慧進場框景：短清單完整入框零裁切，長清單貼合手指不溢空 ----------
-      const frameTrayOnEnter = (sc, rowEl, fingerY, count) => {
+      const frameTrayOnEnter = (sc, rowEl, fingerY) => {
         const track = computeTrack(sc);
         const rows = getIncludedRows();
         if (rows.length < 2) return;
@@ -11512,7 +10957,7 @@ function updateMobileSheetSummary() {
         };
 
         if (!wasCollapsed) {
-          frameTrayOnEnter(sc, rowEl, e.clientY, incRowsProbe.length);
+          frameTrayOnEnter(sc, rowEl, e.clientY);
         }
         measureGeometry(s);
         ensureTray();
@@ -11616,16 +11061,9 @@ function updateMobileSheetSummary() {
           if (changed) {
             showStatusPill('已更新站點順序並重算路線', 1450, 'ok');
           }
-        } catch (err) {
-          console.warn('連續排序工作台收尾失敗，已強制解鎖', err);
+        } catch {
           hardUnlock();
         }
-      };
-
-      const cancelArm = () => {
-        const a = arm;
-        if (!a) return;
-        dropArm();
       };
 
       const beginArm = (e, rowEl) => {
@@ -11651,8 +11089,7 @@ function updateMobileSheetSummary() {
           }
           try {
             beginSession({ pointerId: a.pointerId, clientY: a.lastY }, a.rowEl, { fromSyncGesture: false });
-          } catch (err) {
-            console.warn('站點排序啟動失敗，已強制解鎖', err);
+          } catch {
             hardUnlock();
           }
         }, ARM_HOLD_MS);
@@ -11660,7 +11097,7 @@ function updateMobileSheetSummary() {
 
       // 異常中斷（blur／頁面隱藏）：拖曳中退回本手起點再安全退出提交已排好的結果
       const interruptSession = () => {
-        cancelArm();
+        dropArm();
         if (phase === 'idle' && !listEl.classList.contains('rb-sort-mode')) return;
         const s = session;
         if (s && phase === 'dragging') {
@@ -11733,7 +11170,7 @@ function updateMobileSheetSummary() {
           const rowEl = target && typeof target.closest === 'function' ? target.closest('[data-spot-id]') : null;
           if (!rowEl || rowEl.getAttribute('data-spot-section') !== 'included') return;
           if (!grip && !workbenchFitsViewport) {
-            // 長清單中碰觸卡片左側本體：放行原生捲動，若蓄力 130ms 不動仍可拖起
+            // 長清單中碰觸卡片左側本體：放行原生捲動，若蓄力 175ms 不動仍可拖起
             if (arm) return;
             e.stopPropagation();
             beginArm(e, rowEl);
@@ -11743,8 +11180,7 @@ function updateMobileSheetSummary() {
           if (e.cancelable) e.preventDefault();
           try {
             beginSession(e, rowEl, { fromSyncGesture: true });
-          } catch (err) {
-            console.warn('連續排序接拖失敗，已強制解鎖', err);
+          } catch {
             hardUnlock();
           }
           return;
@@ -11759,8 +11195,7 @@ function updateMobileSheetSummary() {
         if (!rowEl || rowEl.getAttribute('data-spot-section') !== 'included') return;
         try {
           beginArm(e, rowEl);
-        } catch (err) {
-          console.warn('站點排序蓄力失敗，已強制解鎖', err);
+        } catch {
           hardUnlock();
         }
       };
@@ -11772,7 +11207,7 @@ function updateMobileSheetSummary() {
           }
         }
         if (arm && e.pointerId === arm.pointerId) {
-          if (Math.hypot(e.clientX - arm.startX, e.clientY - arm.startY) > ARM_CANCEL_PX) cancelArm();
+          if (Math.hypot(e.clientX - arm.startX, e.clientY - arm.startY) > ARM_CANCEL_PX) dropArm();
           else arm.lastY = e.clientY;
           return;
         }
@@ -11804,7 +11239,7 @@ function updateMobileSheetSummary() {
 
       const onPointerUp = (e) => {
         if (arm && e.pointerId === arm.pointerId) {
-          cancelArm();
+          dropArm();
           return;
         }
         const s = session;
@@ -11910,7 +11345,7 @@ function updateMobileSheetSummary() {
       window.addEventListener('pointercancel', (e) => {
         if (outsideTap && e.pointerId === outsideTap.pointerId) outsideTap = null;
         if (arm && e.pointerId === arm.pointerId) {
-          cancelArm();
+          dropArm();
           return;
         }
         if (session && e.pointerId === session.pointerId) interruptSession();
@@ -12054,15 +11489,6 @@ function updateMobileSheetSummary() {
       renderCalendarPopover(delta > 0 ? 1 : -1);
     }
 
-    function jumpCalendarToToday() {
-      const todayStr = getLocalDateString();
-      const prevKey = calendarViewYear * 12 + calendarViewMonth;
-      syncCalendarViewToDate(todayStr);
-      const nextKey = calendarViewYear * 12 + calendarViewMonth;
-      renderCalendarPopover(nextKey === prevKey ? 0 : (nextKey > prevKey ? 1 : -1));
-      pickCalendarDate(todayStr);
-    }
-
     function pickCalendarDate(dateStr) {
       closeAllCustomDropdowns();
       setPlannedDate(dateStr);
@@ -12090,7 +11516,7 @@ function updateMobileSheetSummary() {
           menu.style.transform = '';
         }
       });
-      if (!exceptKey || exceptKey !== 'roleSwitcher') {
+      if (exceptKey !== 'roleSwitcher') {
         editingRoleId = null;
       }
       syncHeaderDropdownElevation();
@@ -12195,9 +11621,7 @@ function updateMobileSheetSummary() {
 
     // ==========================================
     // 黑曜石動態島狀態引擎（Obsidian Dynamic Island — VRR Spring stiffness:420, damping:28）
-    // 1. 誕生（Seed -> Pill）：從頂部種子微過衝張開，文字與 SVG 延遲 50ms 淡入
-    // 2. 就地更新（In-Place Morph）：已顯示時就地微脈衝（scaleX 1.04 -> 1）無縫換字換圖
-    // 3. 空間歸源退場（Retract）：反向收縮吸回螢幕最頂緣
+    // 已顯示時就地微脈衝換字換圖，不重播進出場
     // ==========================================
     let statusPillTimer = null;
     let islandOpenP = 0;
@@ -12216,11 +11640,8 @@ function updateMobileSheetSummary() {
         return;
       }
       bar.style.opacity = '1';
-      if (prefersReducedMotion() || typeof bar.animate !== 'function') {
-        bar.style.transform = 'scaleX(1)';
-        return;
-      }
       bar.style.transform = 'scaleX(1)';
+      if (prefersReducedMotion() || typeof bar.animate !== 'function') return;
       bar.animate(
         [
           { transform: 'scaleX(1)' },
@@ -12319,7 +11740,7 @@ function updateMobileSheetSummary() {
     // 跨平台環境偵測：
     // 1. 僅 Chromium（非 iOS WebKit/Safari）標記 html.has-svg-backdrop 以在小水滴啟用 SVG 邊緣折射
     // 2. 偵測 iPhone 15 Pro Standalone PWA（navigator.standalone === true 且安全區頂距 >= 50px）標記 html.is-dynamic-island
-    function detectPlatformCapabilities(forceTestOverride) {
+    function detectPlatformCapabilities() {
       const ua = (typeof navigator !== 'undefined' && navigator.userAgent) || '';
       const isIOS = /iPhone|iPad|iPod/i.test(ua);
       const isChromiumBlink = (/Chrome|Chromium|Edg/i.test(ua)) && !isIOS;
@@ -12337,18 +11758,9 @@ function updateMobileSheetSummary() {
         safeTopPx = Math.round(probe.getBoundingClientRect().height || 0);
       }
       const isStandalone = Boolean(window.navigator && window.navigator.standalone === true);
-      const hasDynamicIsland = typeof forceTestOverride === 'boolean'
-        ? forceTestOverride
-        : (isStandalone && safeTopPx >= 50);
+      const hasDynamicIsland = isStandalone && safeTopPx >= 50;
       document.documentElement.classList.toggle('is-dynamic-island', hasDynamicIsland);
       return { isChromiumBlink, isStandalone, safeTopPx, hasDynamicIsland };
-    }
-
-    function positionStatusMicroPill() {
-      const el = document.getElementById('statusMicroPill');
-      if (!el) return;
-      // 黑曜石動態島全平台鎖定於螢幕最頂部安全區中央（top: calc(env(safe-area-inset-top, 0px) + 8px)）
-      el.style.top = '';
     }
 
     let activeStatusPillActionHandler = null;
@@ -12370,27 +11782,23 @@ function updateMobileSheetSummary() {
 
       const msg = String(message || '').trim();
       if (!msg) return;
-      const opts = (typeof durationMs === 'object' && durationMs !== null)
-        ? durationMs
-        : (options || {});
-      const effectiveDurationMs = typeof durationMs === 'number' ? durationMs : opts.duration;
-      const effectiveTone = tone || opts.tone || '';
+      const opts = options || {};
       const isIsland = document.documentElement.classList.contains('is-dynamic-island');
       const hasAction = Boolean(opts.actionLabel && typeof opts.onAction === 'function');
-      const duration = typeof effectiveDurationMs === 'number' && effectiveDurationMs >= 800
-        ? effectiveDurationMs
+      const duration = typeof durationMs === 'number' && durationMs >= 800
+        ? durationMs
         : (hasAction ? 4500 : (isIsland ? 2000 : 1850));
 
       let resolvedTone = 'success';
-      if (effectiveTone === 'ok' || effectiveTone === 'success') {
+      if (tone === 'ok' || tone === 'success') {
         resolvedTone = 'success';
-      } else if (effectiveTone === 'loading' || effectiveTone === 'sync') {
+      } else if (tone === 'loading' || tone === 'sync') {
         resolvedTone = 'loading';
-      } else if (effectiveTone === 'error') {
+      } else if (tone === 'error') {
         resolvedTone = 'error';
-      } else if (effectiveTone === 'warn' || effectiveTone === 'warning') {
+      } else if (tone === 'warn' || tone === 'warning') {
         resolvedTone = 'warning';
-      } else if (effectiveTone === 'neutral') {
+      } else if (tone === 'neutral') {
         resolvedTone = 'neutral';
       } else if (/讀取|同步中|載入|定位中|解析地點|解析中/.test(msg)) {
         resolvedTone = 'loading';
@@ -12402,7 +11810,6 @@ function updateMobileSheetSummary() {
         resolvedTone = 'neutral';
       }
 
-      positionStatusMicroPill();
       el.setAttribute('data-tone', resolvedTone);
       if (iconEl) {
         iconEl.innerHTML = buildIslandIconSvg(resolvedTone);
@@ -12464,15 +11871,11 @@ function updateMobileSheetSummary() {
       }, duration);
     }
 
-    // 相容既有內部呼叫別名
-    function showToast(message, durationMs, tone, options) {
-      showStatusPill(message, durationMs, tone, options);
-    }
-
     // ==========================================
     // 11.6 原生 PWA share_target 攔截 ＋ 120Hz 極速匯入琉璃卡（含重複防呆與 3 拍落地動畫）
     // ==========================================
     const QUICK_IMPORT_CATEGORIES = ['咖啡甜點', '美食餐廳', '逛街散步', '景點玩樂', '其他地點'];
+    const DEFAULT_QUICK_IMPORT_CATEGORY = '景點玩樂';
     const quickImportSpring = createSpringDriver({
       stiffness: SNAPPY_SPRING.stiffness,
       damping: SNAPPY_SPRING.damping,
@@ -12486,7 +11889,7 @@ function updateMobileSheetSummary() {
       requestId: 0,
       resolving: false,
       candidate: null,
-      selectedCategory: '景點玩樂',
+      selectedCategory: DEFAULT_QUICK_IMPORT_CATEGORY,
       duplicateSpot: null
     };
 
@@ -12549,8 +11952,7 @@ function updateMobileSheetSummary() {
     function resolveActiveRoomFallbackForShare(provisionalRoomId) {
       if (!db && typeof firebase !== 'undefined' && firebaseConfig.databaseURL) {
         try {
-          if (!firebase.apps.length) firebase.initializeApp(firebaseConfig);
-          db = firebase.database();
+          ensureFirebaseDb();
         } catch (_) {}
       }
       if (!db) return Promise.resolve(null);
@@ -12665,7 +12067,7 @@ function updateMobileSheetSummary() {
       if (!btn) return;
       if (quickImportState.resolving) {
         btn.disabled = true;
-        btn.textContent = `解析中…`;
+        btn.textContent = '解析中…';
         if (dupBadge) dupBadge.classList.add('hidden');
         return;
       }
@@ -12783,7 +12185,7 @@ function updateMobileSheetSummary() {
       if (!panel || !content) return;
 
       if (titleEl) {
-        titleEl.textContent = smartShortSpotName(candidate.name) || candidate.name || '未命名地點';
+        titleEl.textContent = smartShortSpotName(candidate.name) || '未命名地點';
       }
 
       if (ratingRow) {
@@ -12862,7 +12264,7 @@ function updateMobileSheetSummary() {
       quickImportState.resolving = true;
       quickImportState.candidate = null;
       quickImportState.duplicateSpot = null;
-      quickImportState.selectedCategory = '景點玩樂';
+      quickImportState.selectedCategory = DEFAULT_QUICK_IMPORT_CATEGORY;
 
       if (skel) skel.classList.remove('hidden');
       if (content) content.classList.add('hidden');
@@ -13016,9 +12418,9 @@ function updateMobileSheetSummary() {
         rating: cand.rating || '',
         reviewCount: cand.reviewCount || '',
         priceLevel: cand.priceLevel || '',
-        category: quickImportState.selectedCategory || '景點玩樂',
+        category: quickImportState.selectedCategory || DEFAULT_QUICK_IMPORT_CATEGORY,
         openingHours: cand.openingHours || '',
-        note: '一起去探索這個地方吧！',
+        note: DEFAULT_SPOT_NOTE,
         url: cand.url || '',
         placeId: cand.placeId || '',
         metaFetchedAt: cand.metaFetchedAt || 0,
@@ -13037,8 +12439,7 @@ function updateMobileSheetSummary() {
       state.spots.push(newSpot);
       state.selectedId = newSpot.id;
       if (lastOrderBeforeOptimize) clearUndoOptimizeState(true);
-      const spotOrdinal = state.spots.length;
-      const shortName = smartShortSpotName(newSpot.name) || newSpot.name;
+      const shortName = smartShortSpotName(newSpot.name);
       saveState();
 
       // 先於原地完成清單與標點渲染（暫緩運鏡，等待第 2 拍浮島退場後由第 3 拍聚焦）
@@ -13049,7 +12450,7 @@ function updateMobileSheetSummary() {
       // 第 2 拍（0–250ms 浮島下沉歸位、底層抽屜回彈 scale(1)）
       closeShareQuickImport();
 
-      // 第 3 拍（200–600ms 空間焦點 panTo ＋ 新標點 Q 彈 scale(0.2→1.15→1) ＋ 頂部膠囊「返回地圖」）
+      // 第 3 拍（200–600ms 空間焦點 panTo ＋ 新標點 Q 彈 scale(0.2→1.15→1)）
       setTimeout(() => {
         if (isMobileSheetViewport() && getMobileSheetDetent() === 'full') {
           setMobileSheetDetent('half', { pane: 'list', recenterMap: false });
@@ -13183,7 +12584,6 @@ function updateMobileSheetSummary() {
 
       // 2. 底部三段式空間抽屜（120Hz 背景景深同步 ＋ 右抽屜橫滑前預同步 ＋ Full 態 0Hz WebGL 凍結）
       sheetController = createBottomSheetController({
-        getSelectedSpotId: () => state.selectedId,
         onBeforeSwipeToDetail() {
           if (state.spots.length > 0) {
             renderPreview({ skipCarouselSync: true, animateContent: false });
@@ -13383,7 +12783,6 @@ function updateMobileSheetSummary() {
           closeNavProviderPrompt();
           closeShareQuickImport();
           closeSpotModal();
-          closeNicknameModal();
           const curDetent = getMobileSheetDetent();
           if (curDetent === 'full') setMobileSheetDetent('half');
           else if (curDetent === 'half') setMobileSheetDetent('peek');
@@ -13416,7 +12815,6 @@ function updateMobileSheetSummary() {
       clearMultiStopMode,
       cloneTripAsNewRoom,
       closeAllCustomDropdowns,
-      closeNicknameModal,
       chooseNavProviderFromPrompt,
       closeNavProviderPrompt,
       closeShareQuickImport,
@@ -13424,13 +12822,10 @@ function updateMobileSheetSummary() {
       closeSpotModal,
       confirmInlineRoleRename,
       confirmShareQuickImport,
-      copyCurrentSpotAddress,
       copyCurrentSpotPhone,
       copyItineraryText,
       copyShareUrl,
       createNewRoom,
-      deleteSpot,
-      dismissStatusMicroPill,
       escapeHtml,
       fitAllMapMarkers,
       focusSelectedMapMarker,
@@ -13441,7 +12836,6 @@ function updateMobileSheetSummary() {
       handleMobileSheetHeaderClick,
       handleMobileSheetScrimClick,
       handleMobileTabButtonClick,
-      handleModalDeleteSpotClick,
       handleSaveSpot,
       handleSmartLocationInput,
       handleSmartLocationPaste,
@@ -13451,30 +12845,19 @@ function updateMobileSheetSummary() {
       handleSpotActionMenuEdit,
       handleSpotActionMenuRefresh,
       handleSpotCardTap,
-      hasChosenNavProvider,
       openSpotActionMenu,
       handleStatusPillAction,
-      jumpCalendarToToday,
       locateUserOnceOnMap,
       manualFetchOpeningHours,
-      markCategoryManuallySelected,
-      moveIncludedSpot,
-      moveSpot,
       openChainedRoute,
-      openEditCurrentSpot,
-      openNicknameModal,
-      openSpotDetailFromList,
       openSpotModal,
       optimizeRouteOrder,
       pasteFromClipboardToLocation,
       pickCalendarDate,
-      quickSwitchNickname,
       removeCabinetRecord,
       renderModalResolvedPreview,
-      renderMultiStopPreviewBox,
       retryCurrentSpotOpeningHours,
       retryLastResolve,
-      saveNickname,
       selectQuickImportCategory,
       selectResolveCandidate,
       selectRole,
@@ -13485,11 +12868,8 @@ function updateMobileSheetSummary() {
       setNavProvider,
       setPlannedDate,
       setQuickPlannedDate,
-      setRoomName,
       setTravelMode,
       shiftCalendarMonth,
-      showStatusPill,
-      showToast,
       startInlineRoleRename,
       switchToRoom,
       toggleDatePickerPopover,
@@ -13504,72 +12884,9 @@ function updateMobileSheetSummary() {
       toggleSpotCheck,
       toggleSyncStatusPopover,
       toggleVote,
-      undoDeleteSpot,
-      undoOptimizeRouteOrder,
       updatePendingRouteStopName,
       zoomInteractiveMap
     });
-
-    // 除錯與自動化檢測介面
-    window.__DATE_MAP__ = {
-      getState: () => state,
-      getOrderedSpots,
-      renderAll,
-      getCarousel: () => detailCarousel,
-      getSheet: () => sheetController,
-      getVrrDiagnostics,
-      getHapticDiagnostics,
-      applyRubberBand,
-      createVelocityTracker,
-      formatPriceDisplay,
-      normalizePriceLevel,
-      formatSpotHoursDisplay,
-      stripLeadingWeekdayPrefix,
-      openLgScrubPicker,
-      closeLgScrubPicker,
-      normalizeSpotCategoryLabel,
-      getRoles: () => state.roles,
-      getActiveRoleId,
-      getCabinet: loadTripCabinet,
-      isMemoryReadOnly,
-      switchToRoom,
-      cloneTripAsNewRoom,
-      toggleMemoryEditUnlock,
-      reorderIncludedByIds,
-      isMotionBusy,
-      applyDetailDragDepth,
-      playDetailDepthRise,
-      cancelActiveMapCamera,
-      setNavProvider,
-      extractTaiwanDistrict,
-      detectPlatformCapabilities,
-      computeRoomFingerprint,
-      applyRemoteRoomSnapshot,
-      syncActiveRoomMeta,
-      setRoomName,
-      getCurrentRoomName,
-      animateNewMapPinsEntrance,
-      parseShareIntentFromSearch,
-      startShareQuickImport,
-      findDuplicateSpotInCurrentRoom,
-      getPrefetchCache: () => prefetchCache,
-      getGoogleMapDiagnostics: () => ({
-        mapId: MAP_ID,
-        loadState: gmapApiLoadState,
-        activeMapEngine,
-        hasImportLibrary: Boolean(window.google && window.google.maps && typeof window.google.maps.importLibrary === 'function'),
-        hasAdvancedMarkerCtor: typeof gmapAdvancedMarkerCtor === 'function',
-        markersCount: gmapMarkers.length,
-        selectedMarkerZIndex: (gmapMarkers.find((m) => m && m.__spotId === state.selectedId) || {}).zIndex || null,
-        lastPinBounceMeta,
-        getMarkerPinAnimationsCount: (spotId) => {
-          const m = gmapMarkers.find((mk) => mk && mk.__spotId === spotId && mk.content);
-          const el = (m && m.content && m.content.querySelector('.pin-badge'))
-            || document.querySelector(`#interactiveMap [data-pin-spot-id="${spotId}"]`);
-          return el && typeof el.getAnimations === 'function' ? el.getAnimations().length : 0;
-        }
-      })
-    };
 
     initModularControllers();
     initUnifiedMotionEngine();

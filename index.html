@@ -29,8 +29,6 @@
       theme: {
         extend: {
           colors: {
-            blush: '#E9EDF2',
-            cream: '#FFFFFF',
             roseTea: '#E04858',
             roseDeep: '#C83B4B',
             cocoa: '#0F172A',
@@ -186,7 +184,7 @@
           </svg>
           <span>新行程</span>
         </button>
-        <button type="button" id="toggleJoinRoomBtn" onclick="toggleJoinRoomInlineBox()"
+        <button type="button" onclick="toggleJoinRoomInlineBox()"
           class="rb-btn rb-btn-secondary h-8 px-2.5 rounded-[12px] text-[11.5px] font-semibold text-[var(--ink-primary)] cursor-pointer inline-flex items-center justify-center gap-1">
           <svg class="w-3.5 h-3.5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <path d="M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4" /><polyline points="10 17 15 12 10 7" /><line x1="15" x2="3" y1="12" y2="12" />
@@ -402,8 +400,6 @@
 
         <!-- ② 永遠鎖死從標題列下緣到底端的獨立裁切舞台（內含純 GPU 1:1 物理推收頂部群組 ＋ 14px 頂部羽化捲動體） -->
         <div id="mobileSheetBodyStage" class="drawer-stage md:contents">
-          <!-- 排序模式漸變冷暗景深幕：近處輕暗、向頂底漸濃（零 backdrop-filter，不攔截指標） -->
-          <div id="sortDepthScrim" class="md:hidden" aria-hidden="true"></div>
           <!-- 夾層微光縫：操作列收起（.is-actions-tucked）時於標題欄下緣浮現，提示三顆主按鈕收納在標題列正後方 -->
           <div id="mobileSheetTuckedRim" class="md:hidden" aria-hidden="true"></div>
           <!-- 浮動於捲動區最上層的獨立純 GPU 覆蓋層（三顆主操作鈕 ＋ 極簡速度微縮液態膠囊指示器） -->
@@ -434,7 +430,7 @@
 
                 <!-- 歷史回憶專屬雙鍵操作列（>30 天歸檔行程自動切換） -->
                 <div id="mobileMemoryActionRow">
-                  <button type="button" id="memoryOverviewRouteBtn" onclick="fitAllMapMarkers('peek'); setMobileSheetDetent('peek');"
+                  <button type="button" onclick="fitAllMapMarkers('peek'); setMobileSheetDetent('peek');"
                     class="rb-btn rb-btn-secondary lg-btn-light-primary text-[var(--ink-primary)]">
                     <svg class="lg-icon w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                       <path d="M8 3H5a2 2 0 0 0-2 2v3" /><path d="M21 8V5a2 2 0 0 0-2-2h-3" />
@@ -442,7 +438,7 @@
                     </svg>
                     <span>全路線一覽</span>
                   </button>
-                  <button type="button" id="memoryCloneTripBtn" onclick="cloneTripAsNewRoom()"
+                  <button type="button" onclick="cloneTripAsNewRoom()"
                     class="rb-btn rb-btn-primary lg-btn-gem">
                     <svg class="lg-icon w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                       <rect width="14" height="14" x="8" y="8" rx="2" ry="2" /><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2" />
@@ -493,7 +489,7 @@
               </svg>
               <span>約會站點清單</span>
             </h2>
-            <span id="spotCount" class="px-2 py-0.5 rounded-full bg-milk text-roseDeep text-xs font-bold border border-roseTea/20">0</span>
+            <span id="spotCount" class="px-2 py-0.5 rounded-full text-roseDeep text-xs font-bold border border-roseTea/20">0</span>
           </div>
           <div class="flex items-center gap-2">
             <button type="button" id="optimizeRouteBtn" onclick="optimizeRouteOrder()" title="鎖定第 1 個勾選站點為起點，自動排列最順路動線"
@@ -636,7 +632,7 @@
           </div>
           <!-- 統一暖粉設計語言之自訂地圖縮放膠囊（42x42＋Lucide plus/minus 向量圖示，stroke-width 1.75，#5C464B） -->
           <div id="mapZoomControlGroup" class="rb-map-zoom-group absolute z-[1000]" role="group" aria-label="地圖縮放控制">
-            <button type="button" id="mapZoomInBtn" onclick="zoomInteractiveMap(1)" aria-label="放大地圖" title="放大地圖"
+            <button type="button" onclick="zoomInteractiveMap(1)" aria-label="放大地圖" title="放大地圖"
               class="rb-btn rb-map-zoom-btn">
               <svg class="w-[18px] h-[18px] shrink-0" viewBox="0 0 24 24" fill="none" stroke="#5C464B" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                 <path d="M5 12h14" />
@@ -644,7 +640,7 @@
               </svg>
             </button>
             <span class="rb-map-zoom-divider" aria-hidden="true"></span>
-            <button type="button" id="mapZoomOutBtn" onclick="zoomInteractiveMap(-1)" aria-label="縮小地圖" title="縮小地圖"
+            <button type="button" onclick="zoomInteractiveMap(-1)" aria-label="縮小地圖" title="縮小地圖"
               class="rb-btn rb-map-zoom-btn">
               <svg class="w-[18px] h-[18px] shrink-0" viewBox="0 0 24 24" fill="none" stroke="#5C464B" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                 <path d="M5 12h14" />
@@ -659,7 +655,6 @@
             <div id="previewHeaderBlock" class="md:order-1 relative z-20 p-4 sm:p-6 flex flex-col gap-2.5 bg-transparent">
           <!-- 橫向滑動主角站點膠囊條（Level +2 正中央清澈液態折射框 ＋ 純 GPU 邊緣放大進場） -->
           <div id="detailSpotRailWrap" class="detail-carousel-wrap">
-            <div class="detail-carousel-hero-frame" aria-hidden="true"></div>
             <div id="detailSpotRail" class="detail-carousel-stage detail-spot-rail" role="tablist" aria-label="切換約會站點"></div>
           </div>
 
@@ -678,7 +673,7 @@
               </span>
             </div>
             <div class="rb-detail-meta-actions">
-              <button type="button" id="detailTitleEditBtn" onclick="event.stopPropagation(); openSpotActionMenu(event, null, 'detail')"
+              <button type="button" onclick="event.stopPropagation(); openSpotActionMenu(event, null, 'detail')"
                 aria-haspopup="menu" aria-expanded="false" aria-label="地點更多操作" title="編輯或刪除此地點"
                 class="rb-detail-edit-btn rb-edit-only-tool lg-btn-light-subtle">
                 <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -692,7 +687,7 @@
           <div id="previewWeeklyHoursDrawer" class="hidden rb-drawer rb-card-surface p-3.5 rounded-[12px] text-xs text-cocoa"></div>
 
           <!-- 投票與決策列上移（設計即引導：投票者直接整合進想去大按鈕，固定高度零跳位） -->
-          <div id="previewDecisionBlock" class="flex flex-col gap-2.5 pt-2.5">
+          <div class="flex flex-col gap-2.5 pt-2.5">
             <div id="previewMetaNoteGroup" class="hidden space-y-1.5">
               <p id="previewNote" class="text-xs text-[var(--ink-secondary)] leading-relaxed"></p>
             </div>
@@ -722,7 +717,7 @@
                     </span>
                     <span id="menuCheckLabel">加入路線</span>
                   </span>
-                  <span id="menuCheckSwitchTrack" class="rb-route-switch-track" aria-hidden="true"><span class="rb-route-switch-knob"></span></span>
+                  <span class="rb-route-switch-track" aria-hidden="true"><span class="rb-route-switch-knob"></span></span>
                 </button>
               </div>
           </div>
@@ -741,13 +736,13 @@
                     <path d="M22 7v3a2 2 0 0 1-2 2a2.7 2.7 0 0 1-1.59-.63.7.7 0 0 0-.82 0A2.7 2.7 0 0 1 16 12a2.7 2.7 0 0 1-1.59-.63.7.7 0 0 0-.82 0A2.7 2.7 0 0 1 12 12a2.7 2.7 0 0 1-1.59-.63.7.7 0 0 0-.82 0A2.7 2.7 0 0 1 8 12a2.7 2.7 0 0 1-1.59-.63.7.7 0 0 0-.82 0A2.7 2.7 0 0 1 4 12a2 2 0 0 1-2-2V7" />
                   </svg>
                 </span>
-                <div id="microCardTitle" class="text-xs sm:text-sm font-bold text-[var(--ink-primary)] tracking-tight leading-tight truncate">店家資訊摘要</div>
+                <div id="microCardTitle" class="text-xs sm:text-sm font-bold text-[var(--ink-primary)] tracking-tight leading-tight truncate">店家資訊</div>
               </div>
               <span id="microCardPrecisionBadge" class="px-2.5 py-1 rounded-[10px] text-[11px] font-bold shrink-0 leading-none inline-flex items-center gap-1">座標狀態</span>
             </div>
 
             <!-- 5 塊純 CSS 光學玻璃磚群組（零 backdrop-filter，極輕無影淺底墊托） -->
-            <div id="microCardBricksWell" class="rb-micro-bricks-well">
+            <div class="rb-micro-bricks-well">
               <!-- Apple Maps 固定指標橫帶：永遠 3 欄等寬（星等｜價位｜動線），1px 冷灰垂直髮絲線分隔，結構穩定不增減、不畸形拉伸（原地更新文字） -->
               <div id="microCardMetaRow" class="rb-metric-band" role="group" aria-label="店家關鍵指標">
                 <div class="rb-metric-col" data-metric-col="rating">
@@ -864,7 +859,7 @@
   </main>
 
   <!-- 底部：多點路線串聯控制列（純淨暖白毛玻璃＋極細髮絲邊框） -->
-  <footer id="appFooter" class="bg-[var(--glass-bg)] backdrop-blur-md border-t border-[var(--border-hairline)] py-4 px-4 sm:px-6 mt-auto">
+  <footer class="bg-[var(--glass-bg)] backdrop-blur-md border-t border-[var(--border-hairline)] py-4 px-4 sm:px-6 mt-auto">
     <div class="max-w-7xl mx-auto flex flex-col gap-4">
       <div class="flex items-center gap-2 overflow-x-auto no-scrollbar pb-0.5 text-xs">
         <span class="font-bold text-cocoa shrink-0 flex items-center gap-1.5">
@@ -956,7 +951,7 @@
         <div id="spotModalScrollBody">
           <!-- 區一：核心輸入列（Flex 內嵌結構：左側輸入框 flex:1 永不被截斷，右側固定水晶貼上鈕） -->
           <div>
-            <label id="smartLocationLabel" for="inputSmartLocation" class="rb-modal-label">地點連結或店名</label>
+            <label for="inputSmartLocation" class="rb-modal-label">地點連結或店名</label>
             <div class="rb-modal-input-flex lg-trough">
               <input id="inputSmartLocation" type="text" required oninput="handleSmartLocationInput(this.value)" onpaste="handleSmartLocationPaste(event)"
                 placeholder="貼上 Google / Apple 地圖連結，或輸入店名"
@@ -1231,8 +1226,8 @@
       </div>
 
       <!-- 底部行動列：Tier 2 淺色水晶主鈕「取消」｜ Tier 1 寶石珊瑚紅主鈕「加入《行程名》」／「直接查看」 -->
-      <div id="qiActionRow" class="rb-qi-footer">
-        <button type="button" id="qiCancelBtn" onclick="closeShareQuickImport()"
+      <div class="rb-qi-footer">
+        <button type="button" onclick="closeShareQuickImport()"
           class="rb-btn rb-qi-cancel-btn lg-btn-light-primary cursor-pointer">
           取消
         </button>
