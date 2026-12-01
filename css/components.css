@@ -3002,6 +3002,9 @@ html.is-lg-scrubbing #spotModalScrollBody {
     right: 0;
     z-index: 20;
     isolation: isolate;
+    touch-action: none;
+    user-select: none;
+    -webkit-user-select: none;
     padding: 8px 16px 8px;
     box-sizing: border-box;
     overflow: visible !important;
@@ -3192,11 +3195,12 @@ html.is-lg-scrubbing #spotModalScrollBody {
     justify-content: center;
     cursor: pointer;
     box-sizing: border-box;
-    transition: transform 240ms var(--ease-snappy);
+    touch-action: none;
+    transition: none;
   }
-  #mobileSheetActionRow .rb-action-pill:active:not(:disabled) {
-    transform: translateY(1px) scale(0.97) !important;
-    transition: transform 88ms ease-out !important;
+  #spotListSection:not(.is-dragging) #mobileSheetActionRow:not(.is-dock-morphing) .rb-action-pill:active:not(:disabled) {
+    transform: translate3d(0, 1px, 0) scale(0.97);
+    transition: transform 88ms ease-out;
   }
   #mobileSheetActionRow #mobileOptimizeRouteBtn:active:not(:disabled) {
     box-shadow: var(--lg-btn-light-shadow-active) !important;
@@ -4569,7 +4573,7 @@ body.is-sorting-spots #mobileSheetTuckedRim {
     contain: layout style;
   }
   #mobileSheetActionRow > button.rb-action-pill {
-    transition: transform 200ms var(--ease-snappy);
+    transition: none !important;
   }
   #spotListSection[data-detent="peek"] #mobileSheetActionRow > button.rb-action-pill {
     height: 54px !important;
@@ -4604,7 +4608,7 @@ body.is-sorting-spots #mobileSheetTuckedRim {
   #spotListSection[data-detent="peek"] #mobileSheetActionRow #mobilePrimaryNavBtn .morph-label {
     display: inline-block !important;
     max-width: none !important;
-    opacity: 1 !important;
+    opacity: 1;
   }
 
   #spotListSection[data-detent="half"] #mobileSheetActionRow > button.rb-action-pill,
@@ -4643,7 +4647,7 @@ body.is-sorting-spots #mobileSheetTuckedRim {
   #spotListSection[data-detent="full"] #mobileSheetActionRow #mobileOptimizeRouteBtn .morph-label {
     display: inline-block !important;
     max-width: none !important;
-    opacity: 1 !important;
+    opacity: 1;
   }
   #spotListSection[data-detent="half"] #mobileSheetActionRow #mobilePrimaryNavBtn,
   #spotListSection[data-detent="full"] #mobileSheetActionRow #mobilePrimaryNavBtn {
@@ -5270,9 +5274,9 @@ body.is-memory-mode #appHeader #dateHoursStatusBtn[aria-expanded="true"] {
   }
 }
 
-/* B. 抽屜操作列單軌三鍵空間交棒（純 GPU clip-path ＋ transform，可中斷無縫倒流） */
+/* B. 抽屜操作列單軌三鍵空間交棒（高權重覆寫離散雙態，純 GPU clip-path ＋ transform，可中斷無縫倒流） */
 @media (max-width: 767px) {
-  #mobileSheetActionRow.is-dock-morphing {
+  #spotListSection[data-detent] #mobileSheetActionRow.is-dock-morphing {
     position: relative !important;
     display: block !important;
     height: 54px !important;
@@ -5280,13 +5284,14 @@ body.is-memory-mode #appHeader #dateHoursStatusBtn[aria-expanded="true"] {
     width: 100% !important;
     filter: drop-shadow(0 6px 12px rgba(15, 23, 42, 0.14));
   }
-  #mobileSheetActionRow.is-dock-morphing > button.rb-action-pill {
+  #spotListSection[data-detent] #mobileSheetActionRow.is-dock-morphing > button.rb-action-pill {
     position: absolute !important;
     top: 0 !important;
     height: 54px !important;
     min-height: 54px !important;
     padding: 0 !important;
     gap: 0 !important;
+    flex: none !important;
     justify-content: flex-start !important;
     align-items: center !important;
     border-radius: 0 !important;
@@ -5296,36 +5301,44 @@ body.is-memory-mode #appHeader #dateHoursStatusBtn[aria-expanded="true"] {
     overflow: hidden !important;
     will-change: transform, clip-path;
   }
-  #mobileSheetActionRow.is-dock-morphing #mobilePrimaryAddSpotBtn {
+  #spotListSection[data-detent] #mobileSheetActionRow.is-dock-morphing > button.rb-action-pill::before {
+    border-radius: 22px !important;
+  }
+  #spotListSection[data-detent] #mobileSheetActionRow.is-dock-morphing #mobilePrimaryAddSpotBtn {
     left: 0 !important;
+    right: auto !important;
     width: var(--dock-w0, 164px) !important;
     min-width: var(--dock-w0, 164px) !important;
     background: var(--lg-gem-bg) !important;
     color: #FFFFFF !important;
   }
-  #mobileSheetActionRow.is-dock-morphing #mobileOptimizeRouteBtn {
+  #spotListSection[data-detent] #mobileSheetActionRow.is-dock-morphing #mobileOptimizeRouteBtn {
     left: 0 !important;
+    right: auto !important;
     width: var(--dock-w1, 136px) !important;
     min-width: var(--dock-w1, 136px) !important;
     background: var(--lg-light-primary-bg) !important;
     color: #0F172A !important;
   }
-  #mobileSheetActionRow.is-dock-morphing #mobilePrimaryNavBtn {
+  #spotListSection[data-detent] #mobileSheetActionRow.is-dock-morphing #mobilePrimaryNavBtn {
     right: 0 !important;
     left: auto !important;
     width: var(--dock-w2, 236px) !important;
     min-width: var(--dock-w2, 236px) !important;
+    font-size: 15px !important;
     background: var(--lg-dark-bg) !important;
     color: #F8FAFC !important;
   }
-  #mobileSheetActionRow.is-dock-morphing .morph-label {
+  #spotListSection[data-detent] #mobileSheetActionRow.is-dock-morphing #mobilePrimaryAddSpotBtn .morph-label,
+  #spotListSection[data-detent] #mobileSheetActionRow.is-dock-morphing #mobileOptimizeRouteBtn .morph-label,
+  #spotListSection[data-detent] #mobileSheetActionRow.is-dock-morphing #mobilePrimaryNavBtn .morph-label {
     display: inline-block !important;
     max-width: none !important;
     white-space: nowrap !important;
     transition: none !important;
     will-change: transform, opacity;
   }
-  #mobileSheetActionRow.is-dock-morphing > button svg {
+  #spotListSection[data-detent] #mobileSheetActionRow.is-dock-morphing > button svg {
     flex-shrink: 0;
     transition: none !important;
     will-change: transform;
