@@ -29,9 +29,9 @@ const SHEET_PHYSICS = {
   peekMaxPx: 188,
   paneGutterPx: 18,
   stiffness: HEAVY_SPRING.stiffness,
-  damping: HEAVY_SPRING.damping,
+  damping: 29,
   paneStiffness: SNAPPY_SPRING.stiffness,
-  paneDamping: SNAPPY_SPRING.damping,
+  paneDamping: 40.5,
   maxVelocityPxPerSec: 2300,
   settlePosEps: 0.2,
   settleVelEps: 0.5,
@@ -138,12 +138,26 @@ export function createBottomSheetController(deps) {
     stiffness: SHEET_PHYSICS.paneStiffness,
     damping: SHEET_PHYSICS.paneDamping,
     mass: 1,
-    maxVelocityPxPerSec: 18,
+    maxVelocityPxPerSec: 16,
     settlePosEps: 0.001,
     settleVelEps: 0.01,
     tailDownshiftVelPxPerSec: 0.35,
     motionToken: 'pane-spring'
   });
+
+  const dockSpring = createSpringDriver({
+    stiffness: 360,
+    damping: 37,
+    mass: 1,
+    maxVelocityPxPerSec: 12,
+    settlePosEps: 0.002,
+    settleVelEps: 0.01,
+    tailDownshiftVelPxPerSec: 0.4,
+    motionToken: 'dock-morph'
+  });
+  let dockMorphT = 0;
+  let dockMorphVel = 0;
+  let dockMorphGeom = null;
 
   function isMobileViewport() {
     return cachedIsMobile;
@@ -269,34 +283,152 @@ export function createBottomSheetController(deps) {
     return Math.max(0.5, Math.min(1, 0.5 + 0.5 * (1 - (y - m.yFull) / span)));
   }
 
-  // Batch 7：離散雙態純 GPU 微轉場（僅於 peek ⇄ half/full 切換點觸發，零拖曳期逐幀重排）
-  function playActionRowDiscreteTransition(actionRow, toPeek) {
-    if (!actionRow || prefersReducedMotion()) return;
-    const pills = actionRow.querySelectorAll(':scope > button.rb-action-pill');
-    const dy = toPeek ? 3 : -3;
-    pills.forEach((btn) => {
-      if (typeof btn.animate !== 'function') return;
-      btn.getAnimations().forEach((a) => a.cancel());
-      btn.animate(
-        [
-          { transform: `translate3d(0, ${dy}px, 0) scale(0.96)`, opacity: 0.8 },
-          { transform: 'translate3d(0, 0, 0) scale(1)', opacity: 1 }
-        ],
-        { duration: 220, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' }
-      );
+  // Batch 8：單軌三鍵純 GPU 空間交棒（clip-path + transform + opacity，支援中途反悔無縫倒流）
+  function cleanupDockBatonMorph(actionRow) {
+    if (!actionRow) return;
+    actionRow.classList.remove('is-dock-morphing');
+    ['--dock-w0', '--dock-w1', '--dock-w2'].forEach((k) => actionRow.style.removeProperty(k));
+    actionRow.querySelectorAll(':scope > button.rb-action-pill').forEach((btn) => {
+      btn.style.transform = '';
+      btn.style.clipPath = '';
+      const icon = btn.querySelector('svg');
+      const lbl = btn.querySelector('.morph-label');
+      if (icon) icon.style.transform = '';
+      if (lbl) {
+        lbl.style.transform = '';
+        lbl.style.opacity = '';
+      }
     });
-    const labels = actionRow.querySelectorAll('.morph-label');
-    const lx = toPeek ? -5 : 5;
-    labels.forEach((lbl) => {
-      if (typeof lbl.animate !== 'function') return;
-      lbl.getAnimations().forEach((a) => a.cancel());
-      lbl.animate(
-        [
-          { transform: `translate3d(${lx}px, 0, 0)`, opacity: 0 },
-          { transform: 'translate3d(0, 0, 0)', opacity: 1 }
-        ],
-        { duration: 200, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' }
-      );
+    dockMorphGeom = null;
+  }
+
+  function renderDockBatonFrame(actionRow, c, g) {
+    if (!actionRow || !g) return;
+    const sc = smoothstep(c);
+    const h = 54 - 10 * c;
+    const vClip = (54 - h) * 0.5;
+    const rad = 18 + 4 * c;
+    const gap = 8;
+
+    const btn0 = g.btn0;
+    const btn1 = g.btn1;
+    const btn2 = g.btn2;
+
+    if (btn0) {
+      const w0 = 54 + (g.w0Exp - 54) * c;
+      const rightClip0 = Math.max(0, g.w0Exp - w0);
+      btn0.style.clipPath = `inset(${vClip.toFixed(2)}px ${rightClip0.toFixed(2)}px ${vClip.toFixed(2)}px 0px round ${rad.toFixed(2)}px)`;
+      const tx0End = Math.max(12, (g.w0Exp - (16 + 6 + g.lbl0W)) * 0.5);
+      const tx0 = 19 + (tx0End - 19) * sc;
+      if (g.icon0) g.icon0.style.transform = `translate3d(${tx0.toFixed(2)}px, 0, 0) scale(${(1 + 0.1 * (1 - c)).toFixed(4)})`;
+      if (g.lbl0) {
+        g.lbl0.style.transform = `translate3d(${(tx0 + 6).toFixed(2)}px, 0, 0)`;
+        g.lbl0.style.opacity = clamp01((c - 0.42) / 0.36).toFixed(3);
+      }
+    }
+
+    if (btn1) {
+      const x1Start = 54 + gap;
+      const x1End = g.w0Exp + gap;
+      const x1 = x1Start + (x1End - x1Start) * c;
+      const w1 = 54 + (g.w1Exp - 54) * c;
+      const rightClip1 = Math.max(0, g.w1Exp - w1);
+      btn1.style.transform = `translate3d(${x1.toFixed(2)}px, 0, 0)`;
+      btn1.style.clipPath = `inset(${vClip.toFixed(2)}px ${rightClip1.toFixed(2)}px ${vClip.toFixed(2)}px 0px round ${rad.toFixed(2)}px)`;
+      const tx1End = Math.max(12, (g.w1Exp - (16 + 5 + g.lbl1W)) * 0.5);
+      const tx1 = 19 + (tx1End - 19) * sc;
+      if (g.icon1) g.icon1.style.transform = `translate3d(${tx1.toFixed(2)}px, 0, 0) scale(${(1 + 0.1 * (1 - c)).toFixed(4)})`;
+      if (g.lbl1) {
+        g.lbl1.style.transform = `translate3d(${(tx1 + 5).toFixed(2)}px, 0, 0)`;
+        g.lbl1.style.opacity = clamp01((c - 0.44) / 0.36).toFixed(3);
+      }
+    }
+
+    if (btn2) {
+      const w2 = g.w2Peek + (44 - g.w2Peek) * c;
+      const leftClip2 = Math.max(0, g.w2Peek - w2);
+      btn2.style.clipPath = `inset(${vClip.toFixed(2)}px 0px ${vClip.toFixed(2)}px ${leftClip2.toFixed(2)}px round ${rad.toFixed(2)}px)`;
+      const tx2Start = Math.max(12, (g.w2Peek - (16 + 7 + g.lbl2W)) * 0.5);
+      const tx2End = g.w2Peek - 30;
+      const tx2 = tx2Start + (tx2End - tx2Start) * sc;
+      if (g.icon2) g.icon2.style.transform = `translate3d(${tx2.toFixed(2)}px, 0, 0) scale(${(1 + 0.08 * (1 - c)).toFixed(4)})`;
+      if (g.lbl2) {
+        g.lbl2.style.transform = `translate3d(${(tx2 + 7).toFixed(2)}px, 0, 0)`;
+        g.lbl2.style.opacity = clamp01((0.46 - c) / 0.34).toFixed(3);
+      }
+    }
+  }
+
+  function startDockBatonPass(targetPeek, immediate) {
+    const n = getNodes();
+    const actionRow = n.actionRow;
+    if (!actionRow || !isMobileViewport()) return;
+    const targetT = targetPeek ? 0 : 1;
+
+    if (immediate || prefersReducedMotion()) {
+      dockSpring.stop();
+      dockMorphT = targetT;
+      dockMorphVel = 0;
+      cleanupDockBatonMorph(actionRow);
+      return;
+    }
+    if (Math.abs(dockMorphT - targetT) < 0.002 && !actionRow.classList.contains('is-dock-morphing')) {
+      dockMorphT = targetT;
+      return;
+    }
+
+    if (!dockMorphGeom || !actionRow.classList.contains('is-dock-morphing')) {
+      const btn0 = document.getElementById('mobilePrimaryAddSpotBtn');
+      const btn1 = document.getElementById('mobileOptimizeRouteBtn');
+      const btn2 = document.getElementById('mobilePrimaryNavBtn');
+      if (!btn0 || !btn1 || !btn2) return;
+
+      const W = actionRow.clientWidth || Math.max(280, cachedViewportW - 32);
+      const gap = 8;
+      const avail = Math.max(120, W - 44 - gap * 2);
+      const w0Exp = Math.round(avail * (1.2 / 2.2));
+      const w1Exp = avail - w0Exp;
+      const w2Peek = Math.max(88, W - 54 * 2 - gap * 2);
+
+      const icon0 = btn0.querySelector('svg');
+      const icon1 = btn1.querySelector('svg');
+      const icon2 = btn2.querySelector('svg');
+      const lbl0 = btn0.querySelector('.morph-label');
+      const lbl1 = btn1.querySelector('.morph-label');
+      const lbl2 = btn2.querySelector('.morph-label');
+
+      const lbl0W = (lbl0 && lbl0.scrollWidth) ? Math.max(48, lbl0.scrollWidth) : 56;
+      const lbl1W = (lbl1 && lbl1.scrollWidth) ? Math.max(48, lbl1.scrollWidth) : 56;
+      const lbl2W = (lbl2 && lbl2.scrollWidth) ? Math.max(52, lbl2.scrollWidth) : 72;
+
+      dockMorphGeom = {
+        btn0, btn1, btn2,
+        icon0, icon1, icon2,
+        lbl0, lbl1, lbl2,
+        lbl0W, lbl1W, lbl2W,
+        w0Exp, w1Exp, w2Peek
+      };
+      actionRow.style.setProperty('--dock-w0', `${w0Exp}px`);
+      actionRow.style.setProperty('--dock-w1', `${w1Exp}px`);
+      actionRow.style.setProperty('--dock-w2', `${w2Peek}px`);
+      actionRow.classList.add('is-dock-morphing');
+    }
+
+    renderDockBatonFrame(actionRow, clamp01(dockMorphT), dockMorphGeom);
+    dockSpring.start({
+      from: dockMorphT,
+      to: targetT,
+      velocity: dockMorphVel,
+      onHighFreq: (tVal, vel) => {
+        dockMorphT = tVal;
+        dockMorphVel = vel;
+        renderDockBatonFrame(actionRow, clamp01(tVal), dockMorphGeom);
+      },
+      onSettle: () => {
+        dockMorphT = targetT;
+        dockMorphVel = 0;
+        cleanupDockBatonMorph(actionRow);
+      }
     });
   }
 
@@ -666,7 +798,9 @@ export function createBottomSheetController(deps) {
     const lens = indicator ? indicator.querySelector('.rb-lens-glass') : null;
     const paneList = document.getElementById('mobilePaneList');
     const paneDetail = document.getElementById('mobilePaneDetail');
-    const speedNorm = isMoving ? Math.min(1, Math.abs(Number(velocityPxPerMs) || 0) / 1.25) : 0;
+    const absV = Math.abs(Number(velocityPxPerMs) || 0);
+    const isSwipeSource = launchProgress === 'sync-touch' || launchProgress === 'fast-flick';
+    const speedNorm = (isMoving && isSwipeSource) ? Math.min(1, absV / 1.4) : 0;
 
     const rawP = Number(p) || 0;
     const clamped = clamp01(rawP);
@@ -724,10 +858,13 @@ export function createBottomSheetController(deps) {
       }
     }
     if (lens) {
-      if (isMoving) {
-        const shrinkX = Math.max(0.82, 1 - 0.18 * speedNorm);
-        const shrinkY = Math.max(0.88, 1 - 0.12 * speedNorm);
-        lens.style.transform = `scale3d(${shrinkX.toFixed(4)}, ${shrinkY.toFixed(4)}, 1)`;
+      // 高速橫甩專屬極克制順勢延展動勢（慢拖與單擊保持工整不變形，牆邊歸零不越界）
+      if (isMoving && isSwipeSource && absV > 0.72) {
+        const flickNorm = clamp01((absV - 0.72) / 1.4);
+        const env = Math.sin(clamped * Math.PI);
+        const sx = 1 + 0.14 * flickNorm * env;
+        const sy = 1 - 0.06 * flickNorm * env;
+        lens.style.transform = `scale3d(${sx.toFixed(4)}, ${sy.toFixed(4)}, 1)`;
       } else {
         lens.style.transform = 'scale3d(1, 1, 1)';
       }
@@ -806,9 +943,6 @@ export function createBottomSheetController(deps) {
         syncScrollHairline();
       }
       applySwipeProgress(targetP, 0, false);
-      if (paneChanged && !immediate) {
-        playIndicatorMagneticCapture();
-      }
       if (isMobileViewport() && nextPane === 'detail' && opts.guideToInfoCard && detent !== 'peek' && paneGuideToken === scrollAnimToken) {
         guideDetailToInfoCard(paneChanged ? 20 : 130);
       }
@@ -833,23 +967,25 @@ export function createBottomSheetController(deps) {
 
       let lastVal = paneProgress;
       let lastNow = performance.now();
-      const flightStartTs = lastNow;
-      const initialVelPPerSec = typeof opts.velocityPPerSec === 'number'
+      const vwSpan = Math.max(240, cachedViewportW || 360);
+      const initialVelPPerSec = (opts.fromSwipe && typeof opts.velocityPPerSec === 'number')
         ? opts.velocityPPerSec
-        : (paneChanged ? (targetP > paneProgress ? 2.8 : -2.8) : 0);
+        : 0;
+      const allowFlickStretch = Boolean(opts.fromSwipe && (Number(opts.releaseSpeedPxPerMs) || 0) > 0.72);
 
       paneSpring.start({
         from: paneProgress,
         to: targetP,
         velocity: initialVelPPerSec,
-        onHighFreq: (pVal) => {
+        onHighFreq: (pVal, velPPerSec) => {
           const now = performance.now();
           const dt = Math.max(4, now - lastNow);
-          const instV = ((pVal - lastVal) / dt) * 320;
-          const launchP = opts.fromSwipe ? 1 : Math.min(1, (now - flightStartTs) / 140);
+          const instPxPerMs = (typeof velPPerSec === 'number')
+            ? (Math.abs(velPPerSec) * vwSpan) / 1000
+            : (Math.abs(pVal - lastVal) * vwSpan) / dt;
           lastVal = pVal;
           lastNow = now;
-          applySwipeProgress(pVal, instV, true, launchP);
+          applySwipeProgress(pVal, instPxPerMs, true, allowFlickStretch ? 'fast-flick' : 'click');
         },
         onSettle: finalizePaneSettle
       });
@@ -893,12 +1029,12 @@ export function createBottomSheetController(deps) {
       if (nextDetent !== 'full') n.sheet.classList.remove('is-full-zone');
       n.sheet.setAttribute('data-detent', nextDetent);
     }
-    if (n.actionRow && lastBarMode !== nextDetent) {
-      lastBarMode = nextDetent;
-      n.actionRow.setAttribute('data-bar-mode', nextDetent);
-      if (!opts.immediate && (prevDetent === 'peek') !== (nextDetent === 'peek')) {
-        playActionRowDiscreteTransition(n.actionRow, nextDetent === 'peek');
+    if (n.actionRow) {
+      if (lastBarMode !== nextDetent) {
+        lastBarMode = nextDetent;
+        n.actionRow.setAttribute('data-bar-mode', nextDetent);
       }
+      startDockBatonPass(nextDetent === 'peek', Boolean(opts.immediate));
     }
     if (nextDetent !== lastBodyDetent) {
       lastBodyDetent = nextDetent;
@@ -958,6 +1094,11 @@ export function createBottomSheetController(deps) {
     cancelScrollToTop();
     spring.stop();
     paneSpring.stop();
+    dockSpring.stop();
+    dockMorphT = 0;
+    dockMorphVel = 0;
+    const rowEl = document.getElementById('mobileSheetActionRow');
+    if (rowEl) cleanupDockBatonMorph(rowEl);
     if (scrollSyncRafId) { cancelAnimationFrame(scrollSyncRafId); scrollSyncRafId = 0; }
     actionsTucked = false;
     floatBackOn = false;
@@ -1148,7 +1289,12 @@ export function createBottomSheetController(deps) {
       }
 
       const velPPerSec = ((fromSlider ? velocity : -velocity) * 1000) / Math.max(120, spanW);
-      setExpandedPane(nextPane, false, { fromSwipe: true, fromUserGesture: true, velocityPPerSec: velPPerSec });
+      setExpandedPane(nextPane, false, {
+        fromSwipe: true,
+        fromUserGesture: true,
+        velocityPPerSec: velPPerSec,
+        releaseSpeedPxPerMs: Math.abs(velocity)
+      });
       swiping = false;
       axisLock = null;
     };
@@ -1305,8 +1451,7 @@ export function createBottomSheetController(deps) {
       if (!dragRafId) {
         dragRafId = requestAnimationFrame(() => {
           dragRafId = 0;
-          const p = renderHighFreqFrame(pendingY, m, false);
-          lowFreqDepthAndBar.emit(p, false);
+          renderHighFreqFrame(pendingY, m, false);
         });
       }
     }, { passive: false });

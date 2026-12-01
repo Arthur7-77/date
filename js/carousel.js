@@ -77,11 +77,13 @@ export function createVirtualRingCarousel(options) {
   let suppressClick = false;
   let pendingCommitSpotId = null;
   let pendingCommitDir = 0;
+  let lastTapStepTs = 0;
+  let rapidTapStreak = 0;
 
   const velocityTracker = createVelocityTracker({ maxSamples: 4, maxAgeMs: 50 });
   const spring = createSpringDriver({
     stiffness: SNAPPY_SPRING.stiffness,
-    damping: SNAPPY_SPRING.damping,
+    damping: 40,
     mass: 1,
     maxVelocityPxPerSec: 22,
     settlePosEps: 0.002,
@@ -213,17 +215,17 @@ export function createVirtualRingCarousel(options) {
 
   let lastCommittedSpotId = null;
 
-  function commitSpotOnSettle(spotId, dir, fireFallbackHaptic) {
+  function commitSpotOnSettle(spotId, dir, fireFallbackHaptic, speedFactor) {
     if (!spotId || spotId === lastCommittedSpotId) return;
     lastCommittedSpotId = spotId;
     activeId = spotId;
     if (fireFallbackHaptic) {
       triggerHaptic('tick', { syncGesture: false });
     }
-    onSelectSpot(spotId, dir);
+    onSelectSpot(spotId, dir, Number(speedFactor) || 0);
   }
 
-  function animateToVirtualIndex(targetIdx, velocitySlotsPerSec, emitDirection, fromSyncGesture) {
+  function animateToVirtualIndex(targetIdx, velocitySlotsPerSec, emitDirection, fromSyncGesture, explicitSpeedFactor) {
     const count = items.length;
     if (count === 0) return;
 
@@ -231,6 +233,9 @@ export function createVirtualRingCarousel(options) {
     const targetItem = items[mod(snappedTarget, count)];
     const dir = emitDirection || (snappedTarget > virtualIndex ? 1 : (snappedTarget < virtualIndex ? -1 : 0));
     const willSwitchSpot = Boolean(targetItem && targetItem.id !== lastCommittedSpotId);
+    const speedFactor = typeof explicitSpeedFactor === 'number'
+      ? Math.max(0, Math.min(1, explicitSpeedFactor))
+      : Math.min(1, Math.abs(Number(velocitySlotsPerSec) || 0) / 6.5);
 
     if (willSwitchSpot) {
       pendingCommitSpotId = targetItem.id;
@@ -239,9 +244,9 @@ export function createVirtualRingCarousel(options) {
       if (fromSyncGesture) {
         triggerHaptic('tick', { syncGesture: true });
       }
-      // Batch 7：目標站點確立當下即與輪播同幀連動詳情資訊卡（支援快速連點平順中斷）
+      // Batch 7/8：目標站點確立當下即與輪播同幀連動詳情資訊卡（隨手速加速，支援 0ms 中斷）
       onDragProgress(0, 0, false);
-      commitSpotOnSettle(targetItem.id, dir, !fromSyncGesture);
+      commitSpotOnSettle(targetItem.id, dir, !fromSyncGesture, speedFactor);
     }
 
     if (prefersReducedMotion()) {
@@ -304,7 +309,12 @@ export function createVirtualRingCarousel(options) {
       return;
     }
     const step = slotOffset > 0 ? 1 : -1;
-    animateToVirtualIndex(Math.round(virtualIndex) + step, 0, step, true);
+    const now = performance.now();
+    rapidTapStreak = (now - lastTapStepTs) < 280 ? Math.min(3, rapidTapStreak + 1) : 0;
+    lastTapStepTs = now;
+    const tapVel = step * (rapidTapStreak * 2.4);
+    const tapSpeedFactor = Math.min(1, rapidTapStreak * 0.34);
+    animateToVirtualIndex(Math.round(virtualIndex) + step, tapVel, step, true, tapSpeedFactor);
   }
 
   function bindGestures() {
@@ -368,8 +378,9 @@ export function createVirtualRingCarousel(options) {
             const crossedItem = items[crossedIdx];
             if (crossedItem && crossedItem.id !== lastCommittedSpotId) {
               const dragDir = lastDx < 0 ? 1 : -1;
+              const dragSf = Math.min(1, Math.abs(velocityTracker.getVelocity()) / 1.4);
               onDragProgress(0, 0, false);
-              commitSpotOnSettle(crossedItem.id, dragDir, false);
+              commitSpotOnSettle(crossedItem.id, dragDir, false, dragSf);
               triggerHaptic('tick', { syncGesture: true });
               return;
             }

@@ -115,3 +115,10 @@ Zero-Build 原生 HTML / CSS / ES Modules 行動端 PWA（雙人即時共編約�
   - **指示器零越界與同幀翻頁**：`#mobileExpandedTabIndicator` 採 `top/bottom: 2px`、`width: calc(50% - 3px)` 與實測 `travelPx` 夾限；`applySwipeProgress()` 同步驅動分頁軌、滑塊與頁籤 `is-active`；`js/carousel.js` 於點擊或拖曳過閾值當下即刻同幀觸發 `onSelectSpot`，配合 `playDetailDepthRise` 零延遲同向短距滑移淡入與原地選中態修補。
   - **巡檢收斂**：清單卡片採 `.rb-card-head` + `.rb-card-title-group` 防長店名孤字斷行；`.rb-spot-card.is-selected::before` 改為左側居中 `3.5px × 36px` 圓頭豎條；`#headerDepthFrost` 移除 `backdrop-filter` 改為無模糊 Z 軸壓暗。
 
+<!-- BATCH-8-HEADER-BATON-MOMENTUM-EYEBROW -->
+- **Batch 8 修正條款（頂欄兩層重構 ＋ 操作列空間交棒 ＋ 手速動量 ＋ 眉標重排）**：
+  - **頂欄兩層與四階節日動態標題（覆寫 Batch 7 頂欄常駐房號條款）**：移除 `#appHeader` 常駐房號膠囊（房號收於行程櫃彈窗內），第一行 `#syncStatusPillBtn` 直接包裹 `#headerDynamicTitle`（四階權重：浪漫核心節日 ＞ 傳統／國定節慶 ＞ 行程城市／自訂房名 ＞ `約會地圖`，以原生 `Intl` `en-u-ca-chinese` ＋ 跨瀏覽器容錯表零依賴判別），常態無框純字，僅 `aria-expanded="true"` 亮白瓷底框；`#headerLogoBadge` 依節日微調低飽和色韻（`body.is-memory-mode` 禮讓暖金）。第二行 `#headerDateModule` 為「日期｜營業」微凹冷霧雙段連體膠囊（午休預警轉琥珀點）。抽屜頂部 `#mobileSheetSummaryText` 收斂為純粹「`N 個地點`」。
+  - **操作列單軌三鍵空間交棒（覆寫 Batch 7 無過渡硬切條款）**：抽屜吸附切換點觸發 `dockSpring` 單軌純 GPU `clip-path`＋`transform`＋`opacity` 交棒（`.is-dock-morphing`，標籤與背景解耦先淡出後浮現，禁動畫 `width`/`height`/`padding`），中途反悔即時倒流；`#mobilePrimaryAddSpotBtn` 全態維持珊瑚紅實心底＋白字。
+  - **角色彈窗階層重構（`#roleSwitcherPopover`）**：頂部純白浮起角色卡襯以柔和冷霧瓷底並移除教學文案；刪除中間分割線，底部「本機預設導航」收進切齊底緣的內凹工具托盤並內置 `roleNavSpring` 驅動之白瓷滑塊（零第二層 `backdrop-filter`），切換時靜音動態島並即時連動詳情頁主導航鍵文案與連結。
+  - **手速動量感應與方向 A 眉標**：`js/sheet.js`、`js/carousel.js` 採近臨界阻尼並繼承離手初速度；僅高速橫甩賦予頁籤滑塊 `sin(p*π)` 順勢延展動勢（慢滑與單擊維持工整）；詳情內容同向滑移時長隨手速加速（`240ms -> 145ms`）。清單卡片改用 `.rb-card-title-stack`（頂部 `#n ＋ 分類` 眉標列、店名獨佔整行；`.rb-sort-mode` 下自動回單行收摺條）。
+

@@ -138,6 +138,138 @@ function openSpotDetailFromList(spotId) {
   }
 }
 
+function detectTripCityName(spots) {
+  const cityRe = /(臺北|台北|新北|桃園|臺中|台中|臺南|台南|高雄|基隆|新竹|苗栗|彰化|南投|雲林|嘉義|屏東|宜蘭|花蓮|臺東|台東|澎湖|金門|連江)/;
+  const cityFreq = new Map();
+  (Array.isArray(spots) ? spots : []).forEach((s) => {
+    const m = String((s && s.address) || '').match(cityRe);
+    if (m) {
+      const city = m[1].replace(/^臺/, '台');
+      cityFreq.set(city, (cityFreq.get(city) || 0) + 1);
+    }
+  });
+  let topCity = '';
+  let topCount = 0;
+  cityFreq.forEach((c, name) => {
+    if (c > topCount) {
+      topCount = c;
+      topCity = name;
+    }
+  });
+  return topCity;
+}
+
+// 零依賴原生 Intl 農曆判別 ＋ 跨瀏覽器常見年份容錯表
+const LUNAR_FALLBACK_TABLE = {
+  '2025-01-28': [12, 29], '2025-01-29': [1, 1], '2025-01-30': [1, 2], '2025-01-31': [1, 3],
+  '2025-05-31': [5, 5], '2025-08-29': [7, 7], '2025-10-06': [8, 15],
+  '2026-02-16': [12, 29], '2026-02-17': [1, 1], '2026-02-18': [1, 2], '2026-02-19': [1, 3],
+  '2026-06-19': [5, 5], '2026-08-19': [7, 7], '2026-09-25': [8, 15],
+  '2027-02-05': [12, 29], '2027-02-06': [1, 1], '2027-02-07': [1, 2], '2027-02-08': [1, 3],
+  '2027-06-09': [5, 5], '2027-08-08': [7, 7], '2027-09-15': [8, 15],
+  '2028-01-25': [12, 29], '2028-01-26': [1, 1], '2028-01-27': [1, 2], '2028-01-28': [1, 3],
+  '2028-05-28': [5, 5], '2028-08-26': [7, 7], '2028-10-03': [8, 15],
+  '2029-02-12': [12, 29], '2029-02-13': [1, 1], '2029-02-14': [1, 2], '2029-02-15': [1, 3],
+  '2029-06-16': [5, 5], '2029-08-16': [7, 7], '2029-09-22': [8, 15]
+};
+
+function getLunarMonthDay(dateStr) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(dateStr || '')) return null;
+  const [y, m, d] = dateStr.split('-').map(Number);
+  try {
+    const fmt = new Intl.DateTimeFormat('en-u-ca-chinese', { month: 'numeric', day: 'numeric' });
+    const parts = fmt.formatToParts(new Date(y, m - 1, d, 12, 0, 0));
+    const mPart = parts.find(p => p.type === 'month')?.value || '';
+    const dPart = parts.find(p => p.type === 'day')?.value || '';
+    if (/^\d+$/.test(mPart) && /^\d+$/.test(dPart)) {
+      return { month: Number(mPart), day: Number(dPart), isLeap: false };
+    }
+    if (/^\d+bis$/i.test(mPart)) {
+      return { month: parseInt(mPart, 10), day: Number(dPart), isLeap: true };
+    }
+  } catch (_) {}
+  const fb = LUNAR_FALLBACK_TABLE[dateStr];
+  return fb ? { month: fb[0], day: fb[1], isLeap: false } : null;
+}
+
+function isLunarNewYearEve(dateStr, lunar) {
+  if (!lunar || lunar.isLeap || lunar.month !== 12 || (lunar.day !== 29 && lunar.day !== 30)) return false;
+  const [y, m, d] = dateStr.split('-').map(Number);
+  const next = new Date(y, m - 1, d + 1, 12, 0, 0);
+  const nextStr = `${next.getFullYear()}-${String(next.getMonth() + 1).padStart(2, '0')}-${String(next.getDate()).padStart(2, '0')}`;
+  const nextLunar = getLunarMonthDay(nextStr);
+  return Boolean(nextLunar && !nextLunar.isLeap && nextLunar.month === 1 && nextLunar.day === 1);
+}
+
+function resolveHolidayForDate(dateStr) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(dateStr || '')) return null;
+  const mmdd = dateStr.slice(5);
+  const lunar = getLunarMonthDay(dateStr);
+
+  // 第一階：浪漫核心節日
+  if (mmdd === '02-14') return { title: '情人節約會', theme: 'valentine', tier: 1 };
+  if (mmdd === '03-14') return { title: '白色情人節約會', theme: 'white-day', tier: 1 };
+  if (lunar && !lunar.isLeap && lunar.month === 7 && lunar.day === 7) return { title: '七夕約會', theme: 'qixi', tier: 1 };
+  if (mmdd === '12-24' || mmdd === '12-25') return { title: '聖誕約會', theme: 'christmas', tier: 1 };
+  if (mmdd === '12-31') return { title: '跨年約會', theme: 'nye', tier: 1 };
+
+  // 第二階：一般國定與傳統節慶
+  if (mmdd === '01-01') return { title: '新年約會', theme: 'newyear', tier: 2 };
+  if (isLunarNewYearEve(dateStr, lunar) || (lunar && !lunar.isLeap && lunar.month === 1 && lunar.day >= 1 && lunar.day <= 3)) {
+    return { title: '春節約會', theme: 'lunar-ny', tier: 2 };
+  }
+  if (lunar && !lunar.isLeap && lunar.month === 5 && lunar.day === 5) return { title: '端午約會', theme: 'dragonboat', tier: 2 };
+  if (lunar && !lunar.isLeap && lunar.month === 8 && lunar.day === 15) return { title: '中秋約會', theme: 'midautumn', tier: 2 };
+
+  return null;
+}
+
+function updateDynamicHeaderTitle(animateChange) {
+  const titleEl = document.getElementById('headerDynamicTitle');
+  const badgeEl = document.getElementById('headerLogoBadge');
+  const spots = Array.isArray(state.spots) ? state.spots : [];
+  const holiday = resolveHolidayForDate(state.plannedDate);
+
+  let nextTitle = '約會地圖';
+  let nextTheme = '';
+  if (holiday) {
+    nextTitle = holiday.title;
+    nextTheme = holiday.theme;
+  } else {
+    const customName = String(state.roomName || '').trim();
+    const topCity = detectTripCityName(spots);
+    if (customName) {
+      nextTitle = customName;
+    } else if (topCity) {
+      nextTitle = `${topCity}約會`;
+    } else if (spots.length > 0) {
+      nextTitle = '約會行程';
+    }
+  }
+
+  if (badgeEl) {
+    if (nextTheme) badgeEl.setAttribute('data-holiday-theme', nextTheme);
+    else badgeEl.removeAttribute('data-holiday-theme');
+  }
+
+  if (titleEl) {
+    const prevTitle = titleEl.textContent;
+    if (prevTitle !== nextTitle) {
+      titleEl.textContent = nextTitle;
+      if (animateChange && typeof titleEl.animate === 'function' && !prefersReducedMotion()) {
+        titleEl.getAnimations().forEach(a => a.cancel());
+        titleEl.animate(
+          [
+            { transform: 'translate3d(0, 7px, 0)', opacity: 0 },
+            { transform: 'translate3d(0, 0, 0)', opacity: 1 }
+          ],
+          { duration: 240, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' }
+        );
+      }
+    }
+  }
+}
+
 function updateMobileSheetSummary() {
   const spots = Array.isArray(state.spots) ? state.spots : [];
   const ordered = getOrderedSpots();
@@ -159,35 +291,16 @@ function updateMobileSheetSummary() {
   const subtextEl = document.getElementById('mobileSheetSubtext');
   if (countEl) countEl.textContent = String(totalCount);
 
+  if (summaryEl) {
+    summaryEl.textContent = `${totalCount} 個地點`;
+  }
+  updateDynamicHeaderTitle(false);
+
   if (totalCount === 0) {
-    if (summaryEl) summaryEl.textContent = '約會行程・0 個地點';
     if (subtextEl) subtextEl.textContent = '貼上 Google 或 Apple 地圖連結，開始規劃第一站';
     return;
   }
 
-  const cityRe = /(臺北|台北|新北|桃園|臺中|台中|臺南|台南|高雄|基隆|新竹|苗栗|彰化|南投|雲林|嘉義|屏東|宜蘭|花蓮|臺東|台東|澎湖|金門|連江)/;
-  const cityFreq = new Map();
-  spots.forEach((s) => {
-    const m = String((s && s.address) || '').match(cityRe);
-    if (m) {
-      const city = m[1].replace(/^臺/, '台');
-      cityFreq.set(city, (cityFreq.get(city) || 0) + 1);
-    }
-  });
-  let topCity = '';
-  let topCount = 0;
-  cityFreq.forEach((c, name) => {
-    if (c > topCount) {
-      topCount = c;
-      topCity = name;
-    }
-  });
-
-  if (summaryEl) {
-    summaryEl.textContent = topCity
-      ? `${topCity}約會・${totalCount} 個地點`
-      : `約會行程・${totalCount} 個地點`;
-  }
   if (subtextEl) {
     // 起終點各自短名清洗並限制字數（各 max 9 字），確保任何長店名下都能同時看清起點與終點
     const capName = (raw) => {
@@ -302,9 +415,11 @@ function updateMobileSheetSummary() {
       syncCalendarViewToDate(dateStr);
       saveState();
       renderAll();
+      updateDynamicHeaderTitle(true);
       if (dir !== 0) {
         playDirectionalOrderAnim(document.getElementById('datePickerDisplayLabel'), dir);
         playDirectionalOrderAnim(document.getElementById('plannedWeekdayBadge'), dir);
+        playDirectionalOrderAnim(document.getElementById('dateHoursStatusShortLabel'), dir);
       }
       const info = getPlannedDateInfo(dateStr);
       const checkedSpots = (state.spots || []).filter(s => s && s.checked);
@@ -1870,6 +1985,60 @@ function updateMobileSheetSummary() {
       });
     }
 
+    const roleNavSpring = createSpringDriver({
+      stiffness: SNAPPY_SPRING.stiffness,
+      damping: 40,
+      mass: 1,
+      maxVelocityPxPerSec: 2600,
+      settlePosEps: 0.25,
+      settleVelEps: 0.5,
+      motionToken: 'role-nav-slider'
+    });
+    let roleNavThumbX = 0;
+    let roleNavInitialized = false;
+
+    function syncRoleNavSlider(animate) {
+      const track = document.getElementById('roleNavTrack');
+      const thumb = document.getElementById('roleNavSliderThumb');
+      if (!track || !thumb) return;
+      const chosen = hasChosenNavProvider();
+      if (!chosen) {
+        roleNavSpring.stop();
+        thumb.classList.remove('is-visible');
+        roleNavInitialized = false;
+        return;
+      }
+      thumb.classList.add('is-visible');
+      const isApple = getNavProvider() === 'apple';
+      const travel = (track.clientWidth > 0 && thumb.offsetWidth > 0)
+        ? Math.max(0, track.clientWidth - thumb.offsetWidth - 6)
+        : 0;
+      if (travel <= 0) {
+        thumb.style.transform = isApple ? 'translate3d(100%, 0, 0)' : 'translate3d(0, 0, 0)';
+        return;
+      }
+      const targetX = isApple ? travel : 0;
+      if (animate && roleNavInitialized && Math.abs(roleNavThumbX - targetX) > 0.5 && !prefersReducedMotion()) {
+        roleNavSpring.start({
+          from: roleNavThumbX,
+          to: targetX,
+          onHighFreq: (x) => {
+            roleNavThumbX = x;
+            thumb.style.transform = `translate3d(${x.toFixed(2)}px, 0, 0)`;
+          },
+          onSettle: () => {
+            roleNavThumbX = targetX;
+            thumb.style.transform = `translate3d(${targetX.toFixed(2)}px, 0, 0)`;
+          }
+        });
+      } else {
+        roleNavSpring.stop();
+        roleNavThumbX = targetX;
+        thumb.style.transform = `translate3d(${targetX.toFixed(2)}px, 0, 0)`;
+      }
+      roleNavInitialized = true;
+    }
+
     function setNavProvider(provider, options) {
       if (provider !== 'google' && provider !== 'apple') return;
       const opts = options || {};
@@ -1878,7 +2047,9 @@ function updateMobileSheetSummary() {
       localNavProvider = provider;
       safeSetStorage(NAV_PROVIDER_STORAGE_KEY, provider);
       syncNavProviderUI();
-      syncDetailPrimaryMapLink(state.spots.find(s => s.id === state.selectedId), provider);
+      syncRoleNavSlider(true);
+      const activeSpot = state.spots.find(s => s.id === state.selectedId) || state.spots[0] || null;
+      syncDetailPrimaryMapLink(activeSpot, provider);
       if (changed) {
         triggerHaptic('tick');
         if (!opts.silent) {
@@ -1929,6 +2100,7 @@ function updateMobileSheetSummary() {
           ? (isApple ? 'Apple 導航' : 'Google 導航')
           : '開始導航';
       }
+      syncRoleNavSlider(false);
     }
 
     function buildPlaceIdLookupUrl(title, placeId) {
@@ -7040,7 +7212,9 @@ function updateMobileSheetSummary() {
           summaryText = `以下站點於 ${info.dateStr}（${info.weekdayLabel}）公休：${closedSpots.map(s => s.name).join('、')}。點擊下方站點可快速查看或調整日期。`;
         } else if (checkedSpots.length > 0 && withHoursCount === checkedSpots.length) {
           const hasBreak = middayBreakSpots.length > 0;
-          dotCls = 'w-2 h-2 rounded-full bg-[var(--status-ok)] ring-4 ring-[var(--status-ok-bg)] shrink-0';
+          dotCls = hasBreak
+            ? 'w-2 h-2 rounded-full bg-[var(--status-warn-dot)] ring-4 ring-amber-100 shrink-0'
+            : 'w-2 h-2 rounded-full bg-[var(--status-ok)] ring-4 ring-[var(--status-ok-bg)] shrink-0';
           popDotCls = hasBreak
             ? 'w-2 h-2 rounded-full bg-[var(--status-warn)] shrink-0'
             : 'w-2 h-2 rounded-full bg-[var(--status-ok)] shrink-0';
@@ -7551,20 +7725,20 @@ function updateMobileSheetSummary() {
                 </span>
 
                 <div class="flex-1 min-w-0">
-                  <div class="rb-card-head">
-                    <div class="rb-card-title-group">
-                      <span data-spot-order-badge class="mt-[2px] inline-flex items-center justify-center px-2 py-0.5 rounded-[7px] text-[11px] font-bold shrink-0 tabular-nums leading-none ${
+                  <div class="rb-card-title-stack">
+                    <div class="rb-card-eyebrow">
+                      <span data-spot-order-badge class="inline-flex items-center justify-center px-2 py-0.5 rounded-[7px] text-[11px] font-bold shrink-0 tabular-nums leading-none ${
                         isIncluded || isSelected
                           ? 'bg-[var(--accent-soft-bg)] text-[var(--accent-primary)]'
                           : 'bg-[var(--bg-recessed)] text-[var(--ink-muted)]'
                       }">${isIncluded ? `#${curIncIdx + 1}` : '候選'}</span>
-                      <h3 class="rb-card-title text-[15.5px]" title="${escapeHtml(spot.name)}">
-                        ${escapeHtml(smartShortSpotName(spot.name))}
-                      </h3>
+                      <span class="rb-card-fold-hide rb-card-cat-chip px-2 py-0.5 text-[10.5px] font-semibold shrink-0 leading-tight">
+                        ${escapeHtml(cleanCategoryText)}
+                      </span>
                     </div>
-                    <span class="rb-card-fold-hide rb-card-cat-chip px-2.5 py-0.5 text-[11px] font-semibold shrink-0 leading-snug">
-                      ${escapeHtml(cleanCategoryText)}
-                    </span>
+                    <h3 class="rb-card-title mt-1.5 text-[15.5px]" title="${escapeHtml(spot.name)}">
+                      ${escapeHtml(smartShortSpotName(spot.name))}
+                    </h3>
                   </div>
 
                   <div class="rb-card-fold-hide rb-card-meta-wrap mt-1.5 text-[12px] leading-snug tabular-nums">
@@ -7839,8 +8013,9 @@ function updateMobileSheetSummary() {
     }
 
     // 方向性高阻尼滑動置換：舊內容微位移 ±10px 淡出（100ms）→ 新內容反方向 ∓14px + scale(0.985)->1 高阻尼滑入定格（240ms，無彈跳、可即時中斷）
-    function playDetailDepthRise(dir, onMidSwap) {
+    function playDetailDepthRise(dir, onMidSwap, speedFactor) {
       const animBody = document.getElementById('previewDetailAnimBody');
+      const sf = Math.max(0, Math.min(1, Number(speedFactor) || 0));
       // 內容置換任何情況（含 commitPreviewDom 丟錯）都必須讓 #previewDetailAnimBody 回到 opacity 1，絕不卡死在退場 fill: 'forwards' 的 opacity 0
       const runSwap = () => {
         if (typeof onMidSwap === 'function') onMidSwap();
@@ -7872,12 +8047,14 @@ function updateMobileSheetSummary() {
       } finally {
         if (token === detailSwitchToken) {
           resetDetailAnimBodyStyle(animBody);
+          const dur = Math.round(240 - 95 * sf);
+          const dist = Math.round(18 + 6 * sf);
           animBody.animate(
             [
-              { transform: `translate3d(${sign * 18}px, 0, 0)`, opacity: 0.18 },
+              { transform: `translate3d(${sign * dist}px, 0, 0)`, opacity: 0.18 },
               { transform: 'translate3d(0, 0, 0)', opacity: 1 }
             ],
-            { duration: 240, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' }
+            { duration: dur, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' }
           );
         } else {
           resetDetailAnimBodyStyle(animBody);
@@ -8111,7 +8288,7 @@ function updateMobileSheetSummary() {
       };
 
       if (shouldAnimateSwap) {
-        playDetailDepthRise(opts.slideDirection || 1, commitPreviewDom);
+        playDetailDepthRise(opts.slideDirection || 1, commitPreviewDom, opts.speedFactor);
       } else {
         if (detailSwitchExitTimer) {
           clearTimeout(detailSwitchExitTimer);
@@ -9690,16 +9867,10 @@ function updateMobileSheetSummary() {
     function renderRoleSwitcherPopover(isOnboarding) {
       const grid = document.getElementById('roleCardsGrid');
       const heading = document.getElementById('roleSwitcherHeading');
-      const hint = document.getElementById('roleOnboardingHint');
       if (!grid) return;
 
       if (heading) {
         heading.textContent = isOnboarding ? '選擇你的角色開始共編' : '切換共編角色';
-      }
-      if (hint) {
-        hint.textContent = isOnboarding
-          ? '點選角色卡片切換身分，點擊名字即可直接改名'
-          : '點卡片切換身分，點名字即可直接改名';
       }
 
       const activeId = getActiveRoleId();
@@ -9775,6 +9946,7 @@ function updateMobileSheetSummary() {
       editingRoleId = null;
       renderRoleSwitcherPopover(Boolean(isOnboarding));
       openCustomDropdown('roleSwitcher');
+      requestAnimationFrame(() => syncRoleNavSlider(false));
     }
 
     function toggleRoleSwitcherPopover() {
@@ -9787,6 +9959,7 @@ function updateMobileSheetSummary() {
         editingRoleId = null;
       }
       toggleCustomDropdown('roleSwitcher');
+      if (willOpen) requestAnimationFrame(() => syncRoleNavSlider(false));
     }
 
     function selectRole(roleId) {
@@ -12673,7 +12846,7 @@ function updateMobileSheetSummary() {
       detailCarousel = createVirtualRingCarousel({
         wrapId: 'detailSpotRailWrap',
         stageId: 'detailSpotRail',
-        onSelectSpot(spotId, slideDirection) {
+        onSelectSpot(spotId, slideDirection, speedFactor) {
           if (!spotId || !state.spots.some(s => s.id === spotId)) return;
           if (state.selectedId !== spotId) {
             state.selectedId = spotId;
@@ -12686,7 +12859,8 @@ function updateMobileSheetSummary() {
             renderPreview({
               skipCarouselSync: true,
               animateContent: true,
-              slideDirection: slideDirection || 1
+              slideDirection: slideDirection || 1,
+              speedFactor: Number(speedFactor) || 0
             });
           }
           const curSpot = state.spots.find(s => s.id === spotId);

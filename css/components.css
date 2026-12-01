@@ -5121,3 +5121,322 @@ body.is-memory-mode #appHeader #roleSwitcherPillBtn[aria-expanded="true"] {
   flex: 0 0 auto;
   align-self: center;
 }
+
+/* === BATCH-8-HEADER-BATON-MOMENTUM-EYEBROW === */
+
+/* A. 頂欄兩層重構：動態標題兼房間入口（常態無框純字）＋ 雙段連體膠囊 ＋ 節日愛心微韻 */
+#appHeader #syncStatusPillBtn {
+  background: transparent !important;
+  border: 1px solid transparent !important;
+  box-shadow: none !important;
+  border-radius: 10px !important;
+  height: auto !important;
+  min-height: 24px !important;
+  padding: 2px 6px 2px 2px !important;
+  margin-left: -2px;
+  opacity: 1 !important;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  max-width: 100%;
+  font-size: inherit !important;
+}
+#appHeader #syncStatusPillBtn[aria-expanded="true"] {
+  background: rgba(255, 255, 255, 0.94) !important;
+  border-color: rgba(255, 255, 255, 0.98) !important;
+  box-shadow:
+    inset 0 1px 0 #FFFFFF,
+    0 2px 8px -2px rgba(15, 23, 42, 0.14),
+    0 0 0 0.5px rgba(15, 23, 42, 0.08) !important;
+  padding: 2px 8px 2px 7px !important;
+}
+body.is-memory-mode #appHeader #syncStatusPillBtn {
+  background: transparent !important;
+  border-color: transparent !important;
+  box-shadow: none !important;
+}
+body.is-memory-mode #appHeader #syncStatusPillBtn[aria-expanded="true"] {
+  background: rgba(255, 253, 249, 0.95) !important;
+  border-color: rgba(255, 253, 249, 0.98) !important;
+}
+@media (hover: hover) and (pointer: fine) {
+  #appHeader #syncStatusPillBtn:hover:not([aria-expanded="true"]) {
+    background: rgba(255, 255, 255, 0.42) !important;
+  }
+}
+#headerDynamicTitle {
+  display: inline-block;
+  will-change: transform, opacity;
+}
+#headerLogoBadge {
+  transition: background 320ms ease, box-shadow 320ms ease;
+}
+#headerLogoBadge[data-holiday-theme="valentine"] {
+  background: linear-gradient(145deg, #D95B72, #B83D56) !important;
+  box-shadow: 0 4px 12px -2px rgba(184, 61, 86, 0.34) !important;
+}
+#headerLogoBadge[data-holiday-theme="white-day"] {
+  background: linear-gradient(145deg, #C98A9C, #A96B7E) !important;
+  box-shadow: 0 4px 12px -2px rgba(169, 107, 126, 0.30) !important;
+}
+#headerLogoBadge[data-holiday-theme="qixi"] {
+  background: linear-gradient(145deg, #6E6AA8, #524E8C) !important;
+  box-shadow: 0 4px 12px -2px rgba(82, 78, 140, 0.32) !important;
+}
+#headerLogoBadge[data-holiday-theme="christmas"] {
+  background: linear-gradient(145deg, #4B7A67, #355D4D) !important;
+  box-shadow: 0 4px 12px -2px rgba(53, 93, 77, 0.32) !important;
+}
+#headerLogoBadge[data-holiday-theme="nye"] {
+  background: linear-gradient(145deg, #525E7C, #3A445E) !important;
+  box-shadow: 0 4px 12px -2px rgba(58, 68, 94, 0.32) !important;
+}
+#headerLogoBadge[data-holiday-theme="newyear"] {
+  background: linear-gradient(145deg, #D06354, #B2493C) !important;
+  box-shadow: 0 4px 12px -2px rgba(178, 73, 60, 0.32) !important;
+}
+#headerLogoBadge[data-holiday-theme="lunar-ny"] {
+  background: linear-gradient(145deg, #C95454, #A63B3B) !important;
+  box-shadow: 0 4px 12px -2px rgba(166, 59, 59, 0.34) !important;
+}
+#headerLogoBadge[data-holiday-theme="dragonboat"] {
+  background: linear-gradient(145deg, #4B8576, #36685C) !important;
+  box-shadow: 0 4px 12px -2px rgba(54, 104, 92, 0.30) !important;
+}
+#headerLogoBadge[data-holiday-theme="midautumn"] {
+  background: linear-gradient(145deg, #C48948, #A46D32) !important;
+  box-shadow: 0 4px 12px -2px rgba(164, 109, 50, 0.32) !important;
+}
+body.is-memory-mode #headerLogoBadge {
+  background: linear-gradient(145deg, #C98A42, #A86D2A) !important;
+  box-shadow: 0 4px 12px -2px rgba(168, 109, 42, 0.32) !important;
+}
+
+/* 第二行「日期 ＋ 營業狀態」微凹冷霧雙段連體膠囊 */
+#headerDateModule {
+  display: inline-flex !important;
+  align-items: center !important;
+  padding: 2px !important;
+  gap: 0 !important;
+  border-radius: 999px !important;
+  background: rgba(15, 23, 42, 0.055) !important;
+  border: 1px solid rgba(15, 23, 42, 0.075) !important;
+  box-shadow: inset 0 1px 2px rgba(15, 23, 42, 0.06), inset 0 -0.5px 0 rgba(255, 255, 255, 0.65) !important;
+}
+#headerDateModule .rb-date-pill-sep {
+  display: inline-block !important;
+  width: 1px !important;
+  height: 11px !important;
+  margin: 0 2px !important;
+  background: rgba(15, 23, 42, 0.13) !important;
+  flex-shrink: 0;
+}
+#appHeader #datePickerDropdownBtn,
+#appHeader #dateHoursStatusBtn {
+  background: transparent !important;
+  border: 1px solid transparent !important;
+  box-shadow: none !important;
+  border-radius: 999px !important;
+  padding: 0 7px !important;
+}
+#appHeader #datePickerDropdownBtn[aria-expanded="true"],
+#appHeader #dateHoursStatusBtn[aria-expanded="true"] {
+  background: rgba(255, 255, 255, 0.94) !important;
+  border-color: rgba(255, 255, 255, 0.98) !important;
+  box-shadow:
+    inset 0 1px 0 #FFFFFF,
+    0 2px 8px -2px rgba(15, 23, 42, 0.14),
+    0 0 0 0.5px rgba(15, 23, 42, 0.08) !important;
+}
+body.is-memory-mode #headerDateModule {
+  background: rgba(120, 82, 40, 0.075) !important;
+  border-color: rgba(120, 82, 40, 0.10) !important;
+}
+body.is-memory-mode #appHeader #datePickerDropdownBtn,
+body.is-memory-mode #appHeader #dateHoursStatusBtn {
+  background: transparent !important;
+  border-color: transparent !important;
+  box-shadow: none !important;
+}
+body.is-memory-mode #appHeader #datePickerDropdownBtn[aria-expanded="true"],
+body.is-memory-mode #appHeader #dateHoursStatusBtn[aria-expanded="true"] {
+  background: rgba(255, 253, 249, 0.95) !important;
+  border-color: rgba(255, 253, 249, 0.98) !important;
+}
+@media (hover: hover) and (pointer: fine) {
+  #appHeader #datePickerDropdownBtn:hover:not([aria-expanded="true"]),
+  #appHeader #dateHoursStatusBtn:hover:not([aria-expanded="true"]) {
+    background: rgba(255, 255, 255, 0.45) !important;
+  }
+}
+
+/* B. 抽屜操作列單軌三鍵空間交棒（純 GPU clip-path ＋ transform，可中斷無縫倒流） */
+@media (max-width: 767px) {
+  #mobileSheetActionRow.is-dock-morphing {
+    position: relative !important;
+    display: block !important;
+    height: 54px !important;
+    min-height: 54px !important;
+    width: 100% !important;
+    filter: drop-shadow(0 6px 12px rgba(15, 23, 42, 0.14));
+  }
+  #mobileSheetActionRow.is-dock-morphing > button.rb-action-pill {
+    position: absolute !important;
+    top: 0 !important;
+    height: 54px !important;
+    min-height: 54px !important;
+    padding: 0 !important;
+    gap: 0 !important;
+    justify-content: flex-start !important;
+    align-items: center !important;
+    border-radius: 0 !important;
+    border-color: transparent !important;
+    box-shadow: none !important;
+    transition: none !important;
+    overflow: hidden !important;
+    will-change: transform, clip-path;
+  }
+  #mobileSheetActionRow.is-dock-morphing #mobilePrimaryAddSpotBtn {
+    left: 0 !important;
+    width: var(--dock-w0, 164px) !important;
+    min-width: var(--dock-w0, 164px) !important;
+    background: var(--lg-gem-bg) !important;
+    color: #FFFFFF !important;
+  }
+  #mobileSheetActionRow.is-dock-morphing #mobileOptimizeRouteBtn {
+    left: 0 !important;
+    width: var(--dock-w1, 136px) !important;
+    min-width: var(--dock-w1, 136px) !important;
+    background: var(--lg-light-primary-bg) !important;
+    color: #0F172A !important;
+  }
+  #mobileSheetActionRow.is-dock-morphing #mobilePrimaryNavBtn {
+    right: 0 !important;
+    left: auto !important;
+    width: var(--dock-w2, 236px) !important;
+    min-width: var(--dock-w2, 236px) !important;
+    background: var(--lg-dark-bg) !important;
+    color: #F8FAFC !important;
+  }
+  #mobileSheetActionRow.is-dock-morphing .morph-label {
+    display: inline-block !important;
+    max-width: none !important;
+    white-space: nowrap !important;
+    transition: none !important;
+    will-change: transform, opacity;
+  }
+  #mobileSheetActionRow.is-dock-morphing > button svg {
+    flex-shrink: 0;
+    transition: none !important;
+    will-change: transform;
+  }
+}
+
+/* C. 切換共編角色彈窗：冷霧瓷底 ＋ 浮起純白卡片 ＋ 無分割線內凹導航托盤 ＋ 白瓷滑塊 */
+#headerPopoverPortal #roleSwitcherPopover.rb-role-popover-shell {
+  background: rgba(240, 245, 251, 0.96) !important;
+  padding: 0 !important;
+  overflow: hidden !important;
+}
+body.is-memory-mode #headerPopoverPortal #roleSwitcherPopover.rb-role-popover-shell {
+  background: rgba(248, 243, 235, 0.96) !important;
+}
+.rb-role-popover-main {
+  padding: 14px 14px 12px;
+}
+#roleCardsGrid .rb-role-card {
+  background: #FFFFFF !important;
+  border: 1px solid rgba(15, 23, 42, 0.065) !important;
+  box-shadow: 0 4px 14px -4px rgba(15, 23, 42, 0.10), 0 1px 2px rgba(15, 23, 42, 0.05) !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+#roleCardsGrid .rb-role-card.is-selected[data-role-id="p1"] {
+  border-color: rgba(224, 72, 88, 0.42) !important;
+  box-shadow: 0 0 0 3px rgba(224, 72, 88, 0.12), 0 8px 20px -6px rgba(224, 72, 88, 0.18) !important;
+}
+#roleCardsGrid .rb-role-card.is-selected[data-role-id="p2"] {
+  border-color: rgba(79, 108, 224, 0.42) !important;
+  box-shadow: 0 0 0 3px rgba(79, 108, 224, 0.12), 0 8px 20px -6px rgba(79, 108, 224, 0.18) !important;
+}
+.rb-role-nav-tray {
+  padding: 11px 14px 14px;
+  background: rgba(15, 23, 42, 0.045);
+  box-shadow: inset 0 1.5px 3px rgba(15, 23, 42, 0.05);
+  border: none !important;
+}
+.rb-role-nav-track {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+}
+.rb-role-nav-thumb {
+  position: absolute;
+  top: 3px;
+  bottom: 3px;
+  left: 3px;
+  width: calc(50% - 3px);
+  border-radius: 9px;
+  background: #FFFFFF;
+  border: 1px solid rgba(255, 255, 255, 0.96);
+  box-shadow: inset 0 1px 0 #FFFFFF, 0 2px 6px rgba(15, 23, 42, 0.10);
+  pointer-events: none;
+  z-index: 1;
+  opacity: 0;
+  transform: translate3d(0, 0, 0);
+  will-change: transform, opacity;
+  transition: opacity 160ms ease;
+}
+.rb-role-nav-thumb.is-visible {
+  opacity: 1;
+}
+.rb-role-nav-btn {
+  position: relative;
+  z-index: 2;
+  background: transparent !important;
+  border-color: transparent !important;
+  box-shadow: none !important;
+  transition: color 180ms ease;
+}
+.rb-role-nav-btn.is-active {
+  background: transparent !important;
+  border-color: transparent !important;
+  box-shadow: none !important;
+  color: var(--ink-l1) !important;
+  font-weight: 700;
+}
+
+/* E. 清單卡片方向 A 眉標重排（頂部 #n ＋ 類型固定眉標，店名獨享整行） */
+.rb-card-title-stack {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.rb-card-eyebrow {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  flex-wrap: nowrap;
+}
+.rb-card-title-stack .rb-card-title {
+  display: block;
+  width: 100%;
+  min-width: 0;
+  overflow-wrap: break-word;
+  word-break: normal;
+  text-wrap: pretty;
+}
+#spotList.rb-sort-mode [data-spot-section="included"] .rb-card-title-stack {
+  flex-direction: row !important;
+  align-items: center !important;
+  gap: 6px !important;
+}
+#spotList.rb-sort-mode [data-spot-section="included"] .rb-card-eyebrow {
+  flex-shrink: 0;
+}
+#spotList.rb-sort-mode [data-spot-section="included"] .rb-card-title-stack .rb-card-title {
+  margin-top: 0 !important;
+  flex: 1 1 0%;
+  min-width: 0;
+}

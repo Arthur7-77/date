@@ -57,22 +57,21 @@
     <div class="rb-header-inner max-w-7xl mx-auto px-3.5 sm:px-6 py-2.5 sm:py-3 flex items-center justify-between gap-2 sm:gap-4">
       <!-- 左側：旅程空間與狀態 -->
       <div class="flex items-center gap-2 sm:gap-3 min-w-0 flex-1">
-        <div class="rb-header-logo-badge w-8 h-8 sm:w-9 sm:h-9 rounded-[10px] sm:rounded-[11px] bg-[var(--accent-primary)] text-white flex items-center justify-center shadow-[var(--shadow-accent)] shrink-0">
+        <div id="headerLogoBadge" class="rb-header-logo-badge w-8 h-8 sm:w-9 sm:h-9 rounded-[10px] sm:rounded-[11px] bg-[var(--accent-primary)] text-white flex items-center justify-center shadow-[var(--shadow-accent)] shrink-0">
           <svg class="w-4 h-4 sm:w-[18px] sm:h-[18px] shrink-0" viewBox="0 0 24 24" fill="currentColor" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <path d="M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z" />
           </svg>
         </div>
         <div class="min-w-0 flex-1">
-          <!-- 第一行：純文字標題（無底無框不可點）＋ 合併房間與連線玻璃膠囊 #XHFRXD ● ▾ -->
+          <!-- 第一行：動態節日／行程標題即房間與連線入口（常態無框純字，點開才亮白瓷底框；房號收於行程櫃彈窗內） -->
           <div class="rb-header-title-row flex items-center gap-1.5 sm:gap-2 flex-nowrap min-w-0">
-            <h1 class="font-bold text-[14.5px] sm:text-lg text-[var(--ink-primary)] tracking-tight leading-tight whitespace-nowrap select-none">約會地圖</h1>
             <button type="button" id="syncStatusPillBtn" onclick="toggleSyncStatusPopover()"
               aria-haspopup="dialog" aria-expanded="false" title="行程櫃與即時連線狀態（點擊展開）"
-              class="rb-btn rb-header-glass-chip rb-dropdown-trigger shrink-0">
-              <span class="font-mono font-semibold text-[var(--ink-primary)]">#<span id="roomCodeDisplay">------</span></span>
+              class="rb-btn rb-header-title-trigger rb-dropdown-trigger min-w-0">
+              <span id="headerDynamicTitle" class="rb-header-title-text font-bold text-[15px] sm:text-lg text-[var(--ink-primary)] tracking-tight leading-tight truncate">約會地圖</span>
               <span id="syncStatusDot" class="w-2 h-2 rounded-full bg-[var(--status-ok-dot)] animate-pulse shrink-0" aria-hidden="true"></span>
               <span id="syncStatusText" class="sr-only">已同步</span>
-              <svg class="rb-caret w-3 h-3 shrink-0 text-[var(--ink-muted)]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6" /></svg>
+              <svg class="rb-caret w-3.5 h-3.5 shrink-0 text-[var(--ink-secondary)]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6" /></svg>
             </button>
             <span id="headerMemoryBadge" class="rb-memory-badge" aria-label="目前為歷史回憶唯讀檢視模式">回憶檢視</span>
           </div>
@@ -277,32 +276,32 @@
       <div id="dateHoursPopoverList" class="space-y-1.5 max-h-48 overflow-y-auto pr-0.5"></div>
     </div>
 
-    <!-- 氣泡 ④：固定雙角色切換與原地改名（操作型：不自動消失；先選中才亮編輯筆） -->
+    <!-- 氣泡 ④：固定雙角色切換與原地改名（冷霧瓷底襯出浮起純白卡片 ＋ 內凹無分割線導航托盤） -->
     <div id="roleSwitcherPopover" role="dialog" aria-label="選擇共編角色"
-      class="rb-dropdown-panel rb-header-popover p-3.5 space-y-2.5 text-[var(--ink-primary)]">
-      <div class="flex items-center justify-between gap-2">
-        <div class="min-w-0">
+      class="rb-dropdown-panel rb-header-popover rb-role-popover-shell text-[var(--ink-primary)]">
+      <div class="rb-role-popover-main">
+        <div class="flex items-center justify-between gap-2 mb-2.5">
           <p id="roleSwitcherHeading" class="text-xs font-bold text-[var(--ink-primary)] tracking-tight">切換共編角色</p>
-          <p id="roleOnboardingHint" class="text-[11px] text-[var(--ink-secondary)] mt-0.5 leading-snug">點卡片切換身分，點名字即可直接改名</p>
+          <button type="button" onclick="closeAllCustomDropdowns()" aria-label="關閉角色切換"
+            class="rb-btn rb-ghost-icon-btn w-7 h-7 shrink-0">
+            <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18" /><path d="m6 6 12 12" /></svg>
+          </button>
         </div>
-        <button type="button" onclick="closeAllCustomDropdowns()" aria-label="關閉角色切換"
-          class="rb-btn rb-ghost-icon-btn w-7 h-7 shrink-0">
-          <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18" /><path d="m6 6 12 12" /></svg>
-        </button>
+        <div id="roleCardsGrid" class="rb-role-cards-grid"></div>
       </div>
-      <div id="roleCardsGrid" class="rb-role-cards-grid"></div>
-      <div class="rb-role-nav-section pt-2.5 mt-1 border-t border-[var(--border-hairline)]">
+      <div class="rb-role-nav-tray">
         <div class="flex items-center justify-between gap-2 mb-1.5">
           <span class="text-[11px] font-bold text-[var(--ink-secondary)]">本機預設導航</span>
           <span id="roleNavStatusHint" class="text-[10px] text-[var(--ink-muted)]">尚未選擇</span>
         </div>
-        <div class="rb-role-nav-track lg-trough grid grid-cols-2 gap-1 p-[3px] rounded-[12px]" role="group" aria-label="本機預設導航地圖">
-          <button type="button" data-role-nav-provider="google" onclick="setNavProvider('google')" aria-pressed="false"
+        <div id="roleNavTrack" class="rb-role-nav-track lg-trough grid grid-cols-2 gap-1 p-[3px] rounded-[12px]" role="group" aria-label="本機預設導航地圖">
+          <div id="roleNavSliderThumb" class="rb-role-nav-thumb" aria-hidden="true"></div>
+          <button type="button" data-role-nav-provider="google" onclick="setNavProvider('google', { silent: true })" aria-pressed="false"
             class="rb-role-nav-btn rb-btn">
             <svg class="w-3.5 h-3.5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 10c0 4.993-5.539 10.193-7.399 11.799a1 1 0 0 1-1.202 0C9.539 20.193 4 14.993 4 10a8 8 0 0 1 16 0" /><circle cx="12" cy="10" r="3" /></svg>
             <span>Google 地圖</span>
           </button>
-          <button type="button" data-role-nav-provider="apple" onclick="setNavProvider('apple')" aria-pressed="false"
+          <button type="button" data-role-nav-provider="apple" onclick="setNavProvider('apple', { silent: true })" aria-pressed="false"
             class="rb-role-nav-btn rb-btn">
             <svg class="w-3.5 h-3.5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="3 11 22 2 13 21 11 13 3 11" /></svg>
             <span>Apple 地圖</span>
@@ -387,7 +386,7 @@
                     <path d="M20 10c0 4.993-5.539 10.193-7.399 11.799a1 1 0 0 1-1.202 0C9.539 20.193 4 14.993 4 10a8 8 0 0 1 16 0" />
                     <circle cx="12" cy="10" r="3" />
                   </svg>
-                  <span id="mobileSheetSummaryText" class="font-bold text-[14px] leading-tight text-[var(--ink-l1)] tracking-[-0.02em] truncate">約會行程・0 個地點</span>
+                  <span id="mobileSheetSummaryText" class="font-bold text-[14px] leading-tight text-[var(--ink-l1)] tracking-[-0.02em] truncate">0 個地點</span>
                   <span id="mobileSheetSpotCount" class="sr-only">0</span>
                 </div>
                 <p id="mobileSheetSubtext">貼上 Google 或 Apple 地圖連結，開始規劃第一站</p>
