@@ -10988,11 +10988,11 @@ function updateMobileSheetSummary() {
         setMotionBusy('accordion-drag', false);
       };
 
-      // ---------- Z 軸環境壓光幕（純 GPU opacity 淡入，零雙層模糊、零抽屜 transform 衝突） ----------
+      // ---------- Batch 9 方向 A Z 軸環境壓光幕：行動端改掛載於 #mobileSheetSurface 內層（零露地圖、純 GPU opacity） ----------
       const ensureStageVeil = () => {
         const isMobile = isMobileSheetViewport();
         const host = isMobile
-          ? document.body
+          ? document.getElementById('mobileSheetSurface')
           : document.getElementById('spotListSection');
         if (!host) return;
         let veil = document.getElementById('sortStageAmbientVeil');
@@ -11000,13 +11000,11 @@ function updateMobileSheetSummary() {
           veil = document.createElement('div');
           veil.id = 'sortStageAmbientVeil';
           veil.setAttribute('aria-hidden', 'true');
-          if (isMobile) host.appendChild(veil);
-          else host.insertBefore(veil, host.firstChild);
+          host.insertBefore(veil, host.firstChild);
           requestAnimationFrame(() => veil.classList.add('is-visible'));
         } else {
           if (veil.parentElement !== host) {
-            if (isMobile) host.appendChild(veil);
-            else host.insertBefore(veil, host.firstChild);
+            host.insertBefore(veil, host.firstChild);
           }
           veil.classList.add('is-visible');
         }

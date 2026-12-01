@@ -122,3 +122,9 @@ Zero-Build 原生 HTML / CSS / ES Modules 行動端 PWA（雙人即時共編約�
   - **角色彈窗階層重構（`#roleSwitcherPopover`）**：頂部純白浮起角色卡襯以柔和冷霧瓷底並移除教學文案；刪除中間分割線，底部「本機預設導航」收進切齊底緣的內凹工具托盤並內置 `roleNavSpring` 驅動之白瓷滑塊（零第二層 `backdrop-filter`），切換時靜音動態島並即時連動詳情頁主導航鍵文案與連結。
   - **手速動量感應與方向 A 眉標**：`js/sheet.js`、`js/carousel.js` 採近臨界阻尼並繼承離手初速度；僅高速橫甩賦予頁籤滑塊 `sin(p*π)` 順勢延展動勢（慢滑與單擊維持工整）；詳情內容同向滑移時長隨手速加速（`240ms -> 145ms`）。清單卡片改用 `.rb-card-title-stack`（頂部 `#n ＋ 分類` 眉標列、店名獨佔整行；`.rb-sort-mode` 下自動回單行收摺條）。
 
+<!-- BATCH-9-TABS-CAROUSEL-SORTSTAGE-HEADER -->
+- **Batch 9 修正條款（頁籤速度感 ＋ 輪播立體層次 ＋ 原位乾淨排序舞台 ＋ 頂欄階層重構）**：
+  - **頁籤分級光學滑水與高速水銀**：行動端切換器擴大為 `148px × 32px`（`3px` 凹槽、`rgba(15, 23, 42, 0.055)`、`13px` 雙態字階），慢拖與點擊採純 `translate3d` 光學滑水不變形，僅高速橫甩（`|vx| > 0.72`）以 `transformOrigin: left center` 與數學鎖邊（`[0, travelPx + pillW]`）疊加克制「水銀頭快尾追」，停靠 `z-index: 1` 永不遮字且零回彈。
+  - **右抽屜輪播 Z 軸立體感**：軌道高度拉至 `72px` 防浮影裁切；`|d|=0` 主角由純 `::before`（`--hero-p` 連續淡入，零 `box-shadow` 動畫）承載 `#FFFFFF` 白瓷表面與冷石板浮影，左右鄰居（`|d|=1`）明顯縮退至 `scale(0.92)`、`opacity: 0.62`、`rgba(241, 245, 249, 0.72)`。
+  - **方向 A 原位乾淨排序舞台（覆寫 Batch 5.1 行動端排序露地圖與 `body` 掛載條款）**：進入排序時保持 `#mobileSheetSurface` 潔淨冷霧瓷底（`rgba(244, 247, 251, 0.98)`）不透出底層地圖，`#sortStageAmbientVeil` 改掛載於 `#mobileSheetSurface` 內層（`rgba(15, 23, 42, 0.14)`）；強制淡隱 `#routeDistanceSummaryBar`、`.rb-route-leg` 與 `.route-connector-slot` 根除幽靈殘字；`#sortTrayBackdrop` 採 `#EEF2F7` 冷霧內凹瓷底、`24px` 圓角與 `#172133` `34px`「完成」鈕，卡片維持 `#FFFFFF` `16px` 浮起感；選中卡左側紅條內縮為 `left: 6px`、`3px × 52%`（`#F43F5E`）。
+  - **頂欄視覺重心重構**：左側愛心方塊微調為 `38px × 38px`（圓角 `12px`），第一行主標題放大至 `clamp(17px, 4.5vw, 19px)`（`700`、`#0F172A`）並以 `min-width: 0; text-overflow: ellipsis` 防 7 字節日撞右側控制項；下方「日期｜營業」雙段膠囊瘦身退讓至視覺高度 `25px`（`rgba(15, 23, 42, 0.045)`、`11.5px`、`6.5px` 狀態點，配合不重疊下擴熱區），右側身分／分享鈕統一為 `31px` 輕量冷霧膠囊。

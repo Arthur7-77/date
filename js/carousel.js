@@ -180,22 +180,23 @@ export function createVirtualRingCarousel(options) {
         slot.el.setAttribute('data-spot-index', String(itemIdx));
       }
 
-      // 連續邊緣縮放浮現插值（LIQUID_GLASS.md Round 2 規格）：
-      //   |d| = 0 -> scale(1.00), opacity: 1.00, zIndex: 4（正中央 Liquid Glass 主角折射框）
-      //   |d| = 1 -> scale(0.82), opacity: 0.85, zIndex: 2（左右預覽鄰站）
-      //   |d| = 2 -> scale(0.66), opacity: 0.00, zIndex: 1（左右邊緣淡入／淡出）
+      // Batch 9 Z 軸立體層次插值：中央主角白瓷前浮 (1.00 / 1.00) ↔ 左右霧面鄰居明顯退景 (0.92 / 0.62)
       let scale;
       let opacity;
       let zIndex;
+      let heroP = 0;
       if (absD <= 1) {
-        scale = 1 - 0.18 * absD;
-        opacity = 1 - 0.15 * absD;
+        scale = 1 - 0.08 * absD;
+        opacity = 1 - 0.38 * absD;
         zIndex = absD < 0.42 ? 4 : 2;
+        const rawHero = Math.max(0, Math.min(1, 1 - absD / 0.85));
+        heroP = rawHero * rawHero * (3 - 2 * rawHero);
       } else {
         const t = Math.min(1, absD - 1);
-        scale = 0.82 - 0.16 * t;
-        opacity = Math.max(0, 0.85 * (1 - t));
+        scale = 0.92 - 0.08 * t;
+        opacity = Math.max(0, 0.62 * (1 - t));
         zIndex = 1;
+        heroP = 0;
       }
 
       // 邊緣槽位距離略微內收，增強從左右透視浮現滑入主角框的立體感
@@ -208,6 +209,7 @@ export function createVirtualRingCarousel(options) {
       slot.el.style.visibility = 'visible';
       slot.el.style.pointerEvents = opacity > 0.18 ? 'auto' : 'none';
       slot.el.style.zIndex = String(zIndex);
+      slot.el.style.setProperty('--hero-p', heroP.toFixed(3));
       slot.el.style.transform = `translate3d(calc(-50% + ${xPx.toFixed(2)}px), -50%, 0) scale(${scale.toFixed(4)})`;
       slot.el.style.opacity = opacity.toFixed(3);
     });
