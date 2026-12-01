@@ -109,6 +109,9 @@ export function createBottomSheetController(deps) {
   let cachedViewportW = Math.max(320, window.innerWidth || 390);
   let cachedViewportH = Math.max(480, window.innerHeight || 844);
   let cachedIsMobile = cachedViewportW < 768;
+  let cachedSegTravelPx = 62;
+  let cachedSwipeStepPx = 0;
+  let lastActiveTabSide = -1;
   let lastFullZone = false;
   let lastFullLifted = false;
   let lastToolsHidden = false;
@@ -190,8 +193,23 @@ export function createBottomSheetController(deps) {
     return cachedSafeAreaBottomPx;
   }
 
+  function measureSegmentedTravelPx() {
+    const indicator = document.getElementById('mobileExpandedTabIndicator');
+    const trough = indicator ? indicator.parentElement : null;
+    if (trough && indicator && trough.clientWidth > 0 && indicator.offsetWidth > 0) {
+      const insetPx = Math.max(0, indicator.offsetLeft || 3);
+      cachedSegTravelPx = Math.max(16, trough.clientWidth - indicator.offsetWidth - insetPx * 2);
+    }
+    const vp = document.getElementById('mobileSwipeViewport');
+    if (vp && vp.clientWidth > 0) {
+      cachedSwipeStepPx = vp.clientWidth + SHEET_PHYSICS.paneGutterPx;
+    }
+    return cachedSegTravelPx;
+  }
+
   function refreshMetrics() {
     measureSafeAreaBottomPx();
+    measureSegmentedTravelPx();
     const n = getNodes();
     const measuredH = n.floatHeader && n.floatHeader.offsetHeight > 40
       ? Math.round(n.floatHeader.offsetHeight)
@@ -211,7 +229,6 @@ export function createBottomSheetController(deps) {
         Math.min(SHEET_PHYSICS.peekMaxPx, Math.round((cachedViewportH || 812) * SHEET_PHYSICS.peekRatio))
       );
     }
-    lowFreqDepthAndBar.reset();
     syncFloatHeaderPosition();
   }
 
@@ -252,23 +269,36 @@ export function createBottomSheetController(deps) {
     return Math.max(0.5, Math.min(1, 0.5 + 0.5 * (1 - (y - m.yFull) / span)));
   }
 
-  // 60Hz 分頻軌：僅負責具 contain: layout style 隔離的 --drawer-p 三顆行動鈕變形
-  const lowFreqDepthAndBar = createLowFreqThrottle((pClamped) => {
-    if (!isMobileViewport()) return;
-    const n = getNodes();
-    if (n.actionRow) {
-      const pLow = clamp01(pClamped / 0.5);
-      const pHigh = clamp01((pClamped - 0.5) / 0.5);
-      n.actionRow.style.setProperty('--drawer-p', pClamped.toFixed(4));
-      n.actionRow.style.setProperty('--drawer-p-low', pLow.toFixed(4));
-      n.actionRow.style.setProperty('--drawer-p-high', pHigh.toFixed(4));
-      const nextMode = pClamped < 0.25 ? 'peek' : (pClamped < 0.76 ? 'half' : 'full');
-      if (nextMode !== lastBarMode) {
-        lastBarMode = nextMode;
-        n.actionRow.setAttribute('data-bar-mode', nextMode);
-      }
-    }
-  }, { minIntervalMs: 16.6, minDelta: 0.002 });
+  // Batch 7：離散雙態純 GPU 微轉場（僅於 peek ⇄ half/full 切換點觸發，零拖曳期逐幀重排）
+  function playActionRowDiscreteTransition(actionRow, toPeek) {
+    if (!actionRow || prefersReducedMotion()) return;
+    const pills = actionRow.querySelectorAll(':scope > button.rb-action-pill');
+    const dy = toPeek ? 3 : -3;
+    pills.forEach((btn) => {
+      if (typeof btn.animate !== 'function') return;
+      btn.getAnimations().forEach((a) => a.cancel());
+      btn.animate(
+        [
+          { transform: `translate3d(0, ${dy}px, 0) scale(0.96)`, opacity: 0.8 },
+          { transform: 'translate3d(0, 0, 0) scale(1)', opacity: 1 }
+        ],
+        { duration: 220, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' }
+      );
+    });
+    const labels = actionRow.querySelectorAll('.morph-label');
+    const lx = toPeek ? -5 : 5;
+    labels.forEach((lbl) => {
+      if (typeof lbl.animate !== 'function') return;
+      lbl.getAnimations().forEach((a) => a.cancel());
+      lbl.animate(
+        [
+          { transform: `translate3d(${lx}px, 0, 0)`, opacity: 0 },
+          { transform: 'translate3d(0, 0, 0)', opacity: 1 }
+        ],
+        { duration: 200, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' }
+      );
+    });
+  }
 
   // 120Hz 滿血主軌：抽屜本體、背景地圖景深、頂欄預模糊與地圖浮動工具退隱（操作群組不逐幀位移，見 setActionsTucked）
   let lastRenderFrameY = 0;
@@ -309,10 +339,12 @@ export function createBottomSheetController(deps) {
         n.scrim.style.pointerEvents = p > 0.72 ? 'auto' : 'none';
       }
       if (n.header && !document.body.classList.contains('is-modal-depth-active')) {
-        const headerScale = 1 - 0.04 * mP;
+        const headerScale = 1 - 0.045 * mP;
+        const headerY = -3 * mP;
         n.header.style.transform = mP > 0.002
-          ? `scale(${headerScale.toFixed(4)})`
+          ? `translate3d(0, ${headerY.toFixed(2)}px, 0) scale(${headerScale.toFixed(4)})`
           : 'scale(1)';
+        n.header.style.opacity = mP > 0.002 ? (1 - 0.28 * mP).toFixed(3) : '1';
       }
       if (n.headerFrost) {
         n.headerFrost.style.opacity = mP.toFixed(3);
@@ -360,9 +392,6 @@ export function createBottomSheetController(deps) {
       }
     }
 
-    if (forceLowFreq) {
-      lowFreqDepthAndBar.emit(p, true);
-    }
     return p;
   }
 
@@ -643,8 +672,7 @@ export function createBottomSheetController(deps) {
     const clamped = clamp01(rawP);
     paneProgress = rawP;
 
-    const vw = Math.max(240, (viewport && viewport.clientWidth) || window.innerWidth || 360);
-    const stepPx = vw + SHEET_PHYSICS.paneGutterPx;
+    const stepPx = cachedSwipeStepPx || (Math.max(240, (viewport && viewport.clientWidth) || cachedViewportW || 360) + SHEET_PHYSICS.paneGutterPx);
 
     if (track) {
       // 永久維持 translate3d 合成層，停下後亦絕不改回 transform: none
@@ -667,13 +695,25 @@ export function createBottomSheetController(deps) {
 
     // 極簡速度微縮液態膠囊指示器（雙靜點 ＋ 單一浮動水滴膠囊）：
     // 16px 行程內依 VelocityTracker |vx| 驅動微縮（最小 scaleX(0.82) scaleY(0.88)）＋ 清澈水滴相變（0.96 -> 0.45）
+    const activeSide = clamped >= 0.5 ? 1 : 0;
+    if (activeSide !== lastActiveTabSide) {
+      lastActiveTabSide = activeSide;
+      const listBtn = document.getElementById('mobileExpandedTabListBtn');
+      const detailBtn = document.getElementById('mobileExpandedTabDetailBtn');
+      if (listBtn) {
+        listBtn.classList.toggle('is-active', activeSide === 0);
+        listBtn.setAttribute('aria-selected', String(activeSide === 0));
+      }
+      if (detailBtn) {
+        detailBtn.classList.toggle('is-active', activeSide === 1);
+        detailBtn.setAttribute('aria-selected', String(activeSide === 1));
+      }
+    }
     if (indicator) {
       indicator.classList.toggle('is-liquid-moving', Boolean(isMoving));
-      const trough = indicator.parentElement;
-      const travelPx = (trough && trough.clientWidth > 0 && indicator.offsetWidth > 0)
-        ? Math.max(16, trough.clientWidth - indicator.offsetWidth - 6)
-        : 63;
-      indicator.style.transform = `translate3d(${(clamped * travelPx).toFixed(2)}px, 0, 0)`;
+      const travelPx = cachedSegTravelPx > 16 ? cachedSegTravelPx : measureSegmentedTravelPx();
+      const tx = Math.max(0, Math.min(travelPx, clamped * travelPx));
+      indicator.style.transform = `translate3d(${tx.toFixed(2)}px, 0, 0)`;
       if (isMoving) {
         const alpha = 0.96 - 0.51 * speedNorm;
         indicator.style.setProperty('--droplet-alpha', alpha.toFixed(3));
@@ -713,7 +753,7 @@ export function createBottomSheetController(deps) {
     lens.animate(
       [
         { transform: 'scale3d(0.88, 0.90, 1)', offset: 0 },
-        { transform: 'scale3d(1.04, 1.04, 1)', offset: 0.52 },
+        { transform: 'scale3d(1.025, 1.025, 1)', offset: 0.52 },
         { transform: 'scale3d(1, 1, 1)', offset: 1 }
       ],
       { duration: 220, easing: 'cubic-bezier(0.22, 1, 0.36, 1)', fill: 'none' }
@@ -824,7 +864,8 @@ export function createBottomSheetController(deps) {
   function snapToDetent(targetDetent, vyPxPerMs, options) {
     const opts = options || {};
     const nextDetent = ['peek', 'half', 'full'].includes(targetDetent) ? targetDetent : 'peek';
-    const detentChanged = detent !== nextDetent;
+    const prevDetent = detent;
+    const detentChanged = prevDetent !== nextDetent;
     detent = nextDetent;
     // 離開 FULL 瞬間強制展開操作群組
     if (nextDetent === 'peek') setActionsTucked(false);
@@ -850,8 +891,13 @@ export function createBottomSheetController(deps) {
     if (n.sheet) {
       n.sheet.classList.remove('is-dragging');
       if (nextDetent !== 'full') n.sheet.classList.remove('is-full-zone');
-      if (opts.immediate || nextDetent !== 'peek') {
-        n.sheet.setAttribute('data-detent', nextDetent);
+      n.sheet.setAttribute('data-detent', nextDetent);
+    }
+    if (n.actionRow && lastBarMode !== nextDetent) {
+      lastBarMode = nextDetent;
+      n.actionRow.setAttribute('data-bar-mode', nextDetent);
+      if (!opts.immediate && (prevDetent === 'peek') !== (nextDetent === 'peek')) {
+        playActionRowDiscreteTransition(n.actionRow, nextDetent === 'peek');
       }
     }
     if (nextDetent !== lastBodyDetent) {
@@ -880,10 +926,6 @@ export function createBottomSheetController(deps) {
       if (n.actionRow) {
         lastBarMode = nextDetent;
         n.actionRow.setAttribute('data-bar-mode', nextDetent);
-        const settledP = nextDetent === 'full' ? 1 : (nextDetent === 'half' ? 0.5 : 0);
-        n.actionRow.style.setProperty('--drawer-p', settledP.toFixed(4));
-        n.actionRow.style.setProperty('--drawer-p-low', clamp01(settledP / 0.5).toFixed(4));
-        n.actionRow.style.setProperty('--drawer-p-high', clamp01((settledP - 0.5) / 0.5).toFixed(4));
       }
       updateScrollPadding(nextDetent, m);
       syncFloatHeaderPosition();
@@ -908,7 +950,6 @@ export function createBottomSheetController(deps) {
       velocity: (Number(vyPxPerMs) || 0) * 1000,
       mapProgress: (yVal) => computeProgressFromY(yVal, m),
       onHighFreq: (yVal) => renderHighFreqFrame(yVal, m, false),
-      onLowFreq: (pVal, force) => lowFreqDepthAndBar.emit(pVal, force),
       onSettle
     });
   }
@@ -951,7 +992,7 @@ export function createBottomSheetController(deps) {
     setMapFrozen(false);
     if (n.mapStage) n.mapStage.style.transform = '';
     if (n.scrim) { n.scrim.style.opacity = '0'; n.scrim.style.pointerEvents = 'none'; }
-    if (n.header) { n.header.style.transform = ''; }
+    if (n.header) { n.header.style.transform = ''; n.header.style.opacity = ''; }
     if (n.headerFrost) { n.headerFrost.style.opacity = '0'; }
     if (n.tools) { n.tools.style.opacity = ''; n.tools.style.transform = ''; n.tools.style.visibility = ''; n.tools.classList.remove('is-hidden-tools'); }
     applyScrollPad(n.scrollBody, false);
@@ -997,8 +1038,8 @@ export function createBottomSheetController(deps) {
     let startPaneP = 0;
     let startTime = 0;
     const computeSpanW = () => (fromSlider
-      ? Math.max(56, (segBar ? segBar.clientWidth : 120) * 0.5)
-      : Math.max(240, (viewport && viewport.clientWidth) || window.innerWidth || 360));
+      ? Math.max(44, cachedSegTravelPx > 16 ? cachedSegTravelPx : measureSegmentedTravelPx())
+      : Math.max(240, (viewport && viewport.clientWidth) || cachedViewportW || 360));
 
     const handleTouchStart = (e, isSegTrigger) => {
       if (isReorderLocked()) {

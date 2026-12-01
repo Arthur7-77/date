@@ -239,6 +239,9 @@ export function createVirtualRingCarousel(options) {
       if (fromSyncGesture) {
         triggerHaptic('tick', { syncGesture: true });
       }
+      // Batch 7：目標站點確立當下即與輪播同幀連動詳情資訊卡（支援快速連點平順中斷）
+      onDragProgress(0, 0, false);
+      commitSpotOnSettle(targetItem.id, dir, !fromSyncGesture);
     }
 
     if (prefersReducedMotion()) {
@@ -359,7 +362,18 @@ export function createVirtualRingCarousel(options) {
         dragRafId = requestAnimationFrame(() => {
           dragRafId = 0;
           renderFrame();
-          // 效能隔離：拖曳期間不重繪下方詳情 DOM，僅套用純 GPU 輕微景深回饋
+          // Batch 7：橫滑過切換閾值當下即刻同幀連動詳情資訊卡
+          if (items.length > 1) {
+            const crossedIdx = mod(Math.round(virtualIndex), items.length);
+            const crossedItem = items[crossedIdx];
+            if (crossedItem && crossedItem.id !== lastCommittedSpotId) {
+              const dragDir = lastDx < 0 ? 1 : -1;
+              onDragProgress(0, 0, false);
+              commitSpotOnSettle(crossedItem.id, dragDir, false);
+              triggerHaptic('tick', { syncGesture: true });
+              return;
+            }
+          }
           const dragProg = Math.min(1, Math.abs(lastDx) / Math.max(80, cachedSlotWidth * 0.5));
           onDragProgress(lastDx, dragProg, true);
         });

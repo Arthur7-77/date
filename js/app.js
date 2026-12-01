@@ -7551,16 +7551,18 @@ function updateMobileSheetSummary() {
                 </span>
 
                 <div class="flex-1 min-w-0">
-                  <div class="flex items-start gap-1.5">
-                    <span data-spot-order-badge class="mt-[2px] inline-flex items-center justify-center px-2 py-0.5 rounded-[7px] text-[11px] font-bold shrink-0 tabular-nums leading-none ${
-                      isIncluded || isSelected
-                        ? 'bg-[var(--accent-soft-bg)] text-[var(--accent-primary)]'
-                        : 'bg-[var(--bg-recessed)] text-[var(--ink-muted)]'
-                    }">${isIncluded ? `#${curIncIdx + 1}` : '候選'}</span>
-                    <h3 class="rb-card-title text-[15.5px] break-words flex-1 min-w-[90px]" title="${escapeHtml(spot.name)}">
-                      ${escapeHtml(smartShortSpotName(spot.name))}
-                    </h3>
-                    <span class="rb-card-fold-hide rb-card-cat-chip mt-[1px] px-2.5 py-0.5 text-[11px] font-semibold shrink-0 leading-snug">
+                  <div class="rb-card-head">
+                    <div class="rb-card-title-group">
+                      <span data-spot-order-badge class="mt-[2px] inline-flex items-center justify-center px-2 py-0.5 rounded-[7px] text-[11px] font-bold shrink-0 tabular-nums leading-none ${
+                        isIncluded || isSelected
+                          ? 'bg-[var(--accent-soft-bg)] text-[var(--accent-primary)]'
+                          : 'bg-[var(--bg-recessed)] text-[var(--ink-muted)]'
+                      }">${isIncluded ? `#${curIncIdx + 1}` : '候選'}</span>
+                      <h3 class="rb-card-title text-[15.5px]" title="${escapeHtml(spot.name)}">
+                        ${escapeHtml(smartShortSpotName(spot.name))}
+                      </h3>
+                    </div>
+                    <span class="rb-card-fold-hide rb-card-cat-chip px-2.5 py-0.5 text-[11px] font-semibold shrink-0 leading-snug">
                       ${escapeHtml(cleanCategoryText)}
                     </span>
                   </div>
@@ -7864,49 +7866,23 @@ function updateMobileSheetSummary() {
       const sign = dir < 0 ? -1 : 1;
       animBody.getAnimations().forEach(a => a.cancel());
 
-      const playEnter = () => {
-        if (token !== detailSwitchToken) return;
-        resetDetailAnimBodyStyle(animBody);
-        animBody.animate(
-          [
-            { transform: `translate3d(${sign * 14}px, 0, 0) scale(0.985)`, opacity: 0 },
-            { transform: 'translate3d(0, 0, 0) scale(1)', opacity: 1 }
-          ],
-          { duration: 240, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' }
-        );
-      };
-
-      // 連續快速切換時立即中斷前段退場並銜接最新目標的高阻尼進場，絕不堆疊延遲
-      if (wasInExit || typeof onMidSwap !== 'function') {
-        try {
-          runSwap();
-        } finally {
-          playEnter();
+      // Batch 7：同幀原地 DOM 補丁 ＋ 同向短距滑移淡入（移除 100ms 退場延遲，支援快速連點即時中斷）
+      try {
+        runSwap();
+      } finally {
+        if (token === detailSwitchToken) {
+          resetDetailAnimBodyStyle(animBody);
+          animBody.animate(
+            [
+              { transform: `translate3d(${sign * 18}px, 0, 0)`, opacity: 0.18 },
+              { transform: 'translate3d(0, 0, 0)', opacity: 1 }
+            ],
+            { duration: 240, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' }
+          );
+        } else {
+          resetDetailAnimBodyStyle(animBody);
         }
-        return;
       }
-
-      animBody.animate(
-        [
-          { transform: 'translate3d(0, 0, 0) scale(1)', opacity: 1 },
-          { transform: `translate3d(${-sign * 10}px, 0, 0) scale(0.992)`, opacity: 0 }
-        ],
-        { duration: 100, easing: 'cubic-bezier(0.32, 0, 0.67, 0)', fill: 'forwards' }
-      );
-      detailSwitchExitTimer = setTimeout(() => {
-        detailSwitchExitTimer = null;
-        if (token !== detailSwitchToken) return;
-        try {
-          runSwap();
-        } finally {
-          animBody.getAnimations().forEach(a => a.cancel());
-          playEnter();
-          // 保險：進場動畫未接手（token 已被新一輪取代）時，仍強制清除退場殘留的 opacity 0
-          if (token !== detailSwitchToken) {
-            resetDetailAnimBodyStyle(animBody);
-          }
-        }
-      }, 100);
     }
 
     function renderPreview(options) {
@@ -12702,7 +12678,11 @@ function updateMobileSheetSummary() {
           if (state.selectedId !== spotId) {
             state.selectedId = spotId;
             previewWeeklyDrawerOpen = false;
-            renderSpotList();
+            document.querySelectorAll('#spotList > [data-spot-id]').forEach((row) => {
+              const isSel = row.getAttribute('data-spot-id') === spotId;
+              const card = row.querySelector('.rb-spot-card');
+              if (card) card.classList.toggle('is-selected', isSel);
+            });
             renderPreview({
               skipCarouselSync: true,
               animateContent: true,

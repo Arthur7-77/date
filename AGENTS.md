@@ -102,3 +102,16 @@ Zero-Build 原生 HTML / CSS / ES Modules 行動端 PWA（雙人即時共編約�
   - **選擇器錨點紅線**：`data-detent` 掛載於 `#spotListSection`，CSS 歸零鎖一律以 `#spotListSection[data-detent="…"]` 書寫，勿寫 `#mobileSheetSurface[data-detent]`。
   - **Hover 媒體防護**：所有 `:hover` 規則必須包於 `@media (hover: hover) and (pointer: fine)` 內（`tokens.css` 與 `components.css` 不得有裸露 `:hover`），避免觸控裝置黏滯態；新增 hover 樣式時一併包裹，勿改動規則內色值。
 
+<!-- DEFAULT-SIMULATION-DEVICES -->
+- **預設模擬機型規範（`agent-browser` 與行動端實測）**：
+  - 凡執行介面佈置檢查、截圖驗證、互動手勢或捲動效能錄製，一律固定同時涵蓋以下兩款目標機型（均啟用觸控模擬）：
+  - **Samsung Galaxy S25 Ultra（S25U）**：`412 × 892`（DPR `3.5`，Android 15 Chrome Mobile UA，觸控；必要時可另檢 One UI 預設縮放 `384 × 832`）。
+  - **iPhone 15 Pro（i15 Pro）**：`393 × 852`（DPR `3`，iOS Safari Mobile UA，觸控；支援裝置預設時可使用 `"iPhone 15 Pro"`）。
+
+<!-- BATCH-7-HEADER-DOCK-SYNC-POLISH -->
+- **Batch 7 修正條款（頂欄階層 ＋ 離散雙態操作列 ＋ 翻頁同幀同步）**：
+  - **頂欄微凹冷霧與四鈕激活統一（覆寫 Batch 5.1 頂欄去框條款）**：`#appHeader` 四顆觸發鈕（`#syncStatusPillBtn`、`#datePickerDropdownBtn`、`#dateHoursStatusBtn`、`#roleSwitcherPillBtn`）與 `#headerShareBtn` 常態採低對比微凹冷霧膠囊底（`rgba(15, 23, 42, 0.055)` ＋ 細內陰影），`#headerDateModule` 外殼透明去分隔線；四顆觸發鈕於 `aria-expanded="true"` 時以相同選擇器權重亮起一致白瓷選中框。
+  - **恆定珊瑚紅主鈕與離散雙態操作列（覆寫 Batch 5.1 展開白瓷 & Batch 5 連續形變條款）**：`#mobilePrimaryAddSpotBtn` 於 `peek` / `half` / `full` 全態維持品牌珊瑚紅實心底＋白字；`#mobileSheetActionRow` 移除拖曳期逐幀縮放，改錨定 `#spotListSection[data-detent]` 離散雙態（`peek` 為 `54px` 圓角長方體 `border-radius: 18px`，`half`/`full` 為 `44px` 圓扁膠囊 `999px`），切換點僅以純 GPU WAAPI 微沉降過渡。
+  - **指示器零越界與同幀翻頁**：`#mobileExpandedTabIndicator` 採 `top/bottom: 2px`、`width: calc(50% - 3px)` 與實測 `travelPx` 夾限；`applySwipeProgress()` 同步驅動分頁軌、滑塊與頁籤 `is-active`；`js/carousel.js` 於點擊或拖曳過閾值當下即刻同幀觸發 `onSelectSpot`，配合 `playDetailDepthRise` 零延遲同向短距滑移淡入與原地選中態修補。
+  - **巡檢收斂**：清單卡片採 `.rb-card-head` + `.rb-card-title-group` 防長店名孤字斷行；`.rb-spot-card.is-selected::before` 改為左側居中 `3.5px × 36px` 圓頭豎條；`#headerDepthFrost` 移除 `backdrop-filter` 改為無模糊 Z 軸壓暗。
+

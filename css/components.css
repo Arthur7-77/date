@@ -824,10 +824,12 @@ body.is-sorting-spots #spotList > [data-spot-id] {
 .rb-spot-card.is-selected::before {
   content: '';
   position: absolute;
-  left: 5px;
-  top: 14px;
-  bottom: 14px;
-  width: 3px;
+  left: 4px;
+  top: 50%;
+  bottom: auto;
+  width: 3.5px;
+  height: 36px;
+  transform: translate3d(0, -50%, 0);
   border-radius: 999px;
   background: var(--accent-primary);
   pointer-events: none;
@@ -2690,14 +2692,14 @@ html.is-lg-scrubbing #spotModalScrollBody {
     transform-origin: center top;
     will-change: transform;
   }
-  /* 頂部膠囊欄小面積預模糊退遠層（固定 blur(8px)，動畫期間僅改 opacity 0 -> 1） */
+  /* 頂部膠囊欄無模糊 Z 軸壓暗層（嚴守單層 Blur 預算，僅隨全開進度淡入） */
   #headerDepthFrost {
     position: absolute;
     inset: 0;
     border-radius: inherit;
-    background: rgba(235, 239, 245, 0.34);
-    backdrop-filter: blur(8px);
-    -webkit-backdrop-filter: blur(8px);
+    background: rgba(226, 232, 240, 0.28);
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
     opacity: 0;
     pointer-events: none;
     z-index: 12;
@@ -3333,11 +3335,11 @@ html.is-lg-scrubbing #spotModalScrollBody {
   #mobileExpandedTabIndicator > .rb-lens-glass::before {
     content: '';
     position: absolute;
-    inset: -2px;
+    inset: 0;
     border-radius: 999px;
     background: rgba(255, 255, 255, 0.45);
-    backdrop-filter: blur(4px) saturate(190%) brightness(1.08);
-    -webkit-backdrop-filter: blur(4px) saturate(190%) brightness(1.08);
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
     border: 1px solid rgba(255, 255, 255, 0.95);
     box-shadow:
       inset 0 1px 0 rgba(255, 255, 255, 0.95),
@@ -4096,10 +4098,11 @@ html.is-lg-scrubbing #spotModalScrollBody {
   }
   #mobileExpandedTabIndicator.lg-dual-pill-thumb {
     position: absolute !important;
-    top: 3px !important;
+    top: 2px !important;
+    bottom: 2px !important;
     left: 3px !important;
-    width: 63px !important;
-    height: 22px !important;
+    width: calc(50% - 3px) !important;
+    height: auto !important;
     border-radius: 999px !important;
     background: rgba(255, 255, 255, 0.96) !important;
     box-shadow: 0 1px 4px rgba(15, 23, 42, 0.12), inset 0 1px 0 #FFFFFF !important;
@@ -4560,31 +4563,99 @@ body.is-sorting-spots #mobileSheetTuckedRim {
   }
 }
 
-/* 2. 底部（Peek）操作列厚重變胖（54px）並隨抽屜即時連續形變回 44px
-      — 變數直接宣告於 #mobileSheetActionRow，完整繼承父層或自身形變變數，絕不於拖曳期鎖死 */
+/* 2. Batch 7 離散雙態操作列（錨定 #spotListSection[data-detent]，移除拖曳期逐幀形變） */
 @media (max-width: 767px) {
   #mobileSheetFloatHeader {
     contain: layout style;
   }
-  #mobileSheetActionRow {
-    --b5-peek-t: calc(1 - var(--drawer-p-low, 1));
-    --b5-dock-h: calc(44px + 10px * var(--b5-peek-t, 0));
-  }
   #mobileSheetActionRow > button.rb-action-pill {
-    flex-basis: var(--b5-dock-h) !important;
-    height: var(--b5-dock-h) !important;
-    min-height: var(--b5-dock-h) !important;
-    min-width: var(--b5-dock-h) !important;
+    transition: transform 200ms var(--ease-snappy);
   }
-  /* 隨抽屜收至底部，圖示、導航字級、頂部玻璃反光邊與落地深影同步連續增厚 */
-  #mobileSheetActionRow > button svg {
-    transform: scale(calc(1 + 0.11 * var(--b5-peek-t, 0)));
+  #spotListSection[data-detent="peek"] #mobileSheetActionRow > button.rb-action-pill {
+    height: 54px !important;
+    min-height: 54px !important;
+    border-radius: 18px !important;
   }
-  #mobileSheetActionRow > button:last-child {
-    font-size: calc(13.5px + 1.5px * var(--b5-peek-t, 0)) !important;
+  #spotListSection[data-detent="peek"] #mobileSheetActionRow #mobilePrimaryAddSpotBtn,
+  #spotListSection[data-detent="peek"] #mobileSheetActionRow #mobileOptimizeRouteBtn {
+    flex: 0 0 54px !important;
+    width: 54px !important;
+    min-width: 54px !important;
+    padding: 0 !important;
+    gap: 0 !important;
+  }
+  #spotListSection[data-detent="peek"] #mobileSheetActionRow #mobilePrimaryAddSpotBtn .morph-label,
+  #spotListSection[data-detent="peek"] #mobileSheetActionRow #mobileOptimizeRouteBtn .morph-label {
+    display: none !important;
+  }
+  #spotListSection[data-detent="peek"] #mobileSheetActionRow > button svg {
+    transform: scale(1.1);
+  }
+  #spotListSection[data-detent="peek"] #mobileSheetActionRow #mobilePrimaryNavBtn {
+    flex: 1 1 auto !important;
+    min-width: 0 !important;
+    padding: 0 16px !important;
+    gap: 7px !important;
+    font-size: 15px !important;
     box-shadow:
-      inset 0 1.5px 0 rgba(255, 255, 255, calc(0.22 + 0.14 * var(--b5-peek-t, 0))),
-      0 calc(6px + 6px * var(--b5-peek-t, 0)) calc(16px + 12px * var(--b5-peek-t, 0)) -4px rgba(15, 23, 42, calc(0.24 + 0.16 * var(--b5-peek-t, 0))) !important;
+      inset 0 1.5px 0 rgba(255, 255, 255, 0.36),
+      0 12px 28px -4px rgba(15, 23, 42, 0.40) !important;
+  }
+  #spotListSection[data-detent="peek"] #mobileSheetActionRow #mobilePrimaryNavBtn .morph-label {
+    display: inline-block !important;
+    max-width: none !important;
+    opacity: 1 !important;
+  }
+
+  #spotListSection[data-detent="half"] #mobileSheetActionRow > button.rb-action-pill,
+  #spotListSection[data-detent="full"] #mobileSheetActionRow > button.rb-action-pill {
+    height: 44px !important;
+    min-height: 44px !important;
+    border-radius: 999px !important;
+  }
+  #spotListSection[data-detent="half"] #mobileSheetActionRow #mobilePrimaryAddSpotBtn,
+  #spotListSection[data-detent="full"] #mobileSheetActionRow #mobilePrimaryAddSpotBtn {
+    flex: 1.2 1 0% !important;
+    min-width: 0 !important;
+    padding: 0 14px !important;
+    gap: 6px !important;
+    background: var(--lg-gem-bg) !important;
+    color: #FFFFFF !important;
+    border: 1px solid var(--lg-gem-border) !important;
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 0.34),
+      0 4px 12px -4px rgba(224, 72, 88, 0.32) !important;
+  }
+  #spotListSection[data-detent="half"] #mobileSheetActionRow #mobilePrimaryAddSpotBtn::before,
+  #spotListSection[data-detent="full"] #mobileSheetActionRow #mobilePrimaryAddSpotBtn::before {
+    background: var(--lg-gem-sheen) !important;
+  }
+  #spotListSection[data-detent="half"] #mobileSheetActionRow #mobileOptimizeRouteBtn,
+  #spotListSection[data-detent="full"] #mobileSheetActionRow #mobileOptimizeRouteBtn {
+    flex: 1 1 0% !important;
+    min-width: 0 !important;
+    padding: 0 12px !important;
+    gap: 5px !important;
+  }
+  #spotListSection[data-detent="half"] #mobileSheetActionRow #mobilePrimaryAddSpotBtn .morph-label,
+  #spotListSection[data-detent="full"] #mobileSheetActionRow #mobilePrimaryAddSpotBtn .morph-label,
+  #spotListSection[data-detent="half"] #mobileSheetActionRow #mobileOptimizeRouteBtn .morph-label,
+  #spotListSection[data-detent="full"] #mobileSheetActionRow #mobileOptimizeRouteBtn .morph-label {
+    display: inline-block !important;
+    max-width: none !important;
+    opacity: 1 !important;
+  }
+  #spotListSection[data-detent="half"] #mobileSheetActionRow #mobilePrimaryNavBtn,
+  #spotListSection[data-detent="full"] #mobileSheetActionRow #mobilePrimaryNavBtn {
+    flex: 0 0 44px !important;
+    width: 44px !important;
+    min-width: 44px !important;
+    padding: 0 !important;
+    gap: 0 !important;
+  }
+  #spotListSection[data-detent="half"] #mobileSheetActionRow #mobilePrimaryNavBtn .morph-label,
+  #spotListSection[data-detent="full"] #mobileSheetActionRow #mobilePrimaryNavBtn .morph-label {
+    display: none !important;
   }
 }
 
@@ -4941,74 +5012,112 @@ body.is-sorting-spots #mobileSheetFooterTools,
   opacity: 1;
 }
 
-/* 2. Quiet Jewelry 頂部 #appHeader 去框降噪（僅開啟氣泡時原地亮起輕量白瓷選中框） */
-#appHeader .rb-header-glass-chip,
-#headerDateModule,
-#headerDateModule #datePickerDropdownBtn,
-#headerDateModule #dateHoursStatusBtn {
+/* === BATCH-7-HEADER-DOCK-SYNC-POLISH === */
+
+/* 1. 頂部控制列微凹冷霧膠囊化 ＋ 四彈窗激活態統一 */
+#headerDateModule {
   background: transparent !important;
   border-color: transparent !important;
   box-shadow: none !important;
-}
-#appHeader .rb-header-glass-chip::before {
-  opacity: 0;
-}
-#appHeader .rb-caret {
-  opacity: 0.45;
-  transition: transform var(--dur-fast) var(--ease-ios-spring), opacity 160ms ease;
+  padding: 0 !important;
+  gap: 4px !important;
 }
 #headerDateModule .rb-date-pill-sep {
-  background: rgba(15, 23, 42, 0.14);
-  height: 10px;
+  display: none !important;
 }
-#appHeader .rb-dropdown-trigger[aria-expanded="true"] {
-  background: rgba(255, 255, 255, 0.92) !important;
-  border: 1px solid rgba(255, 255, 255, 0.98) !important;
+#appHeader #syncStatusPillBtn,
+#appHeader #datePickerDropdownBtn,
+#appHeader #dateHoursStatusBtn,
+#appHeader #roleSwitcherPillBtn,
+#appHeader #headerShareBtn {
+  background: rgba(15, 23, 42, 0.055) !important;
+  border: 1px solid rgba(15, 23, 42, 0.075) !important;
+  box-shadow: inset 0 1px 2px rgba(15, 23, 42, 0.06), inset 0 -0.5px 0 rgba(255, 255, 255, 0.65) !important;
+  border-radius: 999px !important;
+}
+@media (max-width: 767px) {
+  #headerDateModule #datePickerDropdownBtn,
+  #headerDateModule #dateHoursStatusBtn {
+    padding: 0 7px !important;
+  }
+}
+#appHeader .rb-header-glass-chip::before {
+  opacity: 0 !important;
+}
+#appHeader .rb-caret {
+  opacity: 0.68;
+  transition: transform var(--dur-fast) var(--ease-ios-spring), opacity 160ms ease;
+}
+#appHeader #headerShareBtn {
+  color: var(--ink-primary) !important;
+}
+#appHeader #headerShareBtn svg {
+  color: var(--ink-secondary) !important;
+  opacity: 0.88;
+}
+#appHeader #syncStatusPillBtn[aria-expanded="true"],
+#appHeader #datePickerDropdownBtn[aria-expanded="true"],
+#appHeader #dateHoursStatusBtn[aria-expanded="true"],
+#appHeader #roleSwitcherPillBtn[aria-expanded="true"] {
+  background: rgba(255, 255, 255, 0.94) !important;
+  border-color: rgba(255, 255, 255, 0.98) !important;
   box-shadow:
     inset 0 1px 0 #FFFFFF,
-    0 2px 8px -2px rgba(15, 23, 42, 0.12),
+    0 2px 8px -2px rgba(15, 23, 42, 0.14),
     0 0 0 0.5px rgba(15, 23, 42, 0.08) !important;
   opacity: 1 !important;
 }
 #appHeader .rb-dropdown-trigger[aria-expanded="true"] .rb-caret {
-  opacity: 0.88;
+  opacity: 0.92;
 }
-body.is-memory-mode #appHeader .rb-dropdown-trigger[aria-expanded="true"] {
-  background: rgba(255, 253, 249, 0.94) !important;
+body.is-memory-mode #appHeader #syncStatusPillBtn,
+body.is-memory-mode #appHeader #datePickerDropdownBtn,
+body.is-memory-mode #appHeader #dateHoursStatusBtn,
+body.is-memory-mode #appHeader #roleSwitcherPillBtn,
+body.is-memory-mode #appHeader #headerShareBtn {
+  background: rgba(120, 82, 40, 0.075) !important;
+  border-color: rgba(120, 82, 40, 0.10) !important;
 }
-@media (hover: hover) and (pointer: fine) {
-  #appHeader .rb-dropdown-trigger:hover:not([aria-expanded="true"]) {
-    background: rgba(255, 255, 255, 0.42) !important;
-  }
-}
-#headerShareBtn {
-  background: rgba(15, 23, 42, 0.05) !important;
-  border: 1px solid rgba(15, 23, 42, 0.06) !important;
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.55) !important;
-  color: var(--ink-secondary) !important;
-}
-#headerShareBtn svg {
-  color: var(--ink-secondary) !important;
-  opacity: 0.82;
+body.is-memory-mode #appHeader #syncStatusPillBtn[aria-expanded="true"],
+body.is-memory-mode #appHeader #datePickerDropdownBtn[aria-expanded="true"],
+body.is-memory-mode #appHeader #dateHoursStatusBtn[aria-expanded="true"],
+body.is-memory-mode #appHeader #roleSwitcherPillBtn[aria-expanded="true"] {
+  background: rgba(255, 253, 249, 0.95) !important;
 }
 @media (hover: hover) and (pointer: fine) {
-  #headerShareBtn:hover {
-    background: rgba(255, 255, 255, 0.68) !important;
-    color: var(--ink-primary) !important;
+  #appHeader #syncStatusPillBtn:hover:not([aria-expanded="true"]),
+  #appHeader #datePickerDropdownBtn:hover:not([aria-expanded="true"]),
+  #appHeader #dateHoursStatusBtn:hover:not([aria-expanded="true"]),
+  #appHeader #roleSwitcherPillBtn:hover:not([aria-expanded="true"]),
+  #appHeader #headerShareBtn:hover {
+    background: rgba(255, 255, 255, 0.52) !important;
   }
 }
 
-/* 3. 展開態 + 新增地點 收斂為清透白瓷玻璃按鈕（實心珊瑚紅專留給 Peek 態 + 圓珠） */
-@media (max-width: 767px) {
-  #mobileSheetActionRow[data-bar-mode="half"] #mobilePrimaryAddSpotBtn,
-  #mobileSheetActionRow[data-bar-mode="full"] #mobilePrimaryAddSpotBtn {
-    background: var(--lg-light-primary-bg) !important;
-    border: 1px solid var(--lg-light-primary-border) !important;
-    box-shadow: var(--lg-light-primary-shadow) !important;
-    color: var(--accent-primary) !important;
-  }
-  #mobileSheetActionRow[data-bar-mode="half"] #mobilePrimaryAddSpotBtn::before,
-  #mobileSheetActionRow[data-bar-mode="full"] #mobilePrimaryAddSpotBtn::before {
-    background: var(--lg-light-primary-sheen) !important;
-  }
+/* 2. 清單卡片標題與分類標籤彈性排布（防長店名孤字斷行） */
+.rb-card-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 4px 6px;
+  min-width: 0;
+}
+.rb-card-title-group {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  flex: 1 1 auto;
+  min-width: 0;
+  max-width: 100%;
+}
+.rb-card-title-group .rb-card-title {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow-wrap: break-word;
+  word-break: normal;
+  text-wrap: pretty;
+}
+.rb-card-head > .rb-card-cat-chip {
+  flex: 0 0 auto;
+  align-self: center;
 }
