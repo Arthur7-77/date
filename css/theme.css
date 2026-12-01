@@ -1,0 +1,276 @@
+/* ============================================================
+   iOS 26 / iOS 25「珍珠微霧玻璃（Atmospheric Pearl-Mist Glass）」設計權杖
+   三層空間光感材質 × 同心圓角幾何 × 從容清晰的 iOS 動效曲線
+   ============================================================ */
+
+:root {
+  /* 1. 底層微霧畫布（讓純白玻璃與高光真正浮出立體層次） */
+  --bg-canvas: #E9EDF2;
+  --glass-sheet: rgba(229, 235, 243, 0.88);
+  /* 頂部浮動欄專屬：更通透的冷霧銀灰 Liquid Glass（透出下方地圖色彩，與抽屜內暖淨乳白區隔） */
+  --glass-header: linear-gradient(165deg, rgba(226, 233, 242, 0.64) 0%, rgba(240, 245, 250, 0.48) 100%);
+  --header-chip-bg: linear-gradient(180deg, rgba(255, 255, 255, 0.72) 0%, rgba(242, 246, 252, 0.56) 100%);
+  --header-chip-border: rgba(255, 255, 255, 0.88);
+  --header-chip-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.92), 0 1px 3px rgba(15, 23, 42, 0.06);
+  --glass-control: rgba(244, 248, 253, 0.72);
+  --glass-pill: rgba(255, 255, 255, 0.90);
+  --glass-lens: rgba(255, 255, 255, 0.96);
+  --glass-track: rgba(15, 23, 42, 0.065);
+
+  /* 2. 三層材質系統：內凹微霧槽 ／ 淺色水晶 Liquid Glass 互動按鈕 ／ 非互動柔和資訊磚 ／ 寶石級主角 */
+  --trough-bg: rgba(15, 23, 42, 0.064);
+  --trough-border: rgba(15, 23, 42, 0.045);
+  --trough-shadow: inset 0 1.5px 3.5px rgba(15, 23, 42, 0.08), inset 0 0.5px 0 rgba(15, 23, 42, 0.04), 0 1px 0 rgba(255, 255, 255, 0.72);
+
+  --island-bg: linear-gradient(180deg, rgba(255, 255, 255, 0.99) 0%, rgba(250, 251, 254, 0.96) 100%);
+  --island-border: rgba(255, 255, 255, 0.98);
+  --island-shadow: inset 0 1.5px 0 #FFFFFF, 0 10px 26px -6px rgba(15, 23, 42, 0.095), 0 2px 6px rgba(15, 23, 42, 0.045);
+
+  /* .lg-btn-light 水晶光學材質 Token（三段折射清透基底 ＋ Caustic Rim ＋ 雙層接觸/浮空陰影，零 backdrop-filter 滿血 120Hz） */
+  --lg-btn-light-bg: linear-gradient(
+    180deg,
+    rgba(255, 255, 255, 0.94) 0%,
+    rgba(238, 244, 252, 0.78) 52%,
+    rgba(255, 255, 255, 0.90) 100%
+  );
+  --lg-btn-light-border: rgba(255, 255, 255, 0.85);
+  --lg-btn-light-shadow:
+    inset 0 1.5px 1px rgba(255, 255, 255, 1),
+    inset 0 -1.5px 2.5px rgba(148, 168, 196, 0.28),
+    0 0 0 0.5px rgba(15, 23, 42, 0.10),
+    0 2px 4px rgba(15, 23, 42, 0.08),
+    0 8px 18px -6px rgba(30, 50, 80, 0.14);
+  --lg-btn-light-shadow-active:
+    inset 0 1.5px 1.5px rgba(255, 255, 255, 1),
+    inset 0 -1px 1.5px rgba(148, 168, 196, 0.22),
+    0 0 0 0.5px rgba(15, 23, 42, 0.12),
+    0 1px 2px rgba(15, 23, 42, 0.10),
+    0 3px 8px -3px rgba(30, 50, 80, 0.12);
+
+  --glass-island-bg: var(--lg-btn-light-bg);
+  --glass-island-border: var(--lg-btn-light-border);
+  --glass-island-shadow: var(--lg-btn-light-shadow);
+
+  /* 靜止光學替身（水晶透鏡滑塊） */
+  --glass-static-bg: linear-gradient(
+    180deg,
+    rgba(255, 255, 255, 0.97) 0%,
+    rgba(241, 246, 253, 0.86) 54%,
+    rgba(255, 255, 255, 0.94) 100%
+  );
+  --glass-static-shadow:
+    inset 0 1.5px 1px rgba(255, 255, 255, 1),
+    inset 0 -1.5px 2px rgba(148, 168, 196, 0.24),
+    0 0 0 0.5px rgba(15, 23, 42, 0.08),
+    0 2px 5px rgba(15, 23, 42, 0.08),
+    0 6px 14px -4px rgba(30, 50, 80, 0.12);
+
+  /* 非互動微資訊磚（平貼柔和、低對比邊框，與水晶互動按鈕徹底分層） */
+  --optical-brick-bg: linear-gradient(180deg, rgba(255, 255, 255, 0.72) 0%, rgba(248, 250, 253, 0.54) 100%);
+  --optical-brick-border: rgba(15, 23, 42, 0.045);
+  --optical-brick-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.72);
+
+  /* 移動態真 Liquid Glass（清澈高透折射中心＋雙層銳利曲率高光邊，可清晰透視下方滑過字體） */
+  --liquid-glass-bg: linear-gradient(180deg, rgba(255, 255, 255, 0.24) 0%, rgba(255, 255, 255, 0.08) 52%, rgba(255, 255, 255, 0.17) 100%);
+  --liquid-glass-rim:
+    inset 0 1.5px 0.8px rgba(255, 255, 255, 0.98),
+    inset 0 3px 4px rgba(255, 255, 255, 0.34),
+    inset 0 -1.5px 1px rgba(255, 255, 255, 0.72),
+    inset 1px 0 1px rgba(255, 255, 255, 0.55),
+    inset -1px 0 1px rgba(255, 255, 255, 0.55),
+    0 8px 20px rgba(15, 23, 42, 0.12),
+    0 1.5px 3px rgba(15, 23, 42, 0.06);
+
+  /* 非作用中配角材質（收斂陰影，讓懸浮白島擁有絕對層次高度） */
+  --surface-inactive: rgba(255, 255, 255, 0.62);
+  --surface-inactive-hover: rgba(255, 255, 255, 0.80);
+  --border-inactive: rgba(255, 255, 255, 0.86);
+  --shadow-inactive: inset 0 1px 0 rgba(255, 255, 255, 0.85), 0 1px 2px rgba(15, 23, 42, 0.035);
+  --ink-inactive: #475569;
+
+  /* 3. 四階油墨文字排印系統（設計即引導） */
+  --ink-l1: #0B0F19;
+  --ink-l2: #111827;
+  --ink-l3: #475569;
+  --ink-l4: #64748B;
+  --surface-active: rgba(255, 255, 255, 0.96);
+  --border-active: rgba(255, 255, 255, 1);
+  --shadow-active: inset 0 1.5px 0 rgba(255, 255, 255, 1), 0 8px 24px rgba(15, 23, 42, 0.095), 0 2px 6px rgba(15, 23, 42, 0.05);
+  --ink-primary: var(--ink-l1);
+  --ink-secondary: var(--ink-l3);
+  --ink-muted: var(--ink-l4);
+
+  /* 寶石級濃色琉璃主鈕（82%-90% 高飽和漸層＋雙層銳利高光＋彩色焦散透光陰影） */
+  --gem-coral-bg: linear-gradient(180deg, rgba(238, 86, 102, 0.88) 0%, rgba(212, 52, 70, 0.92) 100%);
+  --gem-coral-shadow:
+    inset 0 1.5px 1px rgba(255, 255, 255, 0.38),
+    inset 0 -1.5px 3px rgba(255, 152, 164, 0.30),
+    0 10px 24px -4px rgba(224, 72, 88, 0.42),
+    0 2px 6px rgba(224, 72, 88, 0.22);
+  --gem-obsidian-bg: linear-gradient(180deg, rgba(35, 40, 50, 0.88) 0%, rgba(15, 18, 25, 0.93) 100%);
+  --gem-obsidian-shadow:
+    inset 0 1.5px 1px rgba(255, 255, 255, 0.36),
+    inset 0 -1.5px 3px rgba(148, 163, 184, 0.22),
+    0 10px 24px -4px rgba(15, 23, 42, 0.38),
+    0 2px 6px rgba(15, 23, 42, 0.18);
+
+  /* 語意染色水晶琉璃（三段折射漸層＋Caustic Rim＋透亮外暈影，徹底告別灰濁感） */
+  --tint-coral-bg: linear-gradient(
+    180deg,
+    rgba(255, 243, 245, 0.96) 0%,
+    rgba(254, 218, 224, 0.84) 52%,
+    rgba(255, 234, 238, 0.92) 100%
+  );
+  --tint-coral-border: rgba(255, 255, 255, 0.86);
+  --tint-coral-ink: #BE123C;
+  --tint-coral-shadow:
+    inset 0 1.5px 1px rgba(255, 255, 255, 0.98),
+    inset 0 -1.5px 2.5px rgba(224, 72, 88, 0.22),
+    0 0 0 0.5px rgba(224, 72, 88, 0.24),
+    0 2px 5px rgba(224, 72, 88, 0.14),
+    0 8px 18px -6px rgba(224, 72, 88, 0.24);
+  --tint-mint-bg: linear-gradient(
+    180deg,
+    rgba(238, 253, 246, 0.96) 0%,
+    rgba(202, 247, 224, 0.84) 52%,
+    rgba(228, 252, 240, 0.92) 100%
+  );
+  --tint-mint-border: rgba(255, 255, 255, 0.86);
+  --tint-mint-ink: #047857;
+  --tint-mint-shadow:
+    inset 0 1.5px 1px rgba(255, 255, 255, 0.98),
+    inset 0 -1.5px 2.5px rgba(16, 185, 129, 0.22),
+    0 0 0 0.5px rgba(16, 185, 129, 0.24),
+    0 2px 5px rgba(16, 185, 129, 0.14),
+    0 8px 18px -6px rgba(16, 185, 129, 0.24);
+  --tint-amber-bg: linear-gradient(180deg, rgba(255, 251, 235, 0.96) 0%, rgba(254, 243, 199, 0.88) 100%);
+  --tint-amber-border: rgba(245, 158, 11, 0.18);
+  --tint-amber-ink: #92400E;
+  --tint-slate-bg: linear-gradient(180deg, rgba(255, 255, 255, 0.84) 0%, rgba(241, 245, 249, 0.72) 100%);
+  --tint-slate-border: rgba(15, 23, 42, 0.07);
+  --tint-slate-ink: #334155;
+
+  /* 4. 語意焦點色（情感珊瑚＋翡翠綠＋琥珀橘＋曜石黑） */
+  --accent-primary: #E04858;
+  --accent-primary-hover: #C83847;
+  --accent-primary-deep: #C83847;
+  --accent-soft-bg: rgba(224, 72, 88, 0.12);
+  --accent-soft-border: rgba(224, 72, 88, 0.24);
+  --status-ok: #15803D;
+  --status-ok-dot: #16A34A;
+  --status-ok-bg: rgba(22, 163, 74, 0.13);
+  --status-warn: #B45309;
+  --status-warn-dot: #D97706;
+  --status-warn-bg: rgba(245, 158, 11, 0.15);
+  --status-neutral-dot: #94A3B8;
+  --obsidian: #16181D;
+
+  /* 雙人固定角色專屬微色標（日落珊瑚 p1 / 霧海藍 p2） */
+  --role-p1: #E04858;
+  --role-p1-soft: rgba(224, 72, 88, 0.12);
+  --role-p1-border: rgba(224, 72, 88, 0.30);
+  --role-p2: #3B82F6;
+  --role-p2-soft: rgba(59, 130, 246, 0.12);
+  --role-p2-border: rgba(59, 130, 246, 0.30);
+
+  /* 5. 高光邊與立體陰影（零純黑 rgba(0,0,0)） */
+  --rim-light: inset 0 1px 0 rgba(255, 255, 255, 0.95), inset 0 -0.5px 0 rgba(15, 23, 42, 0.06);
+  --rim-coral: inset 0 1.2px 0 rgba(255, 255, 255, 0.42), inset 0 -1px 0 rgba(136, 19, 36, 0.22);
+  --rim-dark: inset 0 1px 0 rgba(255, 255, 255, 0.24), inset 0 -1px 0 rgba(15, 23, 42, 0.42);
+  --border-hairline: rgba(15, 23, 42, 0.08);
+  --border-strong: rgba(15, 23, 42, 0.15);
+  --shadow-card: 0 2px 6px rgba(15, 23, 42, 0.045), 0 6px 18px rgba(15, 23, 42, 0.035);
+  --shadow-floating: 0 8px 24px rgba(15, 23, 42, 0.10), 0 2px 6px rgba(15, 23, 42, 0.05);
+  --shadow-thumb: var(--rim-light), 0 3px 10px rgba(15, 23, 42, 0.085);
+  --shadow-accent: var(--rim-coral), 0 6px 18px rgba(224, 72, 88, 0.28);
+  --shadow-modal: var(--rim-light), 0 16px 40px rgba(15, 23, 42, 0.15), 0 4px 12px rgba(15, 23, 42, 0.06);
+
+  /* 6. 同心圓角幾何（打破全扁膠囊單調感） */
+  --radius-sheet: 28px;
+  --radius-card: 22px;
+  --radius-squircle: 16px;
+  --radius-chip: 10px;
+  --radius-pill: 999px;
+
+  /* 7. 雙級彈簧與從容清晰的 iOS 動效節奏 */
+  --ease-snappy: cubic-bezier(0.2, 0.9, 0.3, 1.0);
+  --ease-ios-fluid: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-ios-spring: cubic-bezier(0.2, 0.9, 0.3, 1.0);
+  --ease-ios-glide: cubic-bezier(0.19, 1, 0.22, 1);
+  --ease-ios-jelly: var(--ease-snappy);
+  --ease-standard: cubic-bezier(0.2, 0, 0, 1);
+
+  --dur-fast: 220ms;
+  --dur-base: 380ms;
+  --dur-modal: 380ms;
+
+  /* 8. 語意別名（對齊元件與既有 Tailwind 任意值） */
+  --bg-surface: var(--surface-active);
+  --bg-recessed: rgba(15, 23, 42, 0.06);
+  --bg-hover: rgba(255, 255, 255, 0.84);
+  --glass-bg: var(--glass-header);
+  --glass-shell: var(--glass-header);
+  --border-subtle: var(--border-hairline);
+  --text-primary: var(--ink-primary);
+  --text-secondary: var(--ink-secondary);
+  --text-muted: var(--ink-muted);
+}
+
+/* 歷史回憶模式（約會日已過 >30 天自動歸檔：溫潤暖琥珀／微香檳金懷舊色調） */
+body.is-memory-mode {
+  --bg-canvas: #F3ECE1;
+  --glass-sheet: rgba(247, 240, 229, 0.88);
+  --glass-header: rgba(252, 247, 239, 0.84);
+  --glass-pill: rgba(255, 251, 244, 0.93);
+  --trough-bg: rgba(120, 82, 36, 0.075);
+  --trough-shadow: inset 0 1px 3px rgba(120, 82, 36, 0.10), 0 1px 0 rgba(255, 252, 246, 0.78);
+  --island-bg: linear-gradient(180deg, rgba(255, 253, 249, 0.98) 0%, rgba(250, 244, 235, 0.95) 100%);
+  --island-shadow: inset 0 1.5px 0 #FFFDF9, 0 10px 26px -6px rgba(120, 82, 36, 0.11), 0 2px 6px rgba(120, 82, 36, 0.05);
+  --accent-primary: #C47F35;
+  --accent-primary-hover: #AD6D29;
+  --accent-primary-deep: #9A5F21;
+  --accent-soft-bg: rgba(196, 127, 53, 0.14);
+  --accent-soft-border: rgba(196, 127, 53, 0.30);
+  --shadow-accent: inset 0 1.2px 0 rgba(255, 255, 255, 0.42), 0 6px 18px rgba(196, 127, 53, 0.26);
+}
+
+/* 全域基礎設定 */
+html {
+  overscroll-behavior-y: contain;
+}
+
+body {
+  min-height: 100vh;
+  font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, 'PingFang TC', 'Noto Sans TC', sans-serif;
+  font-variant-numeric: tabular-nums;
+  background-color: var(--bg-canvas);
+  color: var(--ink-primary);
+  overscroll-behavior-y: contain;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  -webkit-tap-highlight-color: transparent;
+}
+
+/* 精簡捲軸 */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background: rgba(15, 23, 42, 0.16);
+  border-radius: 9999px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(224, 72, 88, 0.42);
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}

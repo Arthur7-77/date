@@ -1,0 +1,1319 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <link rel="preconnect" href="https://late-bread-e8d2.h3577668.workers.dev" crossorigin />
+  <link rel="preconnect" href="https://maps.googleapis.com" crossorigin />
+  <link rel="preconnect" href="https://maps.gstatic.com" crossorigin />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap" />
+  <title>約會地圖 Date Planner</title>
+  <meta name="description" content="雙人即時共編約會行程地圖與路線串聯規劃" />
+  <meta name="theme-color" content="#E9EDF2" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="約會地圖" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <link rel="manifest" href="./manifest.webmanifest" />
+  <link rel="icon" type="image/png" sizes="192x192" href="./icons/icon-192.png" />
+  <link rel="apple-touch-icon" sizes="180x180" href="./icons/apple-touch-icon.png" />
+
+  <meta name="referrer" content="strict-origin-when-cross-origin" />
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="anonymous" referrerpolicy="no-referrer" />
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          colors: {
+            blush: '#E9EDF2',
+            cream: '#FFFFFF',
+            roseTea: '#E04858',
+            roseDeep: '#C83B4B',
+            cocoa: '#0F172A',
+            latte: '#475569'
+          },
+          fontFamily: {
+            sans: ['"Plus Jakarta Sans"', '-apple-system', 'BlinkMacSystemFont', '"PingFang TC"', '"Noto Sans TC"', 'sans-serif']
+          }
+        }
+      }
+    };
+  </script>
+  <link rel="stylesheet" href="./css/tokens.css" />
+  <link rel="stylesheet" href="./css/theme.css" />
+  <link rel="stylesheet" href="./css/components.css" />
+</head>
+<body class="min-h-[100dvh] flex flex-col selection:bg-roseTea/25 selection:text-cocoa">
+
+  <!-- 頂部互動氣泡專屬輕量空間霧幕（rgba(15,23,42,0.10)、零模糊保滿幀，點外部立刻收合氣泡） -->
+  <div id="headerPopoverBackdrop" onclick="closeAllCustomDropdowns()" aria-hidden="true"></div>
+
+  <!-- 頂部極薄雙行液態玻璃懸浮欄（左：旅程空間與狀態 ｜ 右：角色身分與分享；所有氣泡統一水平置中防切邊） -->
+  <header id="appHeader" class="border-b border-[var(--border-hairline)] sm:sticky top-0 z-30 shadow-[var(--shadow-card)]">
+    <!-- 抽屜抬升至全開時專屬小面積景深霧化層（固定 blur(8px)，僅由 JS 動畫 opacity: 0 -> 1） -->
+    <div id="headerDepthFrost" aria-hidden="true"></div>
+    <div class="rb-header-inner max-w-7xl mx-auto px-3.5 sm:px-6 py-2.5 sm:py-3 flex items-center justify-between gap-2 sm:gap-4">
+      <!-- 左側：旅程空間與狀態 -->
+      <div class="flex items-center gap-2 sm:gap-3 min-w-0 flex-1">
+        <div class="rb-header-logo-badge w-8 h-8 sm:w-9 sm:h-9 rounded-[10px] sm:rounded-[11px] bg-[var(--accent-primary)] text-white flex items-center justify-center shadow-[var(--shadow-accent)] shrink-0">
+          <svg class="w-4 h-4 sm:w-[18px] sm:h-[18px] shrink-0" viewBox="0 0 24 24" fill="currentColor" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z" />
+          </svg>
+        </div>
+        <div class="min-w-0 flex-1">
+          <!-- 第一行：純文字標題（無底無框不可點）＋ 合併房間與連線玻璃膠囊 #XHFRXD ● ▾ -->
+          <div class="rb-header-title-row flex items-center gap-1.5 sm:gap-2 flex-nowrap min-w-0">
+            <h1 class="font-bold text-[14.5px] sm:text-lg text-[var(--ink-primary)] tracking-tight leading-tight whitespace-nowrap select-none">約會地圖</h1>
+            <button type="button" id="syncStatusPillBtn" onclick="toggleSyncStatusPopover()"
+              aria-haspopup="dialog" aria-expanded="false" title="行程櫃與即時連線狀態（點擊展開）"
+              class="rb-btn rb-header-glass-chip rb-dropdown-trigger shrink-0">
+              <span class="font-mono font-semibold text-[var(--ink-primary)]">#<span id="roomCodeDisplay">------</span></span>
+              <span id="syncStatusDot" class="w-2 h-2 rounded-full bg-[var(--status-ok-dot)] animate-pulse shrink-0" aria-hidden="true"></span>
+              <span id="syncStatusText" class="sr-only">已同步</span>
+              <svg class="rb-caret w-3 h-3 shrink-0 text-[var(--ink-muted)]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6" /></svg>
+            </button>
+            <span id="headerMemoryBadge" class="rb-memory-badge" aria-label="目前為歷史回憶唯讀檢視模式">回憶檢視</span>
+          </div>
+
+          <!-- 第二行：日期選擇器 2026 / 12 / 13 ▾ ＋ 營業狀態徽章 ● 3/3 ▾ -->
+          <div class="rb-header-meta-row mt-1 flex items-center gap-1.5 flex-nowrap">
+            <div id="headerDateModule" aria-label="預定約會日期與營業狀態">
+              <input id="plannedDateInput" type="date" onchange="setPlannedDate(this.value)"
+                tabindex="-1" aria-hidden="true" class="sr-only" />
+              <button type="button" id="datePickerDropdownBtn" onclick="toggleDatePickerPopover()"
+                aria-haspopup="dialog" aria-expanded="false" aria-label="選擇預定約會日期"
+                class="rb-btn rb-dropdown-trigger text-[11px] sm:text-xs font-semibold text-[var(--ink-primary)] flex items-center gap-1 cursor-pointer">
+                <span id="datePickerDisplayLabel" class="inline-block font-mono tracking-tight whitespace-nowrap">2026 / 11 / 27</span>
+                <svg class="rb-caret w-3 h-3 shrink-0 text-[var(--ink-muted)]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6" /></svg>
+              </button>
+
+              <span id="plannedWeekdayBadge" class="hidden md:inline-flex items-center h-5 px-1.5 rounded-[6px] bg-white/75 text-[var(--ink-secondary)] text-[10.5px] font-semibold shrink-0 leading-none">
+                星期四
+              </span>
+
+              <span class="rb-date-pill-sep" aria-hidden="true"></span>
+
+              <div id="plannedDateHoursSummary" class="flex items-center shrink-0">
+                <button type="button" id="dateHoursStatusBtn" onclick="handleDateHoursStatusClick()"
+                  aria-haspopup="dialog" aria-expanded="false" aria-label="檢視當日營業時間與公休狀態"
+                  title="點擊檢視當日各站營業與公休狀態"
+                  class="rb-btn rb-dropdown-trigger text-[11px] sm:text-xs font-semibold text-[var(--ink-primary)] flex items-center gap-1.5 cursor-pointer">
+                  <span id="dateHoursStatusDot" class="w-2 h-2 rounded-full bg-[var(--status-ok-dot)] shrink-0"></span>
+                  <span id="dateHoursStatusShortLabel" class="whitespace-nowrap tabular-nums">當日狀態</span>
+                  <svg class="rb-caret w-3 h-3 text-[var(--ink-muted)] shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6" /></svg>
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 右側：人員身分（[專屬微色點] 名稱 ▾）與分享 -->
+      <div class="rb-header-social flex items-center gap-1.5 sm:gap-2 shrink-0">
+        <button type="button" id="roleSwitcherPillBtn" onclick="toggleRoleSwitcherPopover()"
+          aria-haspopup="dialog" aria-expanded="false" aria-label="切換共編角色或修改名稱" title="點擊切換角色或原地改名"
+          class="rb-btn rb-header-glass-chip rb-header-role-pill rb-dropdown-trigger shrink-0">
+          <span id="activeRoleDot" class="rb-role-dot" data-role-color="coral" aria-hidden="true"></span>
+          <span id="nicknameDisplay" class="font-semibold text-[var(--ink-primary)] truncate max-w-[68px] sm:max-w-[96px]">旅伴 1</span>
+          <svg class="rb-caret w-3 h-3 shrink-0 text-[var(--ink-muted)]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6" /></svg>
+        </button>
+
+        <button type="button" id="headerShareBtn" onclick="copyShareUrl()" aria-label="複製共編分享連結" title="複製共編連結"
+          class="rb-btn rb-header-glass-chip h-8 px-2.5 sm:px-3.5 text-xs font-semibold text-[var(--ink-primary)] flex items-center gap-1 cursor-pointer shrink-0">
+          <svg class="w-3.5 h-3.5 shrink-0 text-[var(--ink-secondary)]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71" />
+            <path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71" />
+          </svg>
+          <span>分享</span>
+        </button>
+      </div>
+    </div>
+
+  </header>
+
+  <!-- 頂部氣泡獨立頂層容器（脫離 #appHeader，徹底消除雙層 backdrop-filter 與父層 scale 偏移） -->
+  <div id="headerPopoverPortal">
+
+    <!-- 氣泡 ①：行程櫃（編輯區 vs. 歷史回憶）＋ 加入房間 ＋ 連線狀態（不自動淡出，四重空間引導收合） -->
+    <div id="syncStatusPopover" role="dialog" aria-label="本機行程櫃與即時連線狀態"
+      class="rb-dropdown-panel rb-header-popover p-3.5 space-y-2.5 text-[var(--ink-primary)]">
+      <div class="flex items-center justify-between gap-2 pb-2 border-b border-[var(--border-hairline)]">
+        <div class="flex items-center gap-2 min-w-0">
+          <span id="syncStatusPopDot" class="w-2.5 h-2.5 rounded-full bg-[var(--status-ok-dot)] shrink-0"></span>
+          <span id="syncStatusPopTitle" class="text-xs font-bold text-[var(--ink-primary)] truncate">雲端即時連線中</span>
+          <span class="px-1.5 py-0.5 rounded-[6px] bg-[var(--bg-recessed)] text-[var(--ink-secondary)] text-[10.5px] font-mono font-semibold shrink-0">#<span id="syncStatusRoomCode">------</span></span>
+        </div>
+        <div class="flex items-center gap-1 shrink-0">
+          <button type="button" onclick="checkBackendHealth(true)" title="重新檢測雲端後端"
+            class="rb-btn px-2 h-6 rounded-[8px] bg-[var(--surface-inactive)] border border-[var(--border-inactive)] text-[10.5px] font-semibold text-[var(--ink-secondary)] cursor-pointer inline-flex items-center gap-1">
+            <span id="backendDot" class="w-1.5 h-1.5 rounded-full bg-[var(--status-ok-dot)] shrink-0 is-backend-healthy"></span>
+            <span id="backendBtnLabel">後端</span>
+          </button>
+          <button type="button" onclick="closeAllCustomDropdowns()" aria-label="關閉行程櫃"
+            class="rb-btn rb-ghost-icon-btn w-7 h-7 shrink-0">
+            <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18" /><path d="m6 6 12 12" /></svg>
+          </button>
+        </div>
+      </div>
+
+      <p id="syncStatusPopDesc" class="sr-only">雙人行程變更會自動即時同步。</p>
+
+      <!-- 本機行程櫃清單（自動區分「編輯區」與超過 30 天的「歷史回憶」） -->
+      <div id="tripCabinetList" class="space-y-2"></div>
+
+      <!-- 原地展開「加入房間」輸入列（支援 6 碼房號自動轉大寫或貼上完整分享連結） -->
+      <form id="joinRoomInlineBox" onsubmit="handleJoinRoomSubmit(event)" class="hidden pt-1 space-y-1.5">
+        <div class="flex items-center gap-1.5">
+          <input id="joinRoomInput" type="text" maxlength="240" autocomplete="off"
+            placeholder="輸入 6 碼房號或貼上分享連結..."
+            class="rb-input flex-1 h-9 px-2.5 rounded-[10px] text-xs font-mono" />
+          <button type="submit"
+            class="rb-btn rb-btn-ink h-9 px-3 rounded-[10px] text-xs font-semibold cursor-pointer shrink-0">
+            進入
+          </button>
+        </div>
+      </form>
+
+      <div class="grid grid-cols-2 gap-2 pt-1 border-t border-[var(--border-hairline)]">
+        <button type="button" onclick="createNewRoom(); closeAllCustomDropdowns();"
+          class="rb-btn rb-btn-secondary h-8 px-2.5 rounded-[12px] text-[11.5px] font-semibold text-[var(--ink-primary)] cursor-pointer inline-flex items-center justify-center gap-1">
+          <svg class="w-3.5 h-3.5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M5 12h14" /><path d="M12 5v14" />
+          </svg>
+          <span>新行程</span>
+        </button>
+        <button type="button" id="toggleJoinRoomBtn" onclick="toggleJoinRoomInlineBox()"
+          class="rb-btn rb-btn-secondary h-8 px-2.5 rounded-[12px] text-[11.5px] font-semibold text-[var(--ink-primary)] cursor-pointer inline-flex items-center justify-center gap-1">
+          <svg class="w-3.5 h-3.5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4" /><polyline points="10 17 15 12 10 7" /><line x1="15" x2="3" y1="12" y2="12" />
+          </svg>
+          <span>加入房間</span>
+        </button>
+      </div>
+
+      <!-- 回憶模式防呆逃生門：僅於檢視 >30 天歷史回憶行程時顯示 -->
+      <div id="memoryUnlockWrap" class="hidden pt-1 border-t border-[var(--border-hairline)]">
+        <button type="button" id="memoryUnlockBtn" onclick="toggleMemoryEditUnlock()"
+          class="rb-btn w-full h-7 px-2.5 rounded-[10px] text-[11px] font-semibold text-[#9A5F21] bg-[rgba(196,127,53,0.10)] hover:bg-[rgba(196,127,53,0.16)] cursor-pointer inline-flex items-center justify-center gap-1.5">
+          <span>暫時解鎖編輯</span>
+        </button>
+      </div>
+    </div>
+
+    <!-- 氣泡 ②：約會日曆選擇器（操作型：不自動消失） -->
+    <div id="datePickerDropdownMenu" role="dialog" aria-label="選擇約會日曆"
+      class="rb-dropdown-panel rb-header-popover p-3 space-y-2 text-[var(--ink-primary)]">
+      <div class="flex items-center justify-between gap-1.5 pb-1 border-b border-[var(--border-hairline)]">
+        <div class="flex items-center gap-1">
+          <button type="button" onclick="shiftCalendarMonth(-1)" aria-label="上個月"
+            class="rb-btn rb-btn-secondary w-7 h-7 rounded-[8px] text-cocoa font-bold text-xs flex items-center justify-center cursor-pointer">
+            ‹
+          </button>
+          <span id="calendarMonthLabel" class="inline-block font-bold text-xs text-cocoa tracking-tight whitespace-nowrap px-1.5">2026 年 11 月</span>
+          <button type="button" onclick="shiftCalendarMonth(1)" aria-label="下個月"
+            class="rb-btn rb-btn-secondary w-7 h-7 rounded-[8px] text-cocoa font-bold text-xs flex items-center justify-center cursor-pointer">
+            ›
+          </button>
+        </div>
+        <button type="button" onclick="closeAllCustomDropdowns()" aria-label="關閉日曆"
+          class="rb-btn rb-ghost-icon-btn w-7 h-7 shrink-0">
+          <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18" /><path d="m6 6 12 12" /></svg>
+        </button>
+      </div>
+
+      <div class="rb-date-quick-group grid grid-cols-4 gap-1">
+        <button type="button" data-quick-date="today" onclick="setQuickPlannedDate('today'); closeAllCustomDropdowns();"
+          class="quick-date-btn rb-btn rb-btn-ghost h-6 px-1 rounded-[6px] text-[10px] font-semibold text-cocoa cursor-pointer text-center">
+          今天
+        </button>
+        <button type="button" data-quick-date="tomorrow" onclick="setQuickPlannedDate('tomorrow'); closeAllCustomDropdowns();"
+          class="quick-date-btn rb-btn rb-btn-ghost h-6 px-1 rounded-[6px] text-[10px] font-semibold text-cocoa cursor-pointer text-center">
+          明天
+        </button>
+        <button type="button" data-quick-date="sat" onclick="setQuickPlannedDate('sat'); closeAllCustomDropdowns();"
+          class="quick-date-btn rb-btn rb-btn-ghost h-6 px-1 rounded-[6px] text-[10px] font-semibold text-roseDeep cursor-pointer text-center">
+          週六
+        </button>
+        <button type="button" data-quick-date="sun" onclick="setQuickPlannedDate('sun'); closeAllCustomDropdowns();"
+          class="quick-date-btn rb-btn rb-btn-ghost h-6 px-1 rounded-[6px] text-[10px] font-semibold text-roseDeep cursor-pointer text-center">
+          週日
+        </button>
+      </div>
+
+      <div class="grid grid-cols-7 gap-0.5 text-center text-[10px] font-semibold">
+        <span class="text-roseDeep">日</span>
+        <span class="text-latte">一</span>
+        <span class="text-latte">二</span>
+        <span class="text-latte">三</span>
+        <span class="text-latte">四</span>
+        <span class="text-latte">五</span>
+        <span class="text-roseDeep">六</span>
+      </div>
+
+      <div id="calendarDaysGrid" class="grid grid-cols-7 gap-0.5"></div>
+
+      <div class="pt-2 border-t border-[var(--border-hairline)] flex items-center justify-start gap-3 text-[10.5px] text-[var(--ink-secondary)]">
+        <span class="inline-flex items-center gap-1"><span class="w-1.5 h-1.5 rounded-full bg-roseTea inline-block"></span>今日</span>
+        <span class="inline-flex items-center gap-1"><span class="w-1.5 h-1.5 rounded-full bg-amber-500 inline-block"></span>含公休</span>
+      </div>
+    </div>
+
+    <!-- 氣泡 ③：營業狀態摘要（資訊型：3.8s 輕柔自動淡出＋觸碰保活） -->
+    <div id="dateHoursStatusMenu" role="dialog" aria-label="當日營業與公休詳細狀態"
+      class="rb-dropdown-panel rb-header-popover p-3.5 space-y-2.5 text-[var(--ink-primary)]">
+      <div class="flex items-center justify-between gap-2 pb-2 border-b border-[var(--border-hairline)]">
+        <div class="flex items-center gap-2 min-w-0">
+          <span id="dateHoursPopoverDot" class="w-2.5 h-2.5 rounded-full bg-[var(--status-ok-dot)] shrink-0"></span>
+          <span id="dateHoursPopoverTitle" class="text-xs sm:text-sm font-bold text-[var(--ink-primary)] tracking-tight truncate">當日營業狀態</span>
+        </div>
+        <button type="button" onclick="closeAllCustomDropdowns()" aria-label="關閉狀態視窗"
+          class="rb-btn rb-ghost-icon-btn w-7 h-7 shrink-0">
+          <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18" /><path d="m6 6 12 12" /></svg>
+        </button>
+      </div>
+      <p id="dateHoursPopoverSummary" class="text-[11.5px] font-medium text-[var(--ink-secondary)] leading-relaxed px-0.5"></p>
+      <div id="dateHoursPopoverList" class="space-y-1.5 max-h-48 overflow-y-auto pr-0.5"></div>
+    </div>
+
+    <!-- 氣泡 ④：固定雙角色切換與原地改名（操作型：不自動消失；先選中才亮編輯筆） -->
+    <div id="roleSwitcherPopover" role="dialog" aria-label="選擇共編角色"
+      class="rb-dropdown-panel rb-header-popover p-3.5 space-y-2.5 text-[var(--ink-primary)]">
+      <div class="flex items-center justify-between gap-2">
+        <div class="min-w-0">
+          <p id="roleSwitcherHeading" class="text-xs font-bold text-[var(--ink-primary)] tracking-tight">切換共編角色</p>
+          <p id="roleOnboardingHint" class="text-[11px] text-[var(--ink-secondary)] mt-0.5 leading-snug">點選角色立即切換，選中後可點右側筆改名</p>
+        </div>
+        <button type="button" onclick="closeAllCustomDropdowns()" aria-label="關閉角色切換"
+          class="rb-btn rb-ghost-icon-btn w-7 h-7 shrink-0">
+          <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18" /><path d="m6 6 12 12" /></svg>
+        </button>
+      </div>
+      <div id="roleCardsGrid" class="rb-role-cards-grid"></div>
+      <div class="rb-role-nav-section pt-2.5 mt-1 border-t border-[var(--border-hairline)]">
+        <div class="flex items-center justify-between gap-2 mb-1.5">
+          <span class="text-[11px] font-bold text-[var(--ink-secondary)]">本機預設導航</span>
+          <span id="roleNavStatusHint" class="text-[10px] text-[var(--ink-muted)]">尚未選擇</span>
+        </div>
+        <div class="rb-role-nav-track lg-trough grid grid-cols-2 gap-1 p-[3px] rounded-[12px]" role="group" aria-label="本機預設導航地圖">
+          <button type="button" data-role-nav-provider="google" onclick="setNavProvider('google')" aria-pressed="false"
+            class="rb-role-nav-btn rb-btn">
+            <svg class="w-3.5 h-3.5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 10c0 4.993-5.539 10.193-7.399 11.799a1 1 0 0 1-1.202 0C9.539 20.193 4 14.993 4 10a8 8 0 0 1 16 0" /><circle cx="12" cy="10" r="3" /></svg>
+            <span>Google 地圖</span>
+          </button>
+          <button type="button" data-role-nav-provider="apple" onclick="setNavProvider('apple')" aria-pressed="false"
+            class="rb-role-nav-btn rb-btn">
+            <svg class="w-3.5 h-3.5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="3 11 22 2 13 21 11 13 3 11" /></svg>
+            <span>Apple 地圖</span>
+          </button>
+        </div>
+      </div>
+    </div>
+  </div><!-- /#headerPopoverPortal -->
+
+  <!-- 平板端常駐分頁切換器（Apple iOS 凹槽滑塊） -->
+  <nav id="mobileTabNav" aria-label="檢視切換" class="lg:hidden sticky top-0 z-20 bg-[var(--glass-bg)] backdrop-blur-md border-b border-[var(--border-hairline)] px-4 py-2 mt-4">
+    <div id="mobileTabSegmented" class="rb-segmented rb-ios-track grid grid-cols-2 gap-1">
+      <div id="mobileTabIndicator" class="rb-segmented-pill rb-ios-thumb"></div>
+      <button type="button" id="mobileTabListBtn" onclick="setMobileTab('list')"
+        class="rb-btn h-9 rounded-full text-xs font-semibold text-[var(--ink-primary)] flex items-center justify-center gap-2 cursor-pointer">
+        <span>站點清單</span>
+        <span id="mobileSpotCountBadge" class="px-1.5 py-0.5 rounded-full bg-[var(--accent-soft-bg)] text-[var(--accent-primary)] text-[11px] font-bold leading-none">0</span>
+      </button>
+      <button type="button" id="mobileTabMapBtn" onclick="setMobileTab('map')"
+        class="rb-btn h-9 rounded-full text-xs font-medium text-[var(--ink-secondary)] flex items-center justify-center gap-2 cursor-pointer">
+        <span>地圖與留言</span>
+      </button>
+    </div>
+  </nav>
+
+  <!-- 主要雙欄工作區：桌機雙欄／手機全螢幕地圖＋底部抽屜（內含綁定抽屜頂緣之附屬工具列） -->
+  <main id="mainWorkspace" class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 py-4 sm:py-6 grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+
+    <!-- 手機端 Full 態頂部地圖微暗遮罩（點擊優雅回落至 Half 態） -->
+    <div id="mobileSheetScrim" class="md:hidden" onclick="handleMobileSheetScrimClick()" aria-hidden="true"></div>
+
+    <!-- 左欄：約會地點清單（手機版自動轉化為 Z-30 三段式 Bottom Sheet：Peek / Half / Full） -->
+    <section id="spotListSection" data-detent="peek" class="lg:col-span-5 flex flex-col gap-4 rb-surface rb-spotlight rounded-[16px] p-4 sm:p-6">
+      <!-- 地圖層專屬浮動工具（右側單列垂直膠囊：縮放 ＋／－ 與 總覽／聚焦；停靠抽屜頂緣上方 14px，p ∈ [0.52, 0.78] 平滑淡出） -->
+      <div id="mobileMapFloatingTools" class="md:hidden" role="group" aria-label="地圖層輔助工具">
+        <div class="rb-map-float-capsule" role="group" aria-label="地圖縮放">
+          <button type="button" onclick="zoomInteractiveMap(1)" data-mobile-map-zoom="in" aria-label="放大地圖" title="放大地圖"
+            class="rb-btn rb-map-circle-tool">
+            <svg class="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M5 12h14" /><path d="M12 5v14" />
+            </svg>
+          </button>
+          <span class="rb-map-float-divider" aria-hidden="true"></span>
+          <button type="button" onclick="zoomInteractiveMap(-1)" data-mobile-map-zoom="out" aria-label="縮小地圖" title="縮小地圖"
+            class="rb-btn rb-map-circle-tool">
+            <svg class="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M5 12h14" />
+            </svg>
+          </button>
+        </div>
+        <div class="rb-map-float-capsule" role="group" aria-label="地圖視野切換">
+          <button type="button" onclick="fitAllMapMarkers()" data-map-view="overview" aria-label="全局預覽所有站點" title="全局預覽"
+            class="rb-btn rb-map-circle-tool">
+            <svg class="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M8 3H5a2 2 0 0 0-2 2v3" /><path d="M21 8V5a2 2 0 0 0-2-2h-3" />
+              <path d="M3 16v3a2 2 0 0 0 2 2h3" /><path d="M16 21h3a2 2 0 0 0 2-2v-3" />
+            </svg>
+          </button>
+          <span class="rb-map-float-divider" aria-hidden="true"></span>
+          <button type="button" id="mobileLocateUserBtn" onclick="locateUserOnceOnMap(this)" data-map-view="focus" aria-label="定位目前位置或聚焦站點" title="單次 GPS 定位 / 聚焦站點"
+            class="rb-btn rb-map-circle-tool is-active">
+            <svg class="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <circle cx="12" cy="12" r="3" />
+              <circle cx="12" cy="12" r="7" />
+              <path d="M12 2v3" /><path d="M12 19v3" /><path d="M2 12h3" /><path d="M19 12h3" />
+            </svg>
+          </button>
+        </div>
+      </div>
+
+      <!-- 底部抽屜本體（桌機 md:contents 透明無影響／手機純淨珍珠微霧抽屜） -->
+      <div id="mobileSheetSurface" class="md:contents">
+        <!-- ① 永久固定頂部標題列（下緣附 18px 柔焦羽化遮罩，防卡片硬裁切） -->
+        <div id="mobileSheetStickyTop" class="md:contents">
+          <div id="mobileSheetHandle" onclick="handleMobileSheetHeaderClick()" role="button" tabindex="0" aria-label="拖曳或點擊切換抽屜高度與喚醒操作列"
+            class="drawer-header md:hidden w-full flex flex-col items-center justify-center cursor-grab active:cursor-grabbing shrink-0">
+            <span id="mobileSheetGrabber" aria-hidden="true"></span>
+            <div class="w-full flex items-center justify-between gap-2 min-w-0">
+              <div class="min-w-0 flex-1">
+                <div class="flex items-center gap-1.5 min-w-0">
+                  <svg class="lg-icon w-3.5 h-3.5 shrink-0 text-[#B85D63]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M20 10c0 4.993-5.539 10.193-7.399 11.799a1 1 0 0 1-1.202 0C9.539 20.193 4 14.993 4 10a8 8 0 0 1 16 0" />
+                    <circle cx="12" cy="10" r="3" />
+                  </svg>
+                  <span id="mobileSheetSummaryText" class="font-bold text-[14px] leading-tight text-[var(--ink-l1)] tracking-[-0.02em] truncate">約會行程・0 個地點</span>
+                  <span id="mobileSheetSpotCount" class="sr-only">0</span>
+                </div>
+                <p id="mobileSheetSubtext">貼上 Google 或 Apple 地圖連結，開始規劃第一站</p>
+              </div>
+              <button type="button" id="mobileSheetHandleHint" onclick="event.stopPropagation(); handleMobileSheetDetentBtnClick()"
+                class="lg-btn-light-subtle cursor-pointer shrink-0">展開清單</button>
+            </div>
+          </div>
+        </div><!-- /#mobileSheetStickyTop -->
+
+        <!-- ② 永遠鎖死從標題列下緣到底端的獨立裁切舞台（內含純 GPU 1:1 物理推收頂部群組 ＋ 14px 頂部羽化捲動體） -->
+        <div id="mobileSheetBodyStage" class="drawer-stage md:contents">
+          <!-- 排序模式漸變冷暗景深幕：近處輕暗、向頂底漸濃（零 backdrop-filter，不攔截指標） -->
+          <div id="sortDepthScrim" class="md:hidden" aria-hidden="true"></div>
+          <!-- 夾層微光縫：操作列收起（.is-actions-tucked）時於標題欄下緣浮現，提示三顆主按鈕收納在標題列正後方 -->
+          <div id="mobileSheetTuckedRim" class="md:hidden" aria-hidden="true"></div>
+          <!-- 浮動於捲動區最上層的獨立純 GPU 覆蓋層（三顆主操作鈕 ＋ 極簡速度微縮液態膠囊指示器） -->
+          <div id="mobileSheetFloatHeader" class="md:hidden">
+            <div id="mobileSheetActionRowWrap">
+              <div id="mobileSheetActionRow" data-bar-mode="peek">
+                <button type="button" id="mobilePrimaryAddSpotBtn" onclick="openSpotModal()" aria-label="新增地點" title="新增約會地點"
+                  class="rb-btn rb-btn-primary lg-btn-gem rb-action-pill">
+                  <svg class="lg-icon w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M5 12h14" /><path d="M12 5v14" />
+                  </svg>
+                  <span class="morph-label">新增地點</span>
+                </button>
+                <button type="button" id="mobileOptimizeRouteBtn" onclick="optimizeRouteOrder()" aria-label="順路排程" title="鎖定第 1 個勾選站點為起點，自動排列最順路動線"
+                  class="rb-btn rb-btn-secondary lg-btn-light-primary rb-action-pill">
+                  <svg class="lg-icon w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <circle cx="6" cy="19" r="3" /><path d="M9 19h8.5a3.5 3.5 0 0 0 0-7h-11a3.5 3.5 0 0 1 0-7H15" /><circle cx="18" cy="5" r="3" />
+                  </svg>
+                  <span class="morph-label">順路排程</span>
+                </button>
+                <button type="button" id="mobilePrimaryNavBtn" onclick="openChainedRoute()" aria-label="開始導航" title="開啟多點導航路線"
+                  class="rb-btn rb-btn-ink lg-btn-dark rb-action-pill">
+                  <svg class="lg-icon w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <polygon points="3 11 22 2 13 21 11 13 3 11" />
+                  </svg>
+                  <span id="mobileDockNavLabel" class="morph-label"><span id="mobileDockNavPrefix">Google</span> 導航</span>
+                </button>
+
+                <!-- 歷史回憶專屬雙鍵操作列（>30 天歸檔行程自動切換） -->
+                <div id="mobileMemoryActionRow">
+                  <button type="button" id="memoryOverviewRouteBtn" onclick="fitAllMapMarkers('peek'); setMobileSheetDetent('peek');"
+                    class="rb-btn rb-btn-secondary lg-btn-light-primary text-[var(--ink-primary)]">
+                    <svg class="lg-icon w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                      <path d="M8 3H5a2 2 0 0 0-2 2v3" /><path d="M21 8V5a2 2 0 0 0-2-2h-3" />
+                      <path d="M3 16v3a2 2 0 0 0 2 2h3" /><path d="M16 21h3a2 2 0 0 0 2-2v-3" />
+                    </svg>
+                    <span>全路線一覽</span>
+                  </button>
+                  <button type="button" id="memoryCloneTripBtn" onclick="cloneTripAsNewRoom()"
+                    class="rb-btn rb-btn-primary lg-btn-gem">
+                    <svg class="lg-icon w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                      <rect width="14" height="14" x="8" y="8" rx="2" ry="2" /><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2" />
+                    </svg>
+                    <span>複製成新行程</span>
+                  </button>
+                </div>
+              </div>
+            </div>
+
+            <!-- 輕量雙字語意切換膠囊（清單｜詳情；維持 1:1 跟手滑動＋點擊切換雙入口） -->
+            <div id="mobileExpandedSegmentedNav" class="sheet-tabs">
+              <div id="mobileExpandedSegmented" role="tablist" aria-label="展開面板分頁切換" class="lg-dual-pill-hit">
+                <div class="lg-dual-pill-trough lg-trough" aria-hidden="true">
+                  <div id="mobileExpandedTabIndicator" class="lg-dual-pill-thumb" aria-hidden="true">
+                    <span class="rb-lens-glass" aria-hidden="true"></span>
+                  </div>
+                </div>
+                <button type="button" id="mobileExpandedTabListBtn" role="tab" aria-selected="true" aria-label="站點清單"
+                  onclick="handleMobileTabButtonClick('list')"
+                  class="lg-dual-pill-btn is-active cursor-pointer">
+                  <span>清單</span><span id="mobileTabSpotCount" class="sr-only">0</span>
+                </button>
+                <button type="button" id="mobileExpandedTabDetailBtn" role="tab" aria-selected="false" aria-label="地點詳情"
+                  onclick="handleMobileTabButtonClick('detail')"
+                  class="lg-dual-pill-btn cursor-pointer">
+                  <span>詳情</span>
+                </button>
+              </div>
+            </div>
+          </div><!-- /#mobileSheetFloatHeader -->
+
+          <!-- 一體化鎖死高度原生捲動體（靜態 padding-top: var(--action-bar-h) ＋ 14px 頂部永久漸層羽化遮罩） -->
+          <div id="mobileSheetScrollBody" class="sheet-scroll-body sheet-scroll-viewport md:contents">
+
+        <!-- 桌機透明 md:contents／手機左右水平滑動容器（分頁 1 站點清單 ⇄ 分頁 2 地點詳情，嚴格 100% 寬度對齊） -->
+        <div id="mobileSwipeViewport" class="md:contents">
+          <div id="mobileSwipeTrack" class="horizontal-track md:contents">
+            <div id="mobilePaneList" class="md:contents">
+        <!-- 桌機常駐／手機完整縱向站點清單容器 -->
+        <div id="mobileSheetExpandedBody" class="md:contents flex flex-col gap-4">
+          <div id="mobileExpandedListHeader" class="flex items-center justify-between gap-2 flex-wrap">
+          <div class="rb-expanded-title-group flex items-center gap-2">
+            <h2 class="font-bold text-base sm:text-lg text-cocoa tracking-tight leading-snug inline-flex items-center gap-1.5">
+              <svg class="w-4 h-4 shrink-0 text-[#D96B7E]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M20 10c0 4.993-5.539 10.193-7.399 11.799a1 1 0 0 1-1.202 0C9.539 20.193 4 14.993 4 10a8 8 0 0 1 16 0" />
+                <circle cx="12" cy="10" r="3" />
+              </svg>
+              <span>約會站點清單</span>
+            </h2>
+            <span id="spotCount" class="px-2 py-0.5 rounded-full bg-milk text-roseDeep text-xs font-bold border border-roseTea/20">0</span>
+          </div>
+          <div class="flex items-center gap-2">
+            <button type="button" id="optimizeRouteBtn" onclick="optimizeRouteOrder()" title="鎖定第 1 個勾選站點為起點，自動排列最順路動線"
+              class="rb-btn rb-btn-secondary h-9 px-3.5 rounded-full text-roseDeep text-xs font-bold cursor-pointer flex items-center gap-1.5 shrink-0">
+              <svg class="w-3.5 h-3.5 shrink-0 text-[#D96B7E]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9.937 15.5A2 2 0 0 0 8.5 14.063l-6.135-1.582a.5.5 0 0 1 0-.962L8.5 9.936A2 2 0 0 0 9.937 8.5l1.582-6.135a.5.5 0 0 1 .963 0L14.063 8.5A2 2 0 0 0 15.5 9.937l6.135 1.581a.5.5 0 0 1 0 .964L15.5 14.063a2 2 0 0 0-1.437 1.437l-1.582 6.135a.5.5 0 0 1-.963 0z" /></svg>
+              <span>順路排程</span>
+            </button>
+            <button type="button" onclick="openSpotModal()"
+              class="rb-desktop-add-spot-btn rb-btn rb-btn-primary h-9 px-4 rounded-full text-xs font-bold cursor-pointer flex items-center gap-1.5 shrink-0">
+              <svg class="w-3.5 h-3.5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14" /><path d="M12 5v14" /></svg>
+              <span>新增地點</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- 路線總距離與預估總移動時間摘要列（無框輕量內凹微霧槽） -->
+        <div id="routeDistanceSummaryBar" class="hidden rb-drawer rb-route-summary-trough px-3.5 py-2.5 text-xs text-cocoa flex items-center justify-between gap-2 flex-wrap">
+        </div>
+
+        <div id="spotList" class="flex flex-col gap-0 lg:max-h-[60vh] lg:overflow-y-auto lg:pr-1"></div>
+
+        <!-- 手機版清單底部：Apple iOS 凹槽滑塊（交通模式／導航偏好）與 Tier 3 純白描邊工具鈕 -->
+        <div id="mobileSheetFooterTools" class="md:hidden pt-3 mt-3 border-t border-[var(--border-hairline)] space-y-2.5">
+          <!-- 交通方式 iOS 凹槽滑塊 -->
+          <div id="mobileTravelModeSegmented" class="rb-segmented rb-ios-track grid grid-cols-3 items-center gap-0" role="group" aria-label="交通方式">
+            <div id="mobileTravelModeIndicator" class="rb-segmented-pill rb-ios-thumb"><span class="rb-lens-glass" aria-hidden="true"></span></div>
+            <button type="button" onclick="setTravelMode('transit')" data-mobile-mode="transit"
+              class="mobile-mode-btn rb-btn rounded-full text-xs font-semibold text-[var(--ink-primary)] cursor-pointer inline-flex items-center justify-center gap-1.5">
+              <svg class="w-3.5 h-3.5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="16" height="16" x="4" y="3" rx="2" /><path d="M4 11h16" /><path d="M12 3v8" /><path d="m8 19-2 3" /><path d="m18 22-2-3" /><path d="M8 15h.01" /><path d="M16 15h.01" /></svg>
+              <span>大眾運輸</span>
+            </button>
+            <button type="button" onclick="setTravelMode('walking')" data-mobile-mode="walking"
+              class="mobile-mode-btn rb-btn rounded-full text-xs font-medium text-[var(--ink-secondary)] cursor-pointer inline-flex items-center justify-center gap-1.5">
+              <svg class="w-3.5 h-3.5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 16v-2.38C4 11.5 2.97 10.5 3 8c.03-2.72 1.49-6 4.5-6C9.37 2 10 3.8 10 5.5c0 3.11-2 5.66-2 8.68V16a2 2 0 1 1-4 0Z" /><path d="M20 20v-2.38c0-2.12 1.03-3.12 1-5.62-.03-2.72-1.49-6-4.5-6C14.63 6 14 7.8 14 9.5c0 3.11 2 5.66 2 8.68V20a2 2 0 1 0 4 0Z" /></svg>
+              <span>步行</span>
+            </button>
+            <button type="button" onclick="setTravelMode('driving')" data-mobile-mode="driving"
+              class="mobile-mode-btn rb-btn rounded-full text-xs font-medium text-[var(--ink-secondary)] cursor-pointer inline-flex items-center justify-center gap-1.5">
+              <svg class="w-3.5 h-3.5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 17h2c.6 0 1-.4 1-1v-3c0-.9-.7-1.7-1.5-1.9C18.7 10.6 16 10 16 10s-1.3-1.4-2.2-2.3c-.5-.4-1.1-.7-1.8-.7H5c-.6 0-1.1.4-1.4.9l-1.4 2.9A3.7 3.7 0 0 0 2 12v4c0 .6.4 1 1 1h2" /><circle cx="7" cy="17" r="2" /><path d="M9 17h6" /><circle cx="17" cy="17" r="2" /></svg>
+              <span>開車</span>
+            </button>
+          </div>
+        </div>
+        <!-- 設計即引導：空狀態清楚引導貼上 Google / Apple 地圖連結 -->
+        <div id="emptySpotHint" class="hidden rb-card-enter rb-card-surface p-5 text-center rounded-[12px] border border-dashed border-roseTea/35 space-y-3">
+          <div class="w-11 h-11 mx-auto rounded-full bg-[#FBF0EE] border border-[#F2D8D5] flex items-center justify-center text-[#D96B7E]">
+            <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M20 10c0 4.993-5.539 10.193-7.399 11.799a1 1 0 0 1-1.202 0C9.539 20.193 4 14.993 4 10a8 8 0 0 1 16 0" />
+              <circle cx="12" cy="10" r="3" />
+            </svg>
+          </div>
+          <p class="text-sm sm:text-base font-bold text-cocoa tracking-tight">貼上 Google / Apple 地圖連結，開始第一站</p>
+          <div class="grid grid-cols-3 gap-2 text-left max-w-sm mx-auto">
+            <div class="rounded-[10px] bg-[#FBF0EE] p-2.5">
+              <div class="text-[10px] font-bold text-roseDeep tracking-wider">STEP 1</div>
+              <div class="text-xs font-bold text-cocoa mt-0.5">貼連結或店名</div>
+            </div>
+            <div class="rounded-[10px] bg-[#FBF0EE] p-2.5">
+              <div class="text-[10px] font-bold text-roseDeep tracking-wider">STEP 2</div>
+              <div class="text-xs font-bold text-cocoa mt-0.5">雙人投票排順</div>
+            </div>
+            <div class="rounded-[10px] bg-[#FBF0EE] p-2.5">
+              <div class="text-[10px] font-bold text-roseDeep tracking-wider">STEP 3</div>
+              <div class="text-xs font-bold text-cocoa mt-0.5">一鍵多點導航</div>
+            </div>
+          </div>
+          <button type="button" onclick="openSpotModal()"
+            class="rb-btn rb-btn-primary h-10 px-6 rounded-full text-xs font-bold cursor-pointer inline-flex items-center gap-1.5">
+            <svg class="w-3.5 h-3.5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14" /><path d="M12 5v14" /></svg>
+            <span>貼上連結開始第一站</span>
+          </button>
+        </div>
+        </div><!-- /#mobileSheetExpandedBody -->
+            </div><!-- /#mobilePaneList -->
+            <div id="mobilePaneDetail" class="md:hidden is-inactive-pane">
+              <div id="mobileDetailEmptyPlaceholder" class="hidden p-8 text-center space-y-3">
+                <div class="w-12 h-12 mx-auto rounded-full bg-[#FBF0EE] border border-[#F2D8D5] flex items-center justify-center text-[#D96B7E]">
+                  <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7.9 20A9 9 0 1 0 4 16.1L2 22Z" /></svg>
+                </div>
+                <p class="text-sm font-bold text-cocoa">尚未選擇約會站點</p>
+                <p class="text-xs text-latte leading-relaxed">向右滑回「站點清單」新增或點選站點，即可檢視店家詳情與雙人留言。</p>
+                <button type="button" onclick="setMobileExpandedPane('list')"
+                  class="rb-btn rb-btn-secondary h-10 px-5 rounded-full text-xs font-bold text-roseDeep cursor-pointer">
+                  ← 回到站點清單
+                </button>
+              </div>
+            </div><!-- /#mobilePaneDetail -->
+          </div><!-- /#mobileSwipeTrack -->
+        </div><!-- /#mobileSwipeViewport -->
+        </div><!-- /#mobileSheetScrollBody -->
+        </div><!-- /#mobileSheetBodyStage -->
+      </div><!-- /#mobileSheetSurface -->
+    </section>
+
+    <!-- 右欄：多點編號地圖預覽、店家資訊微卡片與雙人小留言 (7欄) -->
+    <section id="previewSection" class="hidden lg:flex lg:col-span-7 rb-surface rounded-[18px] overflow-hidden flex-col">
+      <div id="previewEmpty" class="hidden flex-1 flex-col items-center justify-center p-12 text-center text-[var(--ink-secondary)] rb-card-enter">
+        <div class="w-14 h-14 rounded-full bg-[var(--bg-canvas)] border border-[var(--border-hairline)] flex items-center justify-center text-[var(--accent-primary)] mb-4">
+          <svg class="w-6 h-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <circle cx="12" cy="12" r="10" /><polygon points="16.24 7.76 14.12 14.12 7.76 16.24 9.88 9.88 16.24 7.76" />
+          </svg>
+        </div>
+        <p class="font-bold text-base sm:text-lg text-[var(--ink-primary)] tracking-tight">點選左側任一站點，即可展開地圖與詳情</p>
+        <p class="text-xs mt-2 max-w-sm leading-relaxed">在這裡可以檢視互動編號地圖、店家電話地址與一週營業時間，也能和另一半留下討論筆記。</p>
+        <button type="button" onclick="setMobileTab('list'); openSpotModal();"
+          class="lg:hidden rb-btn rb-btn-primary mt-6 h-10 px-6 rounded-full text-xs font-semibold cursor-pointer">
+          新增約會地點
+        </button>
+      </div>
+
+      <div id="previewContent" class="flex-1 flex flex-col">
+        <!-- 互動地圖畫布（桌機居中 order-2／手機全螢幕 fixed z-1，預設保留 >= 65% 地圖視野） -->
+        <div class="rb-map-canvas-stage md:order-2 w-full h-72 sm:h-96 relative overflow-hidden">
+          <div id="interactiveMap" class="w-full h-full z-0"></div>
+          <div class="rb-map-inset-frame absolute inset-0 z-[400]"></div>
+          <div class="rb-map-desktop-controls rb-map-view-group absolute top-3.5 right-3.5 z-[1000]" role="group" aria-label="地圖視野切換">
+            <button type="button" onclick="fitAllMapMarkers()" data-map-view="overview" title="全局預覽所有站點"
+              class="rb-btn rb-map-view-btn">
+              <svg class="w-3.5 h-3.5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M8 3H5a2 2 0 0 0-2 2v3" /><path d="M21 8V5a2 2 0 0 0-2-2h-3" />
+                <path d="M3 16v3a2 2 0 0 0 2 2h3" /><path d="M16 21h3a2 2 0 0 0 2-2v-3" />
+              </svg>
+              <span>全覽</span>
+            </button>
+            <span class="rb-map-view-divider" aria-hidden="true"></span>
+            <button type="button" onclick="focusSelectedMapMarker()" data-map-view="focus" title="局部聚焦目前站點"
+              class="rb-btn rb-map-view-btn is-active">
+              <svg class="w-3.5 h-3.5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <circle cx="12" cy="12" r="3" />
+                <circle cx="12" cy="12" r="7" />
+                <path d="M12 2v3" /><path d="M12 19v3" /><path d="M2 12h3" /><path d="M19 12h3" />
+              </svg>
+              <span>聚焦</span>
+            </button>
+          </div>
+          <div id="mapLegendBar" class="rb-map-floating-card absolute bottom-4 left-4 z-[1000] px-3 py-2 rounded-[12px] text-[11px] text-cocoa font-semibold flex items-center gap-3 pointer-events-none">
+            <span class="flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full bg-cocoa inline-block"></span>檢視中</span>
+            <span class="flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full bg-roseTea inline-block"></span>已勾選</span>
+            <span class="hidden sm:inline font-normal text-latte">・點擊編號圖釘切換站點</span>
+          </div>
+          <!-- 統一暖粉設計語言之自訂地圖縮放膠囊（42x42＋Lucide plus/minus 向量圖示，stroke-width 1.75，#5C464B） -->
+          <div id="mapZoomControlGroup" class="rb-map-zoom-group absolute z-[1000]" role="group" aria-label="地圖縮放控制">
+            <button type="button" id="mapZoomInBtn" onclick="zoomInteractiveMap(1)" aria-label="放大地圖" title="放大地圖"
+              class="rb-btn rb-map-zoom-btn">
+              <svg class="w-[18px] h-[18px] shrink-0" viewBox="0 0 24 24" fill="none" stroke="#5C464B" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M5 12h14" />
+                <path d="M12 5v14" />
+              </svg>
+            </button>
+            <span class="rb-map-zoom-divider" aria-hidden="true"></span>
+            <button type="button" id="mapZoomOutBtn" onclick="zoomInteractiveMap(-1)" aria-label="縮小地圖" title="縮小地圖"
+              class="rb-btn rb-map-zoom-btn">
+              <svg class="w-[18px] h-[18px] shrink-0" viewBox="0 0 24 24" fill="none" stroke="#5C464B" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M5 12h14" />
+              </svg>
+            </button>
+          </div>
+        </div>
+
+        <!-- 詳情與留言面板（桌機 md:contents 原位排列 Header→Map→Comments；手機端唯一承載於底部抽屜分頁 2，徹底移除舊版獨立全螢幕彈窗） -->
+        <div id="desktopDetailHost" class="hidden md:contents">
+          <div id="spotDetailContent" class="md:contents">
+            <div id="previewHeaderBlock" class="md:order-1 relative z-20 p-4 sm:p-6 flex flex-col gap-2.5 bg-transparent">
+          <!-- 橫向滑動主角站點膠囊條（Level +2 正中央清澈液態折射框 ＋ 純 GPU 邊緣放大進場） -->
+          <div id="detailSpotRailWrap" class="detail-carousel-wrap">
+            <div class="detail-carousel-hero-frame" aria-hidden="true"></div>
+            <div id="detailSpotRail" class="detail-carousel-stage detail-spot-rail" role="tablist" aria-label="切換約會站點"></div>
+          </div>
+
+          <!-- 詳情主內容區（站點切換時播放克制 220ms 長尾滑行淡入轉場） -->
+          <div id="previewDetailAnimBody" class="flex flex-col gap-2.5 w-full min-w-0">
+          <!-- 精煉資訊與工具整合列（固定 36px 單行：分類膠囊 ＋ 營業時間膠囊 ＋ 編輯微鈕，投票者已整併進下方想去大按鈕） -->
+          <div class="rb-detail-meta-toolbar">
+            <div class="rb-detail-meta-left">
+              <span id="previewCategory" class="px-2.5 py-1 rounded-[10px] bg-[var(--bg-canvas)] text-[var(--ink-secondary)] text-[11px] sm:text-xs font-semibold leading-none inline-flex items-center gap-1 shrink-0">景點玩樂</span>
+              <span class="inline-flex items-center gap-1 min-w-0 flex-1">
+                <button type="button" id="previewOpeningHours" onclick="togglePreviewWeeklyHours()" title="點擊展開或收合完整一週營業時間"
+                  class="rb-btn px-2.5 py-1 rounded-full bg-amber-50 text-amber-800 border border-amber-200/80 text-[11px] sm:text-xs font-semibold cursor-pointer text-left leading-none inline-flex items-center gap-1 min-w-0 max-w-full">
+                  <span class="rb-hours-text-fade">營業時間讀取中</span>
+                </button>
+
+              </span>
+            </div>
+            <div class="rb-detail-meta-actions">
+              <button type="button" id="detailTitleEditBtn" onclick="event.stopPropagation(); openSpotActionMenu(event, null, 'detail')"
+                aria-haspopup="menu" aria-expanded="false" aria-label="地點更多操作" title="編輯或刪除此地點"
+                class="rb-detail-edit-btn rb-edit-only-tool lg-btn-light-subtle">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <circle cx="12" cy="12" r="1.25" fill="currentColor" /><circle cx="19" cy="12" r="1.25" fill="currentColor" /><circle cx="5" cy="12" r="1.25" fill="currentColor" />
+                </svg>
+              </button>
+            </div>
+          </div>
+
+          <!-- 可展開的一週營業時間抽屜（跨全寬顯示） -->
+          <div id="previewWeeklyHoursDrawer" class="hidden rb-drawer rb-card-surface p-3.5 rounded-[12px] text-xs text-cocoa"></div>
+
+          <!-- 投票與決策列上移（設計即引導：投票者直接整合進想去大按鈕，固定高度零跳位） -->
+          <div id="previewDecisionBlock" class="flex flex-col gap-2.5 pt-2.5">
+            <div id="previewMetaNoteGroup" class="hidden space-y-1.5">
+              <p id="previewNote" class="text-xs text-[var(--ink-secondary)] leading-relaxed"></p>
+            </div>
+
+            <!-- 對稱雙開關行動列（想去＋旅伴色點 ｜ 已納入／未納入；永久 DOM 結構零重寫 innerHTML） -->
+            <div id="previewActionGrid" class="grid grid-cols-2 gap-2.5">
+                <button type="button" id="menuVoteBtn" onclick="toggleMenuSpotVote()" aria-pressed="false" class="rb-btn rb-toggle-btn rb-toggle-off lg-btn-light-primary w-full min-w-0 h-11 px-3.5 rounded-[14px] text-xs font-semibold flex items-center justify-between gap-2 cursor-pointer whitespace-nowrap tabular-nums">
+                  <span class="inline-flex items-center gap-1.5 min-w-0">
+                    <span class="rb-toggle-icon-wrap" data-ripple-tone="accent">
+                      <span class="rb-toggle-ripple" aria-hidden="true"></span>
+                      <svg id="menuVoteSvg" class="rb-toggle-svg w-3.5 h-3.5 shrink-0 text-[var(--ink-secondary)]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <path id="menuVoteHeartPath" d="M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z" />
+                      </svg>
+                    </span>
+                    <span id="menuVoteLabel" class="shrink-0">想去</span>
+                  </span>
+                  <span id="menuVoteVotersInline" class="inline-flex items-center justify-end gap-1 min-w-[20px] shrink-0 text-[11.5px]"></span>
+                </button>
+                <button type="button" id="menuCheckBtn" onclick="toggleMenuSpotCheck()" aria-pressed="false" class="rb-btn rb-toggle-btn rb-toggle-off lg-btn-light-primary w-full min-w-0 h-11 px-3.5 rounded-[14px] text-xs font-semibold flex items-center justify-between gap-2 cursor-pointer whitespace-nowrap">
+                  <span class="inline-flex items-center gap-1.5 min-w-0">
+                    <span class="rb-toggle-icon-wrap" data-ripple-tone="ok">
+                      <span class="rb-toggle-ripple" aria-hidden="true"></span>
+                      <svg id="menuCheckSvg" class="rb-toggle-svg w-3.5 h-3.5 shrink-0 text-[var(--ink-secondary)]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <circle id="menuCheckCircle" cx="12" cy="12" r="10" fill="none" stroke="currentColor" />
+                        <path id="menuCheckTick" d="m8.8 12.2 2.2 2.2 4.3-4.6" stroke="#FFFFFF" stroke-width="2.1" opacity="0" />
+                      </svg>
+                    </span>
+                    <span id="menuCheckLabel">加入路線</span>
+                  </span>
+                  <span id="menuCheckSwitchTrack" class="rb-route-switch-track" aria-hidden="true"><span class="rb-route-switch-knob"></span></span>
+                </button>
+              </div>
+          </div>
+
+          <!-- 店家資訊摘要（去外框無縫化：5 塊純 CSS 光學玻璃磚＋柔化撥打鍵＋黑曜主 CTA／退讓次按鈕） -->
+          <div id="storeInfoMicroCard" class="rb-micro-panel flex flex-col gap-3">
+            <!-- 標頭列：單色 Lucide 商店圖示與定位精度徽章 -->
+            <div class="flex items-center justify-between gap-2 pb-1.5">
+              <div class="flex items-center gap-2 min-w-0">
+                <span class="rb-micro-icon-badge w-7 h-7 rounded-[9px] flex items-center justify-center text-[var(--accent-primary)] shrink-0">
+                  <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="m2 7 4.41-4.41A2 2 0 0 1 7.83 2h8.34a2 2 0 0 1 1.42.59L22 7" />
+                    <path d="M4 12v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8" />
+                    <path d="M15 22v-4a2 2 0 0 0-2-2h-2a2 2 0 0 0-2 2v4" />
+                    <path d="M2 7h20" />
+                    <path d="M22 7v3a2 2 0 0 1-2 2a2.7 2.7 0 0 1-1.59-.63.7.7 0 0 0-.82 0A2.7 2.7 0 0 1 16 12a2.7 2.7 0 0 1-1.59-.63.7.7 0 0 0-.82 0A2.7 2.7 0 0 1 12 12a2.7 2.7 0 0 1-1.59-.63.7.7 0 0 0-.82 0A2.7 2.7 0 0 1 8 12a2.7 2.7 0 0 1-1.59-.63.7.7 0 0 0-.82 0A2.7 2.7 0 0 1 4 12a2 2 0 0 1-2-2V7" />
+                  </svg>
+                </span>
+                <div id="microCardTitle" class="text-xs sm:text-sm font-bold text-[var(--ink-primary)] tracking-tight leading-tight truncate">店家資訊摘要</div>
+              </div>
+              <span id="microCardPrecisionBadge" class="px-2.5 py-1 rounded-[10px] text-[11px] font-bold shrink-0 leading-none inline-flex items-center gap-1">座標狀態</span>
+            </div>
+
+            <!-- 5 塊純 CSS 光學玻璃磚群組（零 backdrop-filter，極輕無影淺底墊托） -->
+            <div id="microCardBricksWell" class="rb-micro-bricks-well">
+              <!-- Apple Maps 固定指標橫帶：永遠 3 欄等寬（星等｜價位｜動線），1px 冷灰垂直髮絲線分隔，結構穩定不增減、不畸形拉伸（原地更新文字） -->
+              <div id="microCardMetaRow" class="rb-metric-band" role="group" aria-label="店家關鍵指標">
+                <div class="rb-metric-col" data-metric-col="rating">
+                  <div class="rb-metric-val">
+                    <svg class="rb-metric-star w-3.5 h-3.5 shrink-0" viewBox="0 0 24 24" fill="currentColor" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" aria-hidden="true"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2" /></svg>
+                    <span data-metric-val>—</span>
+                  </div>
+                  <div class="rb-metric-sub" data-metric-sub>—</div>
+                </div>
+                <div class="rb-metric-col" data-metric-col="price">
+                  <div class="rb-metric-val"><span data-metric-val>—</span></div>
+                  <div class="rb-metric-sub" data-metric-sub>依現場為主</div>
+                </div>
+                <div class="rb-metric-col" data-metric-col="route">
+                  <div class="rb-metric-val"><span data-metric-val>—</span></div>
+                  <div class="rb-metric-sub" data-metric-sub>—</div>
+                </div>
+              </div>
+
+              <!-- 完整地址列：單色地標圓標 ＋ 行政區主標題 ＋ 清洗後完整門牌街道副標 -->
+              <div id="microCardAddressRow" class="rb-micro-detail-tile rb-optical-brick lg-surface-quiet flex items-center gap-2.5 rounded-[12px] p-3">
+                <span class="rb-micro-icon-badge w-9 h-9 rounded-full flex items-center justify-center text-[var(--accent-primary)] shrink-0">
+                  <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 10c0 4.993-5.539 10.193-7.399 11.799a1 1 0 0 1-1.202 0C9.539 20.193 4 14.993 4 10a8 8 0 0 1 16 0" /><circle cx="12" cy="10" r="3" /></svg>
+                </span>
+                <div class="min-w-0 flex-1">
+                  <div id="microCardAddressDistrict" class="text-[10px] font-semibold tracking-wide text-[var(--ink-muted)] leading-none truncate">所在區域</div>
+                  <div id="microCardAddressText" class="block font-bold text-xs sm:text-sm text-[var(--ink-primary)] tracking-tight mt-1 leading-snug break-words"></div>
+                </div>
+              </div>
+
+              <!-- 第 5 塊靜態資訊磚：聯絡電話列（Level 0 安靜平貼資訊面 ＋ Tier 3 輕量水晶小鈕） -->
+              <div id="microCardPhoneRow" class="rb-micro-detail-tile rb-optical-brick lg-surface-quiet flex items-center justify-between gap-3 rounded-[12px] p-3">
+                <div class="flex items-center gap-2.5 min-w-0 flex-1">
+                  <span id="microCardPhoneIconWrap" class="rb-micro-icon-badge w-9 h-9 rounded-full flex items-center justify-center text-[var(--accent-primary)] shrink-0">
+                    <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                      <path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z" />
+                    </svg>
+                  </span>
+                  <div class="min-w-0 flex-1">
+                    <div class="text-[10px] font-semibold tracking-wide text-[var(--ink-muted)] leading-none">聯絡電話</div>
+                    <a id="microCardPhoneLink" href="#" class="block font-bold text-xs sm:text-sm text-[var(--ink-primary)] hover:text-[var(--accent-primary)] hover:underline font-mono tracking-tight truncate mt-1 tabular-nums">未提供電話</a>
+                  </div>
+                </div>
+                <div class="flex items-center gap-1.5 shrink-0">
+                  <a id="microCardDialBtn" href="#"
+                    class="rb-btn rb-dial-soft-btn lg-btn-light-subtle h-8 px-3.5 rounded-full text-[11px] font-semibold inline-flex items-center gap-1">
+                    <svg class="w-3 h-3 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z" /></svg>
+                    <span>撥打</span>
+                  </a>
+                  <button type="button" id="microCardCopyPhoneBtn" onclick="copyCurrentSpotPhone()"
+                    class="rb-btn lg-btn-light-subtle h-8 px-3 rounded-full text-[var(--ink-primary)] text-[11px] font-semibold cursor-pointer inline-flex items-center gap-1">
+                    <svg class="w-3 h-3 shrink-0 text-[var(--ink-secondary)]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="14" height="14" x="8" y="8" rx="2" ry="2" /><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2" /></svg>
+                    <span>複製</span>
+                  </button>
+                </div>
+              </div>
+            </div>
+
+            <!-- 雙圖資一鍵開啟（Tier 1 黑曜主 CTA vs. Tier 2 淺色水晶主鈕，全站 Inline SVG 箭頭） -->
+            <div id="microCardMapLinksRow" class="grid grid-cols-2 gap-2.5 pt-0.5">
+              <a id="previewExternalLink" href="#" target="_blank" rel="noopener noreferrer"
+                class="rb-btn rb-nav-link-hero lg-btn-dark h-11 px-3.5 rounded-[15px] text-xs font-semibold inline-flex items-center justify-center gap-1.5 whitespace-nowrap">
+                <svg class="lg-icon w-3.5 h-3.5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 10c0 4.993-5.539 10.193-7.399 11.799a1 1 0 0 1-1.202 0C9.539 20.193 4 14.993 4 10a8 8 0 0 1 16 0" /><circle cx="12" cy="10" r="3" /></svg>
+                <span>Google 地圖</span>
+                <svg class="lg-icon w-3 h-3 shrink-0 opacity-85" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 17 17 7" /><path d="M7 7h10v10" /></svg>
+              </a>
+              <a id="previewAppleLink" href="#" target="_blank" rel="noopener noreferrer"
+                class="rb-btn rb-nav-link-muted lg-btn-light-primary h-11 px-3.5 rounded-[15px] text-xs font-semibold inline-flex items-center justify-center gap-1.5 whitespace-nowrap">
+                <svg class="lg-icon w-3.5 h-3.5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="3 11 22 2 13 21 11 13 3 11" /></svg>
+                <span>Apple 地圖</span>
+                <svg class="lg-icon w-3 h-3 shrink-0 opacity-75" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 17 17 7" /><path d="M7 7h10v10" /></svg>
+              </a>
+            </div>
+
+            <!-- 店家資訊同步與補齊列（去灰底條，極簡無框狀態提示＋Tier 3 輕量水晶刷新鈕） -->
+            <div id="microCardFooterRow" class="flex items-center justify-between gap-2 px-0.5 pt-1 text-[11px] text-[var(--ink-secondary)]">
+              <div class="flex items-center gap-2 min-w-0">
+                <span id="microCardStatusDot" class="w-2 h-2 rounded-full bg-amber-400 shrink-0"></span>
+                <span id="microCardHintText" class="truncate">尚有店家資訊未補齊</span>
+              </div>
+              <button type="button" id="microCardRefreshBtn" onclick="retryCurrentSpotOpeningHours()"
+                class="rb-btn lg-btn-light-subtle text-[11px] font-semibold cursor-pointer inline-flex items-center gap-1 shrink-0 whitespace-nowrap">
+                <svg class="w-3 h-3 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8" /><path d="M21 3v5h-5" /><path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16" /><path d="M8 16H3v5" /></svg>
+                <span id="microCardRefreshBtnLabel">自動補抓</span>
+              </button>
+            </div>
+          </div>
+          </div><!-- /#previewDetailAnimBody -->
+        </div>
+
+        <!-- 雙人小留言區（Surface-1 透明基底，單色 Lucide message-circle 圖示＋膠囊送出按鈕） -->
+        <div class="md:order-3 p-4 sm:p-6 flex-1 flex flex-col bg-transparent">
+          <div class="flex items-center justify-between mb-3 gap-2">
+            <h4 class="text-sm font-bold text-cocoa tracking-tight flex items-center gap-1.5">
+              <svg class="w-4 h-4 shrink-0 text-[#D96B7E]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7.9 20A9 9 0 1 0 4 16.1L2 22Z" /></svg>
+              <span>雙人小留言</span>
+            </h4>
+            <span id="commentCountBadge" class="text-xs text-latte font-semibold shrink-0">0 則留言</span>
+          </div>
+
+          <div id="commentList" class="flex-1 max-h-40 sm:max-h-36 overflow-y-auto space-y-2 mb-4 pr-1 text-xs"></div>
+
+          <form onsubmit="addComment(event)" class="flex gap-2">
+            <div class="rb-field-wrap flex-1">
+              <input id="commentInput" type="text" maxlength="150" placeholder="輸入給另一半的備註留言..." required
+                class="rb-input w-full h-10 px-4 rounded-full bg-white border border-[var(--border-strong)] text-sm sm:text-xs" />
+            </div>
+            <button type="submit"
+              class="rb-btn rb-btn-ink h-10 px-5 rounded-full text-xs font-semibold cursor-pointer shrink-0">
+              送出
+            </button>
+          </form>
+        </div>
+          </div><!-- /#spotDetailContent -->
+        </div><!-- /#desktopDetailHost -->
+      </div>
+    </section>
+  </main>
+
+  <!-- 底部：多點路線串聯控制列（純淨暖白毛玻璃＋極細髮絲邊框） -->
+  <footer id="appFooter" class="bg-[var(--glass-bg)] backdrop-blur-md border-t border-[var(--border-hairline)] py-4 px-4 sm:px-6 mt-auto">
+    <div class="max-w-7xl mx-auto flex flex-col gap-4">
+      <div class="flex items-center gap-2 overflow-x-auto no-scrollbar pb-0.5 text-xs">
+        <span class="font-bold text-cocoa shrink-0 flex items-center gap-1.5">
+          <svg class="w-3.5 h-3.5 shrink-0 text-[#D96B7E]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="6" cy="19" r="3" /><path d="M9 19h8.5a3.5 3.5 0 0 0 0-7h-11a3.5 3.5 0 0 1 0-7H15" /><circle cx="18" cy="5" r="3" /></svg>
+          <span>路線：</span>
+        </span>
+        <div id="routeTimeline" class="flex items-center gap-2 text-cocoa">
+          <span class="text-latte">請勾選地點以建立串聯路線</span>
+        </div>
+      </div>
+
+      <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+        <div id="travelModeSegmented" class="rb-segmented rb-ios-track grid grid-cols-3 sm:flex items-center gap-0 w-full sm:w-auto">
+          <div id="travelModeIndicator" class="rb-segmented-pill rb-ios-thumb"><span class="rb-lens-glass" aria-hidden="true"></span></div>
+          <button type="button" onclick="setTravelMode('transit')" data-mode="transit"
+            class="mode-btn rb-btn h-8 px-3.5 rounded-full text-xs font-semibold text-[var(--ink-primary)] cursor-pointer inline-flex items-center justify-center gap-1.5">
+            <svg class="w-3.5 h-3.5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="16" height="16" x="4" y="3" rx="2" /><path d="M4 11h16" /><path d="M12 3v8" /><path d="m8 19-2 3" /><path d="m18 22-2-3" /><path d="M8 15h.01" /><path d="M16 15h.01" /></svg>
+            <span>大眾運輸</span>
+          </button>
+          <button type="button" onclick="setTravelMode('walking')" data-mode="walking"
+            class="mode-btn rb-btn h-8 px-3.5 rounded-full text-xs font-medium text-[var(--ink-secondary)] cursor-pointer inline-flex items-center justify-center gap-1.5">
+            <svg class="w-3.5 h-3.5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 16v-2.38C4 11.5 2.97 10.5 3 8c.03-2.72 1.49-6 4.5-6C9.37 2 10 3.8 10 5.5c0 3.11-2 5.66-2 8.68V16a2 2 0 1 1-4 0Z" /><path d="M20 20v-2.38c0-2.12 1.03-3.12 1-5.62-.03-2.72-1.49-6-4.5-6C14.63 6 14 7.8 14 9.5c0 3.11 2 5.66 2 8.68V20a2 2 0 1 0 4 0Z" /></svg>
+            <span>步行</span>
+          </button>
+          <button type="button" onclick="setTravelMode('driving')" data-mode="driving"
+            class="mode-btn rb-btn h-8 px-3.5 rounded-full text-xs font-medium text-[var(--ink-secondary)] cursor-pointer inline-flex items-center justify-center gap-1.5">
+            <svg class="w-3.5 h-3.5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 17h2c.6 0 1-.4 1-1v-3c0-.9-.7-1.7-1.5-1.9C18.7 10.6 16 10 16 10s-1.3-1.4-2.2-2.3c-.5-.4-1.1-.7-1.8-.7H5c-.6 0-1.1.4-1.4.9l-1.4 2.9A3.7 3.7 0 0 0 2 12v4c0 .6.4 1 1 1h2" /><circle cx="7" cy="17" r="2" /><path d="M9 17h6" /><circle cx="17" cy="17" r="2" /></svg>
+            <span>開車/騎車</span>
+          </button>
+        </div>
+
+        <div class="flex flex-wrap items-center gap-2 w-full sm:w-auto">
+          <!-- 偏好導航地圖 Apple iOS 凹槽滑塊（僅存於本機 localStorage） -->
+          <div id="navProviderSegmented" class="rb-segmented rb-ios-track grid grid-cols-2 sm:flex items-center gap-0 w-full sm:w-auto" role="group" aria-label="偏好導航地圖">
+            <div id="navProviderIndicator" class="rb-segmented-pill rb-ios-thumb"><span class="rb-lens-glass" aria-hidden="true"></span></div>
+            <button type="button" onclick="setNavProvider('google')" data-nav-provider="google"
+              class="nav-provider-btn rb-btn h-8 px-3 rounded-full text-xs font-semibold text-[var(--ink-primary)] cursor-pointer text-center whitespace-nowrap">
+              Google 地圖
+            </button>
+            <button type="button" onclick="setNavProvider('apple')" data-nav-provider="apple"
+              class="nav-provider-btn rb-btn h-8 px-3 rounded-full text-xs font-medium text-[var(--ink-secondary)] cursor-pointer text-center whitespace-nowrap">
+              Apple 地圖
+            </button>
+          </div>
+
+          <div class="grid grid-cols-2 sm:flex items-center gap-2 w-full sm:w-auto">
+            <button type="button" onclick="copyItineraryText()"
+              class="rb-btn rb-btn-secondary h-10 px-4 rounded-full text-xs font-semibold cursor-pointer inline-flex items-center justify-center gap-1.5 whitespace-nowrap">
+              <svg class="w-3.5 h-3.5 shrink-0 text-[var(--ink-secondary)]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="14" height="14" x="8" y="8" rx="2" ry="2" /><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2" /></svg>
+              <span>複製行程<span class="hidden sm:inline">文字</span></span>
+            </button>
+            <button type="button" onclick="openChainedRoute()"
+              class="rb-btn rb-btn-ink h-10 px-5 rounded-full text-xs font-semibold cursor-pointer inline-flex items-center justify-center gap-1.5 whitespace-nowrap">
+              <svg class="w-3.5 h-3.5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="3 11 22 2 13 21 11 13 3 11" /></svg>
+              <span id="desktopChainedRouteShortLabel" class="sm:hidden">開啟多點導航</span>
+              <span id="desktopChainedRouteLabel" class="hidden sm:inline">一鍵開啟 Google 地圖多點串聯路線</span>
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </footer>
+
+  <!-- 新增 / 編輯地點彈窗（一屏三區 × 進階微調手風琴 × 固定黏底列，z-[60]） -->
+  <div id="spotModal" class="rb-modal-backdrop fixed inset-0 items-center justify-center p-4 z-[60]" aria-hidden="true">
+    <div class="rb-modal-panel rounded-[20px] max-w-md w-full">
+      <!-- 固定頂部列（<= 48px，無 Emoji、無框圓形關閉鈕） -->
+      <div class="rb-spot-modal-header">
+        <h3 id="spotModalTitle" class="font-bold text-[15px] text-cocoa tracking-tight">新增地點</h3>
+        <button type="button" onclick="closeSpotModal()" aria-label="關閉視窗"
+          class="rb-btn rb-spot-modal-close">
+          <svg class="w-[18px] h-[18px]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M18 6 6 18" /><path d="m6 6 12 12" />
+          </svg>
+        </button>
+      </div>
+
+      <form id="spotModalForm" onsubmit="handleSaveSpot(event)">
+        <input type="hidden" id="editSpotId" value="" />
+        <input type="hidden" id="resolvedName" value="" />
+        <input type="hidden" id="resolvedUrl" value="" />
+        <input type="hidden" id="inputPlaceId" value="" />
+        <input type="hidden" id="inputSourceProvider" value="" />
+        <input type="hidden" id="inputCoords" value="" />
+        <input type="hidden" id="inputCoordSource" value="" />
+        <input type="hidden" id="inputWeeklyHoursJson" value="" />
+
+        <!-- 中間可捲動區（預設一屏完成零捲動，僅展開手風琴或候選清單時捲動） -->
+        <div id="spotModalScrollBody">
+          <!-- 區一：核心輸入列（Flex 內嵌結構：左側輸入框 flex:1 永不被截斷，右側固定水晶貼上鈕） -->
+          <div>
+            <label id="smartLocationLabel" for="inputSmartLocation" class="rb-modal-label">地點連結或店名</label>
+            <div class="rb-modal-input-flex lg-trough">
+              <input id="inputSmartLocation" type="text" required oninput="handleSmartLocationInput(this.value)" onpaste="handleSmartLocationPaste(event)"
+                placeholder="貼上 Google / Apple 地圖連結，或輸入店名"
+                class="rb-input-inline" />
+              <button type="button" id="modalPasteInlineBtn"
+                onclick="pasteFromClipboardToLocation(event)"
+                title="貼上最近一筆複製內容"
+                class="rb-btn rb-inline-input-btn lg-btn-light-subtle">
+                <svg class="w-3.5 h-3.5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <rect width="8" height="4" x="8" y="2" rx="1" ry="1" />
+                  <path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2" />
+                </svg>
+                <span>貼上</span>
+              </button>
+            </div>
+            <p id="parseHint" class="hidden text-[11px] text-latte mt-1.5 leading-relaxed"></p>
+
+            <!-- 已辨識精簡 2 行式預覽條（取代預設展開的 6 個輸入框） -->
+            <div id="modalResolvedPreviewCard" class="hidden" aria-live="polite">
+              <div class="flex items-center justify-between gap-2 min-w-0">
+                <span id="modalPreviewName" class="text-[13px] font-bold text-cocoa truncate"></span>
+                <span id="modalPreviewMeta" class="text-[11px] font-semibold text-[#A65258] shrink-0 whitespace-nowrap"></span>
+              </div>
+              <p id="modalPreviewSub" class="text-[11.5px] text-latte truncate leading-snug"></p>
+            </div>
+
+            <!-- 候選分店點選確認清單（AMBIGUOUS 時平滑展開） -->
+            <div id="candidatePickerBox" class="hidden rb-drawer rb-card-surface mt-2.5 rounded-[12px] p-3 space-y-2">
+              <div class="flex items-center justify-between gap-2">
+                <span id="candidatePickerTitle" class="text-xs font-bold text-roseDeep inline-flex items-center gap-1.5">
+                  <svg class="w-3.5 h-3.5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="8" /><path d="m21 21-4.3-4.3" /></svg>
+                  <span>找到多個相符分店，請點選確認</span>
+                </span>
+                <button type="button" onclick="clearCandidatePicker()"
+                  class="rb-btn rb-btn-ghost text-[11px] font-semibold text-latte hover:text-cocoa px-2 py-1 rounded-full cursor-pointer shrink-0">
+                  收合
+                </button>
+              </div>
+              <div id="candidatePickerList" class="space-y-1.5 max-h-48 overflow-y-auto pr-0.5"></div>
+            </div>
+
+            <!-- 多點路線匯入預覽（ROUTE 時平滑展開） -->
+            <div id="multiStopPreviewBox" class="hidden rb-drawer mt-2.5 rounded-[12px] bg-[#FDF5F4] border border-roseTea/25 p-3 space-y-2.5">
+              <div class="flex items-center justify-between gap-2">
+                <span id="multiStopPreviewTitle" class="text-xs font-bold text-roseDeep inline-flex items-center gap-1.5">
+                  <svg class="w-3.5 h-3.5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="6" cy="19" r="3" /><path d="M9 19h8.5a3.5 3.5 0 0 0 0-7h-11a3.5 3.5 0 0 1 0-7H15" /><circle cx="18" cy="5" r="3" /></svg>
+                  <span>多點路線預覽</span>
+                </span>
+                <button type="button" onclick="clearMultiStopMode(true)"
+                  class="rb-btn rb-btn-ghost px-2.5 py-1 rounded-full text-[11px] font-semibold text-latte hover:text-cocoa cursor-pointer">
+                  改為單點新增
+                </button>
+              </div>
+              <div id="multiStopPreviewList" class="space-y-1.5 max-h-44 overflow-y-auto pr-0.5"></div>
+              <p class="text-[11px] text-latte leading-relaxed">可勾選要匯入的站點或微調站名，點擊下方按鈕依序排入行程。</p>
+            </div>
+          </div>
+
+          <!-- 區二：Liquid Glass 雙模互動選擇器（單擊彈出 ＋ 按住 155ms / 垂直拖曳 >6px 上方避讓滑動選單） -->
+          <div class="rb-modal-quick-grid">
+            <div id="singleSpotCategoryWrap">
+              <label for="categoryPickerTrigger" class="rb-modal-label">分類</label>
+              <input type="hidden" id="inputCategory" value="景點玩樂" />
+              <button type="button" id="categoryPickerTrigger"
+                data-lg-picker="category" aria-haspopup="listbox" aria-expanded="false"
+                class="rb-btn rb-lg-picker-trigger lg-btn-light-subtle">
+                <span class="inline-flex items-center gap-1.5 min-w-0 truncate">
+                  <span id="categoryPickerIcon" class="inline-flex items-center justify-center shrink-0 text-[var(--accent-primary)]"></span>
+                  <span id="categoryPickerLabel" class="truncate">景點玩樂</span>
+                </span>
+                <svg class="rb-picker-chevron w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6" /></svg>
+              </button>
+            </div>
+            <div id="spotOrderWrap">
+              <label id="spotOrderLabel" for="spotOrderPickerTrigger" class="rb-modal-label">插入順序</label>
+              <input type="hidden" id="inputSpotOrder" value="0" />
+              <button type="button" id="spotOrderPickerTrigger"
+                data-lg-picker="order" aria-haspopup="listbox" aria-expanded="false"
+                class="rb-btn rb-lg-picker-trigger lg-btn-light-subtle">
+                <span id="spotOrderPickerLabel" class="truncate tabular-nums">第 1 站（最後）</span>
+                <svg class="rb-picker-chevron w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6" /></svg>
+              </button>
+            </div>
+          </div>
+
+          <!-- 區三：緊湊版約會筆記（2 行高度，min-height: 64px） -->
+          <div id="singleSpotNoteWrap">
+            <label for="inputNote" class="rb-modal-label">約會筆記 <span class="font-normal text-latte">（選填）</span></label>
+            <div class="rb-modal-input-box">
+              <textarea id="inputNote" rows="2" maxlength="200" placeholder="例如：必點提拉米蘇、記得訂位（選填）"
+                class="rb-input w-full min-h-[64px] px-3 py-2.5 text-[13px] text-cocoa leading-relaxed resize-none"></textarea>
+            </div>
+          </div>
+
+          <!-- 進階微調手風琴（預設完全收合：收納地址、當日營業時間、電話、價位、星等、評論數） -->
+          <div id="modalAdvancedAccordionWrap">
+            <button type="button" id="modalAdvancedToggleBtn" onclick="toggleModalAdvancedAccordion()"
+              aria-expanded="false" aria-controls="modalAdvancedAccordionBody"
+              class="rb-btn rb-adv-accordion-trigger lg-btn-light-subtle">
+              <span class="inline-flex items-center gap-1.5 min-w-0 truncate">
+                <svg class="w-3.5 h-3.5 shrink-0 text-[#A65258]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <line x1="21" x2="14" y1="4" y2="4" /><line x1="10" x2="3" y1="4" y2="4" />
+                  <line x1="21" x2="12" y1="12" y2="12" /><line x1="8" x2="3" y1="12" y2="12" />
+                  <line x1="21" x2="16" y1="20" y2="20" /><line x1="12" x2="3" y1="20" y2="20" />
+                  <line x1="14" x2="14" y1="2" y2="6" /><line x1="8" x2="8" y1="10" y2="14" /><line x1="16" x2="16" y1="18" y2="22" />
+                </svg>
+                <span class="truncate">微調地址、營業時間與店家資訊</span>
+              </span>
+              <span class="inline-flex items-center gap-1.5 shrink-0">
+                <span id="modalAdvancedAutoBadge" class="hidden text-[11px] font-semibold text-[#4F7A65]">已自動帶入</span>
+                <svg class="rb-adv-chevron w-3.5 h-3.5 shrink-0 text-[#A65258]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="m6 9 6 6 6-6" />
+                </svg>
+              </span>
+            </button>
+
+            <div id="modalAdvancedAccordionBody" class="lg-accordion-body" aria-hidden="true">
+              <div class="lg-accordion-clip">
+              <div class="lg-accordion-inner lg-trough rb-adv-inner-grid">
+                <!-- 第 1 列（全寬）：地點地址 -->
+                <div id="singleSpotAddressWrap">
+                  <div class="flex items-center justify-between mb-1.5 gap-2">
+                    <label for="inputAddress" class="text-[11.5px] font-semibold text-latte">地點地址</label>
+                    <span id="modalCoordBadge" class="hidden text-[10.5px] font-semibold px-2 py-0.5 rounded-full"></span>
+                  </div>
+                  <div class="rb-modal-input-box">
+                    <input id="inputAddress" type="text" maxlength="140" oninput="renderModalResolvedPreview()"
+                      placeholder="貼上連結自動擷取完整地址，亦可手動微調"
+                      class="rb-input w-full h-9 px-3 text-xs text-cocoa" />
+                  </div>
+                </div>
+
+                <!-- 第 2 列（全寬，Flex 內嵌重新抓取水晶鈕）：當日營業時間 -->
+                <div id="singleSpotHoursWrap">
+                  <label id="modalHoursLabel" for="inputOpeningHours" class="block text-[11.5px] font-semibold text-latte mb-1.5">當日營業時間</label>
+                  <div class="rb-modal-input-flex" style="min-height: 38px; padding: 3px 4px 3px 11px;">
+                    <input id="inputOpeningHours" type="text" maxlength="80" oninput="renderModalResolvedPreview()"
+                      placeholder="例：11:00–21:00 或 公休"
+                      class="rb-input-inline text-xs" style="height: 30px;" />
+                    <button type="button" onclick="manualFetchOpeningHours()" title="重新抓取營業時間與店家資訊"
+                      class="rb-btn rb-inline-input-btn lg-btn-light-subtle" style="height: 28px; min-height: 28px !important; font-size: 11px; padding: 0 9px !important;">
+                      <svg class="w-3 h-3 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8" /><path d="M21 3v5h-5" />
+                        <path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16" /><path d="M8 16H3v5" />
+                      </svg>
+                      <span>重新抓取</span>
+                    </button>
+                  </div>
+                  <p id="hoursHint" class="hidden text-[11px] text-latte mt-1"></p>
+                  <div id="modalWeeklyHoursPreview" class="hidden rb-drawer mt-2 p-3 rounded-[12px] bg-[#F7F5F2] border border-[#F2D8D5] text-xs text-cocoa"></div>
+                </div>
+
+                <!-- 第 3、4 列（雙欄 1:1 緊湊網格）：電話｜價位 ／ 星等｜評論數 -->
+                <div id="singleSpotMicroInfoWrap" class="space-y-2.5">
+                  <div class="rb-adv-two-col">
+                    <div>
+                      <label for="inputPhone" class="block text-[11.5px] font-semibold text-latte mb-1">店家電話</label>
+                      <div class="rb-modal-input-box">
+                        <input id="inputPhone" type="tel" maxlength="30" placeholder="例：04-2227-1927"
+                          class="rb-input w-full h-9 px-3 text-xs text-cocoa" />
+                      </div>
+                    </div>
+                    <div>
+                      <label for="inputPriceLevel" class="block text-[11.5px] font-semibold text-latte mb-1">消費價位</label>
+                      <div class="rb-modal-input-box">
+                        <input id="inputPriceLevel" type="text" maxlength="30" oninput="renderModalResolvedPreview()"
+                          placeholder="例：$$ 或 $200–400"
+                          class="rb-input w-full h-9 px-3 text-xs text-cocoa" />
+                      </div>
+                    </div>
+                  </div>
+                  <div class="rb-adv-two-col">
+                    <div>
+                      <label for="inputRating" class="block text-[11.5px] font-semibold text-latte mb-1">Google 星等</label>
+                      <div class="rb-modal-input-box">
+                        <input id="inputRating" type="text" maxlength="10" oninput="renderModalResolvedPreview()"
+                          placeholder="例：4.6"
+                          class="rb-input w-full h-9 px-3 text-xs text-cocoa" />
+                      </div>
+                    </div>
+                    <div>
+                      <label for="inputReviewCount" class="block text-[11.5px] font-semibold text-latte mb-1">評論數</label>
+                      <div class="rb-modal-input-box">
+                        <input id="inputReviewCount" type="text" maxlength="15" placeholder="例：1,280"
+                          class="rb-input w-full h-9 px-3 text-xs text-cocoa" />
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+              </div>
+            </div>
+          </div>
+        </div><!-- /#spotModalScrollBody -->
+
+        <!-- 固定黏底操作列（Sticky Footer：取消 Tier 2 淺色水晶主鈕 ｜ 加入行程 Tier 1 寶石珊瑚紅主鍵） -->
+        <div id="spotModalFooter">
+          <button type="button" onclick="closeSpotModal()"
+            class="rb-btn rb-modal-cancel-btn lg-btn-light-primary cursor-pointer">
+            取消
+          </button>
+          <button type="submit" id="saveSpotSubmitBtn"
+            class="rb-btn rb-btn-primary lg-btn-gem cursor-pointer">
+            加入行程
+          </button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- 原生 PWA share_target 極速匯入琉璃卡（不主動彈鍵盤、零雙層 Blur、120Hz Snappy Spring 進退場，z-[62]） -->
+  <div id="shareQuickImportModal" class="rb-modal-backdrop fixed inset-0 items-end sm:items-center justify-center z-[62]" role="dialog" aria-modal="true" aria-labelledby="qiSpotTitle" aria-hidden="true">
+    <div id="shareQuickImportPanel" class="rb-modal-panel rb-quick-import-panel w-full max-w-[420px]">
+      <!-- 頂部狀態列：標籤 ＋ 重複站點琥珀警示 ＋ 44px 觸控熱區關閉鈕 -->
+      <div class="rb-qi-top-bar">
+        <div class="flex items-center gap-2 min-w-0">
+          <span class="rb-qi-eyebrow">快速匯入</span>
+          <span id="qiDuplicateBadge" class="rb-qi-dup-pill rb-tint-amber hidden" role="status">
+            <svg class="w-3 h-3 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10" /><path d="M12 8v4" /><path d="M12 16h.01" /></svg>
+            <span>行程中已有此站</span>
+          </span>
+        </div>
+        <button type="button" onclick="closeShareQuickImport()" aria-label="關閉快速匯入"
+          class="rb-btn rb-qi-close-btn">
+          <svg class="w-[17px] h-[17px]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M18 6 6 18" /><path d="m6 6 12 12" />
+          </svg>
+        </button>
+      </div>
+
+      <!-- 解析飛行期間：柔和流光骨架（Shimmer） -->
+      <div id="qiSkeletonView" class="rb-qi-skeleton" aria-live="polite">
+        <div class="rb-qi-shimmer rb-qi-sk-title"></div>
+        <div class="rb-qi-sk-meta-row">
+          <div class="rb-qi-shimmer rb-qi-sk-pill-sm"></div>
+          <div class="rb-qi-shimmer rb-qi-sk-pill-md"></div>
+        </div>
+        <div class="rb-qi-shimmer rb-qi-sk-hours"></div>
+        <div class="rb-qi-sk-chips-row">
+          <div class="rb-qi-shimmer rb-qi-sk-chip"></div>
+          <div class="rb-qi-shimmer rb-qi-sk-chip"></div>
+          <div class="rb-qi-shimmer rb-qi-sk-chip"></div>
+          <div class="rb-qi-shimmer rb-qi-sk-chip"></div>
+        </div>
+      </div>
+
+      <!-- 資料落地後：Staggered Reveal（30ms 錯相淡入） -->
+      <div id="qiContentView" class="rb-qi-content hidden">
+        <!-- 上方資訊區：L1 智慧短名 ＋ Google 星等評論（tabular-nums）＋ 當日營業避雷燈號 -->
+        <div class="rb-qi-info-block" data-qi-stagger="0">
+          <h3 id="qiSpotTitle" class="rb-qi-title"></h3>
+          <div id="qiRatingRow" class="rb-qi-rating-row tabular-nums"></div>
+        </div>
+
+        <div class="rb-qi-hours-row tabular-nums" data-qi-stagger="1">
+          <span id="qiHoursDot" class="rb-hours-dot is-unknown" aria-hidden="true"></span>
+          <span id="qiHoursText" class="rb-qi-hours-text">未提供營業時間</span>
+        </div>
+
+        <p id="qiErrorNotice" class="rb-qi-error-trough hidden" data-qi-stagger="1"></p>
+
+        <!-- 中段快選區：可水平滑動薄切染色琉璃分類膠囊 -->
+        <div class="rb-qi-cat-section" data-qi-stagger="2">
+          <div id="qiCategoryStrip" class="rb-qi-cat-strip no-scrollbar" role="radiogroup" aria-label="快速選擇地點分類">
+            <button type="button" class="rb-btn rb-qi-cat-chip" data-qi-cat="咖啡甜點" role="radio" aria-checked="false" onclick="selectQuickImportCategory('咖啡甜點')">咖啡甜點</button>
+            <button type="button" class="rb-btn rb-qi-cat-chip" data-qi-cat="美食餐廳" role="radio" aria-checked="false" onclick="selectQuickImportCategory('美食餐廳')">美食餐廳</button>
+            <button type="button" class="rb-btn rb-qi-cat-chip" data-qi-cat="逛街散步" role="radio" aria-checked="false" onclick="selectQuickImportCategory('逛街散步')">逛街散步</button>
+            <button type="button" class="rb-btn rb-qi-cat-chip" data-qi-cat="景點玩樂" role="radio" aria-checked="false" onclick="selectQuickImportCategory('景點玩樂')">景點玩樂</button>
+            <button type="button" class="rb-btn rb-qi-cat-chip" data-qi-cat="其他地點" role="radio" aria-checked="false" onclick="selectQuickImportCategory('其他地點')">其他地點</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- 底部行動列：Tier 2 淺色水晶主鈕「取消」｜ Tier 1 寶石珊瑚紅主鈕「加入《行程名》」／「直接查看」 -->
+      <div id="qiActionRow" class="rb-qi-footer">
+        <button type="button" id="qiCancelBtn" onclick="closeShareQuickImport()"
+          class="rb-btn rb-qi-cancel-btn lg-btn-light-primary cursor-pointer">
+          取消
+        </button>
+        <button type="button" id="qiConfirmBtn" onclick="confirmShareQuickImport()" disabled
+          class="rb-btn rb-btn-primary lg-btn-gem rb-qi-confirm-btn cursor-pointer">
+          解析中...
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 共用 Liquid Glass 雙模互動選單（單擊展開 ＋ 按住 155ms / 垂直拖曳 >6px 上方避讓滑動選單，z-[86]） -->
+  <div id="lgScrubPickerBackdrop" onclick="closeLgScrubPicker()" aria-hidden="true"></div>
+  <div id="lgScrubPickerPopover" class="lg-shell-blur lg-scrub-popover" role="listbox" aria-hidden="true">
+    <div class="rb-lg-picker-stage">
+      <div id="lgScrubHighlightPill" class="lg-scrub-pill" aria-hidden="true"></div>
+      <div id="lgScrubPickerList" class="rb-lg-picker-list"></div>
+    </div>
+    <div id="lgScrubPickerHint" class="rb-lg-picker-hint"></div>
+  </div>
+
+  <!-- 獨立頂層站點「⋯」原地氣泡選單（脫離抽屜防雙層 Blur，編輯 / 刪除不跳頁） -->
+  <div id="spotActionMenuBackdrop" onclick="closeSpotActionMenu()" aria-hidden="true"></div>
+  <div id="spotActionMenuPopover" class="lg-shell-blur" role="menu" aria-label="站點操作選單" aria-hidden="true">
+    <button type="button" role="menuitem" onclick="handleSpotActionMenuEdit()" class="rb-spot-action-item rb-btn">
+      <svg class="w-3.5 h-3.5 shrink-0 text-[var(--ink-secondary)]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <path d="M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497z" />
+      </svg>
+      <span>編輯地點</span>
+    </button>
+    <span class="rb-spot-action-sep" aria-hidden="true"></span>
+    <button type="button" role="menuitem" onclick="handleSpotActionMenuDelete()" class="rb-spot-action-item is-danger rb-btn">
+      <svg class="w-3.5 h-3.5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <path d="M3 6h18" /><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6" /><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2" />
+      </svg>
+      <span>刪除地點</span>
+    </button>
+  </div>
+
+  <!-- 導航偏好方案 A：首次點擊導航詢問一次並寫入本機偏好（z-[64]） -->
+  <div id="navProviderPromptModal" class="rb-modal-backdrop fixed inset-0 items-end sm:items-center justify-center p-4 z-[64]" role="dialog" aria-modal="true" aria-labelledby="navPromptTitle" aria-hidden="true">
+    <div id="navProviderPromptPanel" class="rb-modal-panel rb-nav-prompt-panel max-w-sm w-full p-5 space-y-4">
+      <div class="flex items-start justify-between gap-2">
+        <div>
+          <h3 id="navPromptTitle" class="font-bold text-[15px] text-[var(--ink-primary)] tracking-tight">選擇預設導航地圖</h3>
+          <p class="text-xs text-[var(--ink-secondary)] mt-1 leading-relaxed">選一次即可記住，之後可在右上角角色選單隨時更改</p>
+        </div>
+        <button type="button" onclick="closeNavProviderPrompt()" aria-label="關閉選擇視窗"
+          class="rb-btn rb-spot-modal-close shrink-0">
+          <svg class="w-[18px] h-[18px]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18" /><path d="m6 6 12 12" /></svg>
+        </button>
+      </div>
+      <div class="grid grid-cols-2 gap-2.5">
+        <button type="button" onclick="chooseNavProviderFromPrompt('google')"
+          class="rb-btn lg-btn-light-primary h-12 px-3 rounded-[15px] text-xs font-bold text-[var(--ink-primary)] inline-flex items-center justify-center gap-1.5 cursor-pointer">
+          <svg class="w-4 h-4 shrink-0 text-[var(--accent-primary)]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 10c0 4.993-5.539 10.193-7.399 11.799a1 1 0 0 1-1.202 0C9.539 20.193 4 14.993 4 10a8 8 0 0 1 16 0" /><circle cx="12" cy="10" r="3" /></svg>
+          <span>Google 地圖</span>
+        </button>
+        <button type="button" onclick="chooseNavProviderFromPrompt('apple')"
+          class="rb-btn lg-btn-light-primary h-12 px-3 rounded-[15px] text-xs font-bold text-[var(--ink-primary)] inline-flex items-center justify-center gap-1.5 cursor-pointer">
+          <svg class="w-4 h-4 shrink-0 text-[var(--ink-primary)]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="3 11 22 2 13 21 11 13 3 11" /></svg>
+          <span>Apple 地圖</span>
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 頂部黑曜石動態島狀態引擎（Obsidian Dynamic Island：鎖定頂部安全區中央，z-index: 9999，外殼觸控穿透防誤擋） -->
+  <div id="statusMicroPill" class="lg-obsidian-island" data-island-engine="obsidian" data-tone="success" role="status" aria-live="polite">
+    <span id="statusMicroPillIcon" class="lg-island-icon" aria-hidden="true"></span>
+    <span id="statusMicroPillText"></span>
+    <button type="button" id="statusMicroPillActionBtn" class="rb-pill-action-btn hidden" onclick="event.stopPropagation(); handleStatusPillAction();">查看</button>
+    <span id="statusMicroPillProgress" class="lg-island-progress" aria-hidden="true"></span>
+  </div>
+
+  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-database-compat.js"></script>
+  <script type="module" src="./js/app.js"></script>
+</body>
+</html>

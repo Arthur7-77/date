@@ -1,0 +1,5 @@
+{
+  "name": "dp",
+  "pages_build_output_dir": "./"
+}
+

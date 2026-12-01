@@ -1,0 +1,1412 @@
+// ============================================================
+// 底部三段式空間抽屜模組（js/sheet.js — 零重排重寫版）
+// 1. 垂直展開零重排鐵律：拖曳與彈簧飛行每幀僅改 transform: translate3d(0, y, 0)
+//    絕不每幀改寫按鈕 width/flex-basis；改由門檻狀態 data-bar-mode 觸發單次彈性變形
+// 2. 低頻軌（<= 60Hz）驅動抽屜空間景深：霧幕 opacity 0 -> 0.14 ＋ 頂欄 scale(1 -> 0.96)
+// 3. 嚴格 6px 軸向與區域仲裁（讓位地圖／詳情輪播／≡ 手風琴拖曳把手）
+// 4. 1:1 跟手左右切頁 ＋ Liquid Glass 水滴滑塊液態拉長變形 ＋ 雙頁各自保留 scrollTop
+// ============================================================
+
+import {
+  HEAVY_SPRING,
+  SNAPPY_SPRING,
+  applyRubberBand,
+  createSpringDriver,
+  createLowFreqThrottle,
+  createVelocityTracker,
+  setMotionBusy,
+  prefersReducedMotion,
+  triggerHaptic,
+  isReorderLocked
+} from './vrr-physics.js';
+
+export { applyRubberBand };
+
+export const SHEET_PHYSICS = {
+  sheetHeightRatio: 0.92,
+  skirtPx: 64,
+  halfOffsetRatio: 0.46,
+  peekRatio: 0.20,
+  peekMinPx: 158,
+  peekMaxPx: 178,
+  paneGutterPx: 18,
+  stiffness: HEAVY_SPRING.stiffness,
+  damping: HEAVY_SPRING.damping,
+  paneStiffness: SNAPPY_SPRING.stiffness,
+  paneDamping: SNAPPY_SPRING.damping,
+  maxVelocityPxPerSec: 2300,
+  settlePosEps: 0.2,
+  settleVelEps: 0.5,
+  rubberBandK: 0.0045,
+  momentumMs: 220,
+  tinyDragPx: 20,
+  tinyVyThreshold: 0.22,
+  strongUpVy: -1.05,
+  strongDownVy: 1.15,
+  halfDeadzoneRatio: 0.22
+};
+
+const clamp01 = (v) => (v < 0 ? 0 : v > 1 ? 1 : v);
+const smoothstep = (t) => {
+  const c = clamp01(t);
+  return c * c * (3 - 2 * c);
+};
+
+export function resolveTargetSheetDetent(currentY, vy, startDetent, metrics, startY) {
+  const m = metrics;
+  const v = Number(vy) || 0;
+  const originY = typeof startY === 'number'
+    ? startY
+    : (startDetent === 'full' ? m.yFull : (startDetent === 'half' ? m.yHalf : m.yPeek));
+  const dragDelta = currentY - originY;
+  const projectedY = currentY + v * SHEET_PHYSICS.momentumMs;
+
+  if (startDetent === 'peek') {
+    if (dragDelta > -SHEET_PHYSICS.tinyDragPx && v > -SHEET_PHYSICS.tinyVyThreshold) return 'peek';
+    if (currentY <= m.midUpper || projectedY <= m.midUpper || v <= SHEET_PHYSICS.strongUpVy) return 'full';
+    return 'half';
+  }
+  if (startDetent === 'full') {
+    if (dragDelta < SHEET_PHYSICS.tinyDragPx && v < SHEET_PHYSICS.tinyVyThreshold) return 'full';
+    if (currentY >= m.midLower || projectedY >= m.midLower || v >= SHEET_PHYSICS.strongDownVy) return 'peek';
+    return 'half';
+  }
+  const upperThreshold = m.yHalf - (m.yHalf - m.yFull) * SHEET_PHYSICS.halfDeadzoneRatio;
+  const lowerThreshold = m.yHalf + (m.yPeek - m.yHalf) * SHEET_PHYSICS.halfDeadzoneRatio;
+  if (projectedY < upperThreshold) return 'full';
+  if (projectedY > lowerThreshold) return 'peek';
+  return 'half';
+}
+
+export function createBottomSheetController(deps) {
+  const hooks = deps || {};
+
+  // 外部回呼（渲染、地圖等）丟錯時只記錄，絕不打斷彈簧開合與切頁回呼鏈（避免抽屜卡在半途、按鈕停在變形一半）
+  function callHook(name, ...args) {
+    const fn = hooks[name];
+    if (typeof fn !== 'function') return undefined;
+    try {
+      return fn(...args);
+    } catch (err) {
+      console.error('[sheet] hook ' + name + ' 失敗', err);
+      return undefined;
+    }
+  }
+  let detent = 'peek';
+  let progress = 0;
+  let currentY = 0;
+  let expandedPane = 'list';
+  let paneProgress = 0;
+  let lastBarMode = '';
+  const savedScrollTop = { list: 0, detail: 0 };
+  let suppressNextClick = false;
+  let hintSwapTimer = null;
+  let cachedSafeAreaBottomPx = 0;
+  let cachedBasePeekVisiblePx = 192;
+  let cachedFloatHeaderH = 96;
+  let lastResizeW = 0;
+  let lastResizeH = 0;
+  let nodes = null;
+
+  const spring = createSpringDriver({
+    stiffness: SHEET_PHYSICS.stiffness,
+    damping: SHEET_PHYSICS.damping,
+    maxVelocityPxPerSec: SHEET_PHYSICS.maxVelocityPxPerSec,
+    settlePosEps: SHEET_PHYSICS.settlePosEps,
+    settleVelEps: SHEET_PHYSICS.settleVelEps,
+    motionToken: 'sheet-spring'
+  });
+
+  const paneSpring = createSpringDriver({
+    stiffness: SHEET_PHYSICS.paneStiffness,
+    damping: SHEET_PHYSICS.paneDamping,
+    mass: 1,
+    maxVelocityPxPerSec: 18,
+    settlePosEps: 0.001,
+    settleVelEps: 0.01,
+    tailDownshiftVelPxPerSec: 0.35,
+    motionToken: 'pane-spring'
+  });
+
+  function isMobileViewport() {
+    return window.innerWidth < 768;
+  }
+
+  function getNodes() {
+    if (nodes && nodes.sheet && nodes.sheet.isConnected) return nodes;
+    const sheet = document.getElementById('spotListSection');
+    const surface = document.getElementById('mobileSheetSurface');
+    const stickyTop = document.getElementById('mobileSheetStickyTop');
+    const bodyStage = document.getElementById('mobileSheetBodyStage');
+    const floatHeader = document.getElementById('mobileSheetFloatHeader');
+    const scrim = document.getElementById('mobileSheetScrim');
+    const header = document.getElementById('appHeader');
+    const headerFrost = document.getElementById('headerDepthFrost');
+    const mapStage = document.querySelector('#previewSection .rb-map-canvas-stage');
+    const tools = document.getElementById('mobileMapFloatingTools');
+    const handle = document.getElementById('mobileSheetHandle');
+    const grabber = document.getElementById('mobileSheetGrabber');
+    const hint = document.getElementById('mobileSheetHandleHint');
+    const scrollBody = document.getElementById('mobileSheetScrollBody');
+    const actionRow = document.getElementById('mobileSheetActionRow');
+    nodes = { sheet, surface, stickyTop, bodyStage, floatHeader, scrim, header, headerFrost, mapStage, tools, handle, grabber, hint, scrollBody, actionRow };
+    return nodes;
+  }
+
+  let mapFrozenState = false;
+  function setMapFrozen(frozen) {
+    const next = Boolean(frozen);
+    if (mapFrozenState === next) return;
+    mapFrozenState = next;
+    document.body.classList.toggle('is-map-frozen', next);
+    callHook('onMapFreezeChange', next);
+  }
+
+  function measureSafeAreaBottomPx() {
+    let probe = document.getElementById('iosSafeAreaBottomProbe');
+    if (!probe && document.body) {
+      probe = document.createElement('div');
+      probe.id = 'iosSafeAreaBottomProbe';
+      probe.style.cssText = 'position:fixed;bottom:0;left:0;width:0;height:env(safe-area-inset-bottom,0px);pointer-events:none;visibility:hidden;z-index:-1;';
+      document.body.appendChild(probe);
+    }
+    const h = probe ? Math.round(probe.getBoundingClientRect().height || 0) : 0;
+    cachedSafeAreaBottomPx = h > 0 && h < 80 ? h : 0;
+    return cachedSafeAreaBottomPx;
+  }
+
+  function refreshMetrics() {
+    measureSafeAreaBottomPx();
+    const n = getNodes();
+    const measuredH = n.floatHeader && n.floatHeader.offsetHeight > 40
+      ? Math.round(n.floatHeader.offsetHeight)
+      : 96;
+    cachedFloatHeaderH = measuredH;
+    if (n.bodyStage) {
+      n.bodyStage.style.setProperty('--action-bar-h', `${measuredH}px`);
+    }
+    const handleH = n.handle ? n.handle.offsetHeight : 0;
+    if (handleH > 0 && measuredH > 0) {
+      cachedBasePeekVisiblePx = Math.max(
+        SHEET_PHYSICS.peekMinPx,
+        Math.min(SHEET_PHYSICS.peekMaxPx, Math.round(handleH + measuredH + 4))
+      );
+    } else {
+      cachedBasePeekVisiblePx = Math.max(
+        SHEET_PHYSICS.peekMinPx,
+        Math.min(SHEET_PHYSICS.peekMaxPx, Math.round((window.innerHeight || 812) * SHEET_PHYSICS.peekRatio))
+      );
+    }
+    lowFreqDepthAndBar.reset();
+    syncFloatHeaderPosition(0);
+  }
+
+  function getDetentMetrics() {
+    const vh = Math.max(480, window.innerHeight || 812);
+    const sheetHeight = Math.round(vh * SHEET_PHYSICS.sheetHeightRatio);
+    const peekVisibleHeight = cachedBasePeekVisiblePx + cachedSafeAreaBottomPx;
+    const yFull = 0;
+    const yHalf = Math.round(sheetHeight * SHEET_PHYSICS.halfOffsetRatio);
+    const yPeek = Math.max(yHalf + 80, Math.round(sheetHeight - peekVisibleHeight));
+    return {
+      vh,
+      sheetHeight,
+      peekVisibleHeight,
+      peekVisible: peekVisibleHeight,
+      yFull,
+      yHalf,
+      yPeek,
+      midUpper: (yFull + yHalf) / 2,
+      midLower: (yHalf + yPeek) / 2,
+      halfVisible: Math.max(180, sheetHeight - yHalf)
+    };
+  }
+
+  function getDetentY(targetDetent, metrics) {
+    const m = metrics || getDetentMetrics();
+    if (targetDetent === 'full') return m.yFull;
+    if (targetDetent === 'half') return m.yHalf;
+    return m.yPeek;
+  }
+
+  function computeProgressFromY(y, metrics) {
+    const m = metrics || getDetentMetrics();
+    if (y >= m.yHalf) {
+      const span = Math.max(1, m.yPeek - m.yHalf);
+      return Math.max(0, Math.min(0.5, 0.5 * (1 - (y - m.yHalf) / span)));
+    }
+    const span = Math.max(1, m.yHalf - m.yFull);
+    return Math.max(0.5, Math.min(1, 0.5 + 0.5 * (1 - (y - m.yFull) / span)));
+  }
+
+  // 60Hz 分頻軌：僅負責具 contain: layout style 隔離的 --drawer-p 三顆行動鈕變形
+  const lowFreqDepthAndBar = createLowFreqThrottle((pClamped) => {
+    if (!isMobileViewport()) return;
+    const n = getNodes();
+    if (n.actionRow) {
+      const pLow = clamp01(pClamped / 0.5);
+      const pHigh = clamp01((pClamped - 0.5) / 0.5);
+      n.actionRow.style.setProperty('--drawer-p', pClamped.toFixed(4));
+      n.actionRow.style.setProperty('--drawer-p-low', pLow.toFixed(4));
+      n.actionRow.style.setProperty('--drawer-p-high', pHigh.toFixed(4));
+      const nextMode = pClamped < 0.25 ? 'peek' : (pClamped < 0.76 ? 'half' : 'full');
+      if (nextMode !== lastBarMode) {
+        lastBarMode = nextMode;
+        n.actionRow.setAttribute('data-bar-mode', nextMode);
+      }
+    }
+  }, { minIntervalMs: 16.6, minDelta: 0.002 });
+
+  // 120Hz 滿血主軌：抽屜本體、背景地圖景深、頂欄預模糊與 1:1 剛性推收操作群組（僅彈簧飛行時疊加 ±3.5px Follow-Through）
+  let lastRenderFrameY = 0;
+  let lastRenderFrameTs = 0;
+  let floatFollowThroughY = 0;
+  let isDrawerSpringFlying = false;
+
+  function renderHighFreqFrame(yPx, metrics, forceLowFreq) {
+    const m = metrics || getDetentMetrics();
+    const clampedY = Number(yPx) || 0;
+    const now = performance.now();
+    const dt = Math.max(4, now - lastRenderFrameTs);
+    const instVy = lastRenderFrameTs > 0 ? (clampedY - lastRenderFrameY) / dt : 0;
+    lastRenderFrameY = clampedY;
+    lastRenderFrameTs = now;
+
+    const p = computeProgressFromY(clampedY, m);
+    currentY = clampedY;
+    progress = p;
+
+    // 操作群組不再逐幀位移：改由 #mobileSheetSurface.is-actions-tucked 單一狀態 class 驅動 CSS 過渡（見 setActionsTucked）
+    floatFollowThroughY = 0;
+    const n = getNodes();
+    if (n.sheet) {
+      n.sheet.style.transform = `translate3d(0, ${clampedY.toFixed(2)}px, 0)`;
+      n.sheet.classList.toggle('is-full-zone', clampedY <= m.midUpper);
+    }
+
+    // 背景地圖景深（微淡霧幕 0 -> 0.14）與頂欄微幅後退（scale 1 -> 0.96）
+    if (isMobileViewport()) {
+      const mP = smoothstep(clamp01((p - 0.5) / 0.5));
+      if (n.mapStage) {
+        const mapScale = 1 - 0.08 * mP;
+        const mapY = -8 * mP;
+        n.mapStage.style.transform = `translate3d(0, ${mapY.toFixed(2)}px, 0) scale(${mapScale.toFixed(4)})`;
+      }
+      if (n.scrim) {
+        n.scrim.style.opacity = (0.14 * mP).toFixed(3);
+        n.scrim.style.pointerEvents = p > 0.72 ? 'auto' : 'none';
+      }
+      if (n.header && !document.body.classList.contains('is-modal-depth-active')) {
+        const headerScale = 1 - 0.04 * mP;
+        n.header.style.transform = mP > 0.002
+          ? `scale(${headerScale.toFixed(4)})`
+          : 'scale(1)';
+      }
+      if (n.headerFrost) {
+        n.headerFrost.style.opacity = mP.toFixed(3);
+      }
+      if (n.surface) {
+        n.surface.classList.toggle('is-full-lifted', mP > 0.65);
+      }
+    }
+
+    if (n.tools) {
+      if (p <= 0.52) {
+        n.tools.style.opacity = '1';
+        n.tools.style.transform = 'translate3d(0, 0, 0) scale(1)';
+        n.tools.classList.remove('is-hidden-tools');
+      } else {
+        const rawU = Math.min(1, (p - 0.52) / 0.26);
+        const easedU = 1 - (1 - rawU) * (1 - rawU);
+        n.tools.style.opacity = Math.max(0, 1 - easedU).toFixed(3);
+        n.tools.style.transform = `translate3d(0, ${(easedU * 6).toFixed(2)}px, 0) scale(${(1 - easedU * 0.08).toFixed(3)})`;
+        n.tools.classList.toggle('is-hidden-tools', rawU > 0.35);
+      }
+    }
+
+    if (n.grabber) {
+      const overTop = clampedY < m.yFull ? Math.min(1, (m.yFull - clampedY) / 28) : 0;
+      if (overTop > 0.005) {
+        n.grabber.style.transform = `scaleX(${(1 + 0.12 * overTop).toFixed(4)})`;
+      } else {
+        n.grabber.style.transform = '';
+      }
+    }
+
+    if (forceLowFreq) {
+      lowFreqDepthAndBar.emit(p, true);
+    }
+    return p;
+  }
+
+  function updateScrollPadding(targetDetent, metrics) {
+    const n = getNodes();
+    if (!n.scrollBody) return;
+    if (targetDetent === 'half' && isMobileViewport()) {
+      const m = metrics || getDetentMetrics();
+      n.scrollBody.style.setProperty('--sheet-scroll-pad', `${Math.round(m.yHalf)}px`);
+    } else {
+      n.scrollBody.style.removeProperty('--sheet-scroll-pad');
+    }
+    if (targetDetent === 'peek') {
+      n.scrollBody.scrollTop = 0;
+    }
+    syncScrollHairline();
+  }
+
+  let detailSwipeScrollPinY = 0;
+  let lastSwipeHalfSide = 0;
+  let lastFullOpenFactor = 0;
+  let lastTabScrollTop = 0;
+  let lastEffectivePush = 0;
+  let lastFloatBackOp = 0;
+  let scrollToTopRafId = 0;
+  let scrollGuideTimer = null;
+  let scrollAnimToken = 0;
+
+  function cancelScrollToTop() {
+    scrollAnimToken++;
+    if (scrollGuideTimer) {
+      clearTimeout(scrollGuideTimer);
+      scrollGuideTimer = null;
+    }
+    if (scrollToTopRafId) {
+      cancelAnimationFrame(scrollToTopRafId);
+      scrollToTopRafId = 0;
+    }
+  }
+
+  // 純物理平滑捲動（120Hz 高阻尼四次方減速；向下指引即時觸發摺疊動畫；向上回對齊資訊卡不誤彈操作列；0ms 觸控打斷）
+  function smoothScrollTo(targetTop, options) {
+    const n = getNodes();
+    if (!n.scrollBody) return;
+    cancelScrollToTop();
+    const opts = options || {};
+    const maxScroll = Math.max(0, n.scrollBody.scrollHeight - n.scrollBody.clientHeight);
+    const destTop = Math.max(0, Math.min(maxScroll, Math.round(Number(targetTop) || 0)));
+    const startTop = n.scrollBody.scrollTop;
+    const dist = destTop - startTop;
+    const suppressUnfold = Boolean(opts.keepTucked && dist < 0 && destTop > 28);
+
+    const syncFrame = () => {
+      if (suppressUnfold) resetTuckTracking();
+      syncScrollHairline();
+    };
+
+    if (Math.abs(dist) <= 1.5) {
+      n.scrollBody.scrollTop = destTop;
+      savedScrollTop[expandedPane] = destTop;
+      syncFrame();
+      return;
+    }
+    if (prefersReducedMotion()) {
+      n.scrollBody.scrollTop = destTop;
+      savedScrollTop[expandedPane] = destTop;
+      if (destTop > 28 && detent !== 'peek') setActionsTucked(true);
+      else if (destTop <= 12) setActionsTucked(false);
+      syncFrame();
+      return;
+    }
+
+    const myToken = scrollAnimToken;
+    const duration = typeof opts.duration === 'number'
+      ? opts.duration
+      : Math.min(420, Math.max(220, 180 + Math.abs(dist) * 0.45));
+    const startTs = performance.now();
+    const step = (now) => {
+      if (myToken !== scrollAnimToken) return;
+      const t = clamp01((now - startTs) / duration);
+      const eased = 1 - Math.pow(1 - t, 4);
+      const nextTop = startTop + dist * eased;
+      n.scrollBody.scrollTop = nextTop;
+      savedScrollTop[expandedPane] = nextTop;
+      syncFrame();
+      if (t < 1 && Math.abs(n.scrollBody.scrollTop - destTop) > 0.6) {
+        scrollToTopRafId = requestAnimationFrame(step);
+      } else {
+        scrollToTopRafId = 0;
+        n.scrollBody.scrollTop = destTop;
+        savedScrollTop[expandedPane] = destTop;
+        syncFrame();
+      }
+    };
+    scrollToTopRafId = requestAnimationFrame(step);
+  }
+
+  function smoothScrollToTop() {
+    smoothScrollTo(0);
+  }
+
+  // 平順指引至詳情頁「店家資訊摘要」卡片（保留 22px 避開 24px 頂部羽化遮罩，自然觸發摺疊動畫，0ms 觸控可打斷）
+  function guideDetailToInfoCard(delayMs) {
+    if (!isMobileViewport() || expandedPane !== 'detail' || detent === 'peek') return;
+    cancelScrollToTop();
+    const myToken = scrollAnimToken;
+    const run = () => {
+      scrollGuideTimer = null;
+      if (myToken !== scrollAnimToken) return;
+      if (!isMobileViewport() || expandedPane !== 'detail' || detent === 'peek') return;
+      const n = getNodes();
+      const infoCard = document.getElementById('storeInfoMicroCard');
+      if (!n.scrollBody || !infoCard || infoCard.offsetHeight <= 0) return;
+      if (detent === 'half') {
+        const m = getDetentMetrics();
+        n.scrollBody.style.setProperty('--sheet-scroll-pad', `${Math.round(m.yHalf)}px`);
+      }
+      const bodyRect = n.scrollBody.getBoundingClientRect();
+      const cardRect = infoCard.getBoundingClientRect();
+      const targetTop = Math.max(0, Math.round(n.scrollBody.scrollTop + (cardRect.top - bodyRect.top) - 22));
+      if (Math.abs(targetTop - n.scrollBody.scrollTop) < 6) {
+        if (targetTop > 28 && !actionsTucked) setActionsTucked(true);
+        return;
+      }
+      smoothScrollTo(targetTop, { duration: 400, keepTucked: true });
+    };
+    const wait = Math.max(0, Number(delayMs) || 0);
+    if (wait > 0) {
+      scrollGuideTimer = setTimeout(() => {
+        requestAnimationFrame(run);
+      }, wait);
+    } else {
+      requestAnimationFrame(() => requestAnimationFrame(run));
+    }
+  }
+
+  // 操作群組方向觸發雙態純 GPU 滑移（取代舊版每幀 effectivePush 逐像素推收；覆寫 LIQUID_GLASS 第三章第 4 節）：
+  //   收起：detent === 'full' 且 scrollTop > 28 且向下累計捲動 >= 18px
+  //   展開：離開 FULL ／ scrollTop <= 12 ／ 有效區間內（scrollTop < maxScroll - 12）向上累計 >= 20px ／ 輕點標題欄
+  //   動畫：#mobileSheetFloatHeader 僅由 CSS transition 滑移，捲動期零 inline transform 寫入；padding-top 恆定零重排
+  let actionsTucked = false;
+  let tuckLastScrollTop = 0;
+  let tuckDownAccum = 0;
+  let tuckUpAccum = 0;
+  let floatBackOn = false;
+
+  function setActionsTucked(next) {
+    const v = Boolean(next);
+    tuckDownAccum = 0;
+    tuckUpAccum = 0;
+    if (actionsTucked === v) return;
+    actionsTucked = v;
+    const n = getNodes();
+    if (n.surface) n.surface.classList.toggle('is-actions-tucked', v);
+    lastEffectivePush = v ? cachedFloatHeaderH : 0;
+  }
+
+  function resetTuckTracking() {
+    const n = getNodes();
+    tuckLastScrollTop = n.scrollBody ? Math.max(0, n.scrollBody.scrollTop) : 0;
+    tuckDownAccum = 0;
+    tuckUpAccum = 0;
+  }
+
+  function trackActionsTuck() {
+    const n = getNodes();
+    if (!n.scrollBody || !isMobileViewport()) return;
+    const st = Math.max(0, n.scrollBody.scrollTop);
+    const delta = st - tuckLastScrollTop;
+    tuckLastScrollTop = st;
+
+    // 頂部保護背板：內容捲入操作群組下方時才淡入（僅於 4px 門檻跨越時寫入一次）
+    const backOn = st > 4;
+    if (backOn !== floatBackOn && n.floatHeader) {
+      floatBackOn = backOn;
+      n.floatHeader.style.setProperty('--float-back-op', backOn ? '1' : '0');
+      lastFloatBackOp = backOn ? 1 : 0;
+    }
+
+    if (detent === 'peek' || st <= 12) {
+      if (actionsTucked) setActionsTucked(false);
+      tuckDownAccum = 0;
+      tuckUpAccum = 0;
+      return;
+    }
+    if (delta === 0) return;
+    if (delta > 0) {
+      tuckDownAccum += delta;
+      tuckUpAccum = 0;
+      if (!actionsTucked && st > 28 && tuckDownAccum >= 18) setActionsTucked(true);
+    } else {
+      tuckUpAccum += -delta;
+      tuckDownAccum = 0;
+      const maxScroll = n.scrollBody.scrollHeight - n.scrollBody.clientHeight;
+      // 避開 iOS 撞底橡皮筋回彈（scrollTop 由超出底端折返）誤觸展開
+      if (actionsTucked && st < maxScroll - 12 && tuckUpAccum >= 20) setActionsTucked(false);
+    }
+  }
+
+  // 相容入口：僅同步低頻狀態（不寫入 inline transform）；不再被逐幀呼叫
+  function syncFloatHeaderPosition() {
+    const n = getNodes();
+    if (!n.floatHeader || !isMobileViewport()) return;
+    if (n.floatHeader.style.transform) n.floatHeader.style.transform = '';
+    if (n.floatHeader.style.pointerEvents) n.floatHeader.style.pointerEvents = '';
+    if (detent === 'peek' && actionsTucked) setActionsTucked(false);
+    if (detent !== 'half' && n.scrollBody && n.scrollBody.style.getPropertyValue('--sheet-scroll-pad')) {
+      n.scrollBody.style.removeProperty('--sheet-scroll-pad');
+    }
+  }
+  function syncScrollHairline() {
+    const n = getNodes();
+    if (!n.scrollBody) return;
+    const st = Math.max(0, n.scrollBody.scrollTop);
+    savedScrollTop[expandedPane] = st;
+    const scrolled = st > 4;
+    if (n.handle) n.handle.classList.toggle('has-scrolled', scrolled);
+    if (n.stickyTop) n.stickyTop.classList.toggle('has-scrolled', scrolled);
+    trackActionsTuck();
+  }
+
+  function updateHintLabel(targetDetent, immediate) {
+    const n = getNodes();
+    if (!n.hint) return;
+    const nextText = targetDetent === 'full' ? '回地圖' : (targetDetent === 'half' ? '全展開' : '展開清單');
+    if (n.hint.textContent === nextText) return;
+    if (hintSwapTimer) { clearTimeout(hintSwapTimer); hintSwapTimer = null; }
+    if (immediate) {
+      n.hint.textContent = nextText;
+      return;
+    }
+    n.hint.style.opacity = '0';
+    hintSwapTimer = setTimeout(() => {
+      hintSwapTimer = null;
+      n.hint.textContent = nextText;
+      n.hint.style.opacity = '1';
+    }, 85);
+  }
+
+  function syncDetailPortal() {
+    const detailContent = document.getElementById('spotDetailContent');
+    const mobilePaneDetail = document.getElementById('mobilePaneDetail');
+    const desktopDetailHost = document.getElementById('desktopDetailHost');
+    if (!detailContent || !mobilePaneDetail || !desktopDetailHost) return;
+    const hasSpots = hooks.getSpotCount ? hooks.getSpotCount() > 0 : true;
+    if (isMobileViewport()) {
+      if (detailContent.parentElement !== mobilePaneDetail) {
+        mobilePaneDetail.appendChild(detailContent);
+      }
+      const emptyPh = document.getElementById('mobileDetailEmptyPlaceholder');
+      if (emptyPh) emptyPh.classList.toggle('hidden', hasSpots);
+      detailContent.style.visibility = hasSpots ? 'visible' : 'hidden';
+    } else {
+      if (detailContent.parentElement !== desktopDetailHost) {
+        desktopDetailHost.appendChild(detailContent);
+      }
+      detailContent.style.visibility = 'visible';
+    }
+  }
+
+  // 整合式方案 A 左右切頁：純單一軌道 translate3d 平移（禁止縮放、雙速視差與動態 z-index 防糊字閃爍）
+  // ＋ 退場微暗 opacity(1 -> 0.85) / 進場提亮 opacity(0.85 -> 1)
+  // ＋ 速度連動果凍流體形變（起步微縮 0.95/0.90 → 中段最高 scaleX(1.12) scaleY(0.86) → 平滑 180ms 淡出回靜止態）
+  function applySwipeProgress(p, velocityPxPerMs, isMoving, launchProgress) {
+    const viewport = document.getElementById('mobileSwipeViewport');
+    const track = document.getElementById('mobileSwipeTrack');
+    const indicator = document.getElementById('mobileExpandedTabIndicator');
+    const lens = indicator ? indicator.querySelector('.rb-lens-glass') : null;
+    const paneList = document.getElementById('mobilePaneList');
+    const paneDetail = document.getElementById('mobilePaneDetail');
+
+    const rawP = Number(p) || 0;
+    const clamped = clamp01(rawP);
+    paneProgress = rawP;
+
+    const vw = Math.max(240, (viewport && viewport.clientWidth) || window.innerWidth || 360);
+    const stepPx = vw + SHEET_PHYSICS.paneGutterPx;
+
+    if (track) {
+      // 永久維持 translate3d 合成層，停下後亦絕不改回 transform: none
+      track.style.transform = `translate3d(${(-rawP * stepPx).toFixed(2)}px, 0, 0)`;
+    }
+
+    // 方案 A：退場微暗（1 -> 0.85）、進場提亮（0.85 -> 1），絕不縮放面板文字
+    if (paneList) {
+      const listOpacity = 1 - 0.15 * clamped;
+      paneList.style.transform = '';
+      paneList.style.opacity = listOpacity.toFixed(3);
+    }
+    if (paneDetail) {
+      const detailOpacity = 0.85 + 0.15 * clamped;
+      paneDetail.style.transform = detailSwipeScrollPinY > 0
+        ? `translate3d(0, ${detailSwipeScrollPinY}px, 0)`
+        : '';
+      paneDetail.style.opacity = detailOpacity.toFixed(3);
+    }
+
+    // 極簡速度微縮液態膠囊指示器（雙靜點 ＋ 單一浮動水滴膠囊）：
+    // 16px 行程內依 VelocityTracker |vx| 驅動微縮（最小 scaleX(0.82) scaleY(0.88)）＋ 清澈水滴相變（0.96 -> 0.45）
+    if (indicator) {
+      indicator.classList.toggle('is-liquid-moving', Boolean(isMoving));
+      const trough = indicator.parentElement;
+    const travelPx = (trough && trough.clientWidth > 0 && indicator.offsetWidth > 0)
+      ? Math.max(16, trough.clientWidth - indicator.offsetWidth - 6)
+      : 63;
+    indicator.style.transform = `translate3d(${(clamped * travelPx).toFixed(2)}px, 0, 0)`;
+      if (isMoving) {
+        const speedNorm = Math.min(1, Math.abs(Number(velocityPxPerMs) || 0) / 1.25);
+        const alpha = 0.96 - 0.51 * speedNorm;
+        indicator.style.setProperty('--droplet-alpha', alpha.toFixed(3));
+        indicator.style.setProperty('--droplet-halo', Math.min(1, Math.max(0.25, speedNorm * 1.4)).toFixed(3));
+      } else {
+        indicator.style.setProperty('--droplet-alpha', '0.96');
+        indicator.style.setProperty('--droplet-halo', '0');
+      }
+    }
+    if (lens) {
+      if (isMoving) {
+        const speedNorm = Math.min(1, Math.abs(Number(velocityPxPerMs) || 0) / 1.25);
+        const shrinkX = Math.max(0.82, 1 - 0.18 * speedNorm);
+        const shrinkY = Math.max(0.88, 1 - 0.12 * speedNorm);
+        lens.style.transform = `scale3d(${shrinkX.toFixed(4)}, ${shrinkY.toFixed(4)}, 1)`;
+      } else {
+        lens.style.transform = 'scale3d(1, 1, 1)';
+      }
+    }
+
+
+    // 跨越 50% 門檻：僅於同步手指拖曳（isSyncTouch）觸發 iOS Taptic，非同步彈簧幀改標記 syncGesture: false
+    if (isMoving) {
+      const halfSide = clamped >= 0.5 ? 1 : 0;
+      if (halfSide !== lastSwipeHalfSide) {
+        lastSwipeHalfSide = halfSide;
+        triggerHaptic('snap', { syncGesture: Boolean(launchProgress === 'sync-touch') });
+      }
+    } else {
+      lastSwipeHalfSide = clamped >= 0.5 ? 1 : 0;
+    }
+  }
+
+  function playIndicatorMagneticCapture() {
+    if (prefersReducedMotion()) return;
+    const lens = document.querySelector('#mobileExpandedTabIndicator > .rb-lens-glass');
+    if (!lens || typeof lens.animate !== 'function') return;
+    lens.getAnimations().forEach((a) => a.cancel());
+    lens.animate(
+      [
+        { transform: 'scale3d(0.88, 0.90, 1)', offset: 0 },
+        { transform: 'scale3d(1.04, 1.04, 1)', offset: 0.52 },
+        { transform: 'scale3d(1, 1, 1)', offset: 1 }
+      ],
+      { duration: 220, easing: 'cubic-bezier(0.22, 1, 0.36, 1)', fill: 'none' }
+    );
+  }
+
+  function setExpandedPane(pane, immediate, options) {
+    const opts = options || {};
+    const nextPane = pane === 'detail' ? 'detail' : 'list';
+    const prevPane = expandedPane;
+    const paneChanged = prevPane !== nextPane;
+    expandedPane = nextPane;
+
+    syncDetailPortal();
+
+    const listBtn = document.getElementById('mobileExpandedTabListBtn');
+    const detailBtn = document.getElementById('mobileExpandedTabDetailBtn');
+    const paneList = document.getElementById('mobilePaneList');
+    const paneDetail = document.getElementById('mobilePaneDetail');
+    const n = getNodes();
+
+    // 切換至右抽屜前即刻預渲染目標站點；僅點選新地點開詳情時歸零，左右切頁各自保留 scrollTop
+    if (nextPane === 'detail') {
+      if (opts.resetDetailScroll) savedScrollTop.detail = 0;
+      if (paneDetail) paneDetail.classList.remove('is-inactive-pane');
+      if (hooks.onBeforeSwipeToDetail) {
+        callHook('onBeforeSwipeToDetail');
+      }
+    }
+
+    if (n.scrollBody && isMobileViewport() && paneChanged) {
+      savedScrollTop[prevPane] = n.scrollBody.scrollTop;
+    }
+
+    if (listBtn) {
+      listBtn.classList.toggle('is-active', nextPane === 'list');
+      listBtn.setAttribute('aria-selected', String(nextPane === 'list'));
+    }
+    if (detailBtn) {
+      detailBtn.classList.toggle('is-active', nextPane === 'detail');
+      detailBtn.setAttribute('aria-selected', String(nextPane === 'detail'));
+    }
+
+    const targetP = nextPane === 'detail' ? 1 : 0;
+    const paneGuideToken = scrollAnimToken;
+    const finalizePaneSettle = () => {
+      if (paneList) paneList.classList.toggle('is-inactive-pane', nextPane !== 'list');
+      if (paneDetail) paneDetail.classList.toggle('is-inactive-pane', nextPane !== 'detail');
+      detailSwipeScrollPinY = 0;
+      if (n.scrollBody && isMobileViewport() && nextPane === 'detail' && opts.resetDetailScroll && !opts.guideToInfoCard && n.scrollBody.scrollTop !== 0) {
+        n.scrollBody.scrollTop = 0;
+        syncScrollHairline(true);
+      }
+      applySwipeProgress(targetP, 0, false);
+      if (paneChanged && !immediate) {
+        playIndicatorMagneticCapture();
+      }
+      if (isMobileViewport() && nextPane === 'detail' && opts.guideToInfoCard && detent !== 'peek' && paneGuideToken === scrollAnimToken) {
+        guideDetailToInfoCard(paneChanged ? 20 : 130);
+      }
+    };
+
+    if (n.scrollBody && isMobileViewport() && paneChanged) {
+      detailSwipeScrollPinY = 0;
+      n.scrollBody.scrollTop = nextPane === 'detail' ? (savedScrollTop.detail || 0) : (savedScrollTop.list || 0);
+      // 切頁屬程式化捲動：重置方向累計並讓操作群組回到可見，不被位移差誤判
+      resetTuckTracking();
+      setActionsTucked(false);
+      syncScrollHairline();
+    }
+
+    if (immediate || !isMobileViewport() || prefersReducedMotion() || Math.abs(paneProgress - targetP) < 0.002) {
+      paneSpring.stop();
+      finalizePaneSettle();
+    } else {
+      // 飛行期間雙頁皆保持可見以完整呈現 1:1 休眠↔喚醒景深與 18px 縫隙
+      if (paneList) paneList.classList.remove('is-inactive-pane');
+      if (paneDetail) paneDetail.classList.remove('is-inactive-pane');
+
+      let lastVal = paneProgress;
+      let lastNow = performance.now();
+      const flightStartTs = lastNow;
+      const initialVelPPerSec = typeof opts.velocityPPerSec === 'number'
+        ? opts.velocityPPerSec
+        : (paneChanged ? (targetP > paneProgress ? 2.8 : -2.8) : 0);
+
+      paneSpring.start({
+        from: paneProgress,
+        to: targetP,
+        velocity: initialVelPPerSec,
+        onHighFreq: (pVal) => {
+          const now = performance.now();
+          const dt = Math.max(4, now - lastNow);
+          const instV = ((pVal - lastVal) / dt) * 320;
+          const launchP = opts.fromSwipe ? 1 : Math.min(1, (now - flightStartTs) / 140);
+          lastVal = pVal;
+          lastNow = now;
+          applySwipeProgress(pVal, instV, true, launchP);
+        },
+        onSettle: finalizePaneSettle
+      });
+    }
+
+    callHook('onPaneChanged', nextPane, { paneChanged, immediate: Boolean(immediate), fromSwipe: Boolean(opts.fromSwipe) });
+    if (paneChanged && !immediate && !opts.fromSwipe) {
+      triggerHaptic('snap', { syncGesture: Boolean(opts.fromUserGesture) });
+    }
+  }
+
+  function snapToDetent(targetDetent, vyPxPerMs, options) {
+    const opts = options || {};
+    const nextDetent = ['peek', 'half', 'full'].includes(targetDetent) ? targetDetent : 'peek';
+    const detentChanged = detent !== nextDetent;
+    detent = nextDetent;
+    // 離開 FULL 瞬間強制展開操作群組
+    if (nextDetent === 'peek') setActionsTucked(false);
+    if (detentChanged && !opts.immediate) {
+      triggerHaptic('snap', { syncGesture: Boolean(opts.fromUserGesture) });
+    }
+
+    if (!isMobileViewport()) {
+      clearDesktopInlineStyles();
+      return;
+    }
+
+    const n = getNodes();
+    const m = opts.metrics || getDetentMetrics();
+    const targetY = getDetentY(nextDetent, m);
+    syncDetailPortal();
+
+    // 離開 FULL 即喚醒底層地圖 WebGL（操作群組位置由 1:1 fullOpenFactor 自動物理連動，絕不另啟衝突動畫）
+    if (nextDetent !== 'full') {
+      setMapFrozen(false);
+    }
+
+    if (n.sheet) {
+      n.sheet.classList.remove('is-dragging');
+      if (nextDetent !== 'full') n.sheet.classList.remove('is-full-zone');
+      if (opts.immediate || nextDetent !== 'peek') {
+        n.sheet.setAttribute('data-detent', nextDetent);
+      }
+    }
+    document.body.setAttribute('data-sheet-detent', nextDetent);
+    document.body.classList.toggle('mobile-sheet-expanded', nextDetent !== 'peek');
+    updateHintLabel(nextDetent, Boolean(opts.immediate));
+
+    if (n.scrollBody) {
+      if (nextDetent === 'half' && isMobileViewport()) {
+        n.scrollBody.style.setProperty('--sheet-scroll-pad', `${Math.round(m.yHalf)}px`);
+      } else {
+        n.scrollBody.style.removeProperty('--sheet-scroll-pad');
+      }
+    }
+    if (opts.pane) {
+      setExpandedPane(opts.pane, Boolean(opts.immediate), {
+        resetDetailScroll: Boolean(opts.resetDetailScroll),
+        guideToInfoCard: Boolean(opts.guideToInfoCard)
+      });
+    } else if (nextDetent !== 'peek') {
+      setExpandedPane(expandedPane, true);
+    }
+
+    const onSettle = () => {
+      isDrawerSpringFlying = false;
+      floatFollowThroughY = 0;
+      if (n.sheet) n.sheet.setAttribute('data-detent', nextDetent);
+      if (n.actionRow) {
+        lastBarMode = nextDetent;
+        n.actionRow.setAttribute('data-bar-mode', nextDetent);
+        const settledP = nextDetent === 'full' ? 1 : (nextDetent === 'half' ? 0.5 : 0);
+        n.actionRow.style.setProperty('--drawer-p', settledP.toFixed(4));
+        n.actionRow.style.setProperty('--drawer-p-low', clamp01(settledP / 0.5).toFixed(4));
+        n.actionRow.style.setProperty('--drawer-p-high', clamp01((settledP - 0.5) / 0.5).toFixed(4));
+      }
+      updateScrollPadding(nextDetent, m);
+      syncFloatHeaderPosition(0);
+      // 抽屜進 FULL 停穩後凍結背景地圖 WebGL（0Hz 休眠、絕不使用 display:none）
+      setMapFrozen(nextDetent === 'full');
+      callHook('onDetentSettled', nextDetent, opts);
+      if (opts.recenterMap && hooks.onRecenterMap) {
+        callHook('onRecenterMap', nextDetent);
+      }
+    };
+
+    if (opts.immediate) {
+      isDrawerSpringFlying = false;
+      spring.stop();
+      renderHighFreqFrame(targetY, m, true);
+      onSettle();
+      return;
+    }
+
+    isDrawerSpringFlying = true;
+    spring.start({
+      from: currentY,
+      to: targetY,
+      velocity: (Number(vyPxPerMs) || 0) * 1000,
+      mapProgress: (yVal) => computeProgressFromY(yVal, m),
+      onHighFreq: (yVal) => renderHighFreqFrame(yVal, m, false),
+      onLowFreq: (pVal, force) => lowFreqDepthAndBar.emit(pVal, force),
+      onSettle
+    });
+  }
+
+  function clearDesktopInlineStyles() {
+    isDrawerSpringFlying = false;
+    cancelScrollToTop();
+    spring.stop();
+    paneSpring.stop();
+    actionsTucked = false;
+    floatBackOn = false;
+    lastEffectivePush = 0;
+    lastFullOpenFactor = 0;
+    lastTabScrollTop = 0;
+    lastFloatBackOp = 0;
+    detent = 'peek';
+    progress = 0;
+    lastBarMode = '';
+    const n = getNodes();
+    if (n.floatHeader) {
+      n.floatHeader.style.transform = '';
+      n.floatHeader.style.opacity = '';
+      n.floatHeader.style.pointerEvents = '';
+      n.floatHeader.style.removeProperty('--float-back-op');
+    }
+    if (n.bodyStage) {
+      n.bodyStage.style.removeProperty('--action-bar-h');
+    }
+    if (n.scrollBody) { n.scrollBody.style.transform = ''; }
+    if (n.sheet) {
+      n.sheet.classList.remove('is-dragging', 'is-full-zone');
+      n.sheet.style.transform = '';
+      n.sheet.setAttribute('data-detent', 'peek');
+    }
+    if (n.surface) {
+      n.surface.classList.remove('is-full-lifted', 'is-actions-tucked');
+    }
+    if (n.stickyTop) n.stickyTop.classList.remove('has-scrolled');
+    setMapFrozen(false);
+    if (n.mapStage) n.mapStage.style.transform = '';
+    if (n.scrim) { n.scrim.style.opacity = '0'; n.scrim.style.pointerEvents = 'none'; }
+    if (n.header) { n.header.style.transform = ''; }
+    if (n.headerFrost) { n.headerFrost.style.opacity = '0'; }
+    if (n.tools) { n.tools.style.opacity = ''; n.tools.style.transform = ''; n.tools.classList.remove('is-hidden-tools'); }
+    if (n.scrollBody) n.scrollBody.style.removeProperty('--sheet-scroll-pad');
+    if (n.actionRow) {
+      n.actionRow.removeAttribute('data-bar-mode');
+      n.actionRow.style.removeProperty('--drawer-p');
+      n.actionRow.style.removeProperty('--drawer-p-low');
+      n.actionRow.style.removeProperty('--drawer-p-high');
+    }
+    const indicator = document.getElementById('mobileExpandedTabIndicator');
+    if (indicator) indicator.classList.remove('is-liquid-moving');
+    const paneList = document.getElementById('mobilePaneList');
+    const paneDetail = document.getElementById('mobilePaneDetail');
+    if (paneList) { paneList.style.transform = ''; paneList.style.opacity = ''; }
+    if (paneDetail) { paneDetail.style.transform = ''; paneDetail.style.opacity = ''; }
+    document.body.classList.remove('mobile-sheet-expanded');
+    document.body.removeAttribute('data-sheet-detent');
+  }
+
+  function isExcludedFromHorizontalPaneSwipe(targetEl) {
+    if (!targetEl || typeof targetEl.closest !== 'function') return false;
+    return Boolean(targetEl.closest(
+      '.detail-carousel-stage, .detail-carousel-wrap, .detail-spot-rail, [data-drag-grip], .rb-drag-handle, input, textarea, select, .rb-dropdown-panel.is-open'
+    ));
+  }
+
+  // 1:1 跟手左右滑動切頁（VelocityTracker 多幀去噪速度注入 ＋ 對數橡皮筋邊界 ＋ 水滴相變指示器）
+  function bindHorizontalPaneSwipe() {
+    const viewport = document.getElementById('mobileSwipeViewport');
+    const segBar = document.getElementById('mobileExpandedSegmented');
+    const track = document.getElementById('mobileSwipeTrack');
+    const indicator = document.getElementById('mobileExpandedTabIndicator');
+    const paneList = document.getElementById('mobilePaneList');
+    const paneDetail = document.getElementById('mobilePaneDetail');
+    if (!viewport || !track) return;
+
+    const swipeVelTracker = createVelocityTracker({ maxSamples: 4, maxAgeMs: 50 });
+    let active = false;
+    let fromSlider = false;
+    let swiping = false;
+    let axisLock = null;
+    let startX = 0;
+    let startY = 0;
+    let lastX = 0;
+    let startPaneP = 0;
+    let startTime = 0;
+
+    const handleTouchStart = (e, isSegTrigger) => {
+      if (isReorderLocked()) {
+        active = false;
+        return;
+      }
+      if (!isMobileViewport() || detent === 'peek' || !e.touches || e.touches.length !== 1) {
+        active = false;
+        return;
+      }
+      if (!isSegTrigger && isExcludedFromHorizontalPaneSwipe(e.target)) {
+        active = false;
+        return;
+      }
+      // 0ms 可打斷物理：手指觸碰瞬間煞停飛行中的橫滑彈簧，無縫接手當前進度
+      paneSpring.stop();
+      // 準備橫滑瞬間立即預同步右抽屜詳情 DOM，確保滑過去絕不閃現舊地點
+      if (expandedPane === 'list' && hooks.onBeforeSwipeToDetail) {
+        callHook('onBeforeSwipeToDetail');
+      }
+      active = true;
+      fromSlider = Boolean(isSegTrigger);
+      swiping = false;
+      axisLock = null;
+      startX = e.touches[0].clientX;
+      startY = e.touches[0].clientY;
+      lastX = startX;
+      startPaneP = clamp01(paneProgress);
+      const now = performance.now();
+      swipeVelTracker.reset(startX, now);
+      startTime = Date.now();
+    };
+
+    const handleTouchMove = (e) => {
+      if (isReorderLocked()) return;
+      if (!active || !isMobileViewport() || detent === 'peek' || !e.touches || e.touches.length !== 1) return;
+      const curX = e.touches[0].clientX;
+      const curY = e.touches[0].clientY;
+      const dx = curX - startX;
+      const dy = curY - startY;
+      const now = performance.now();
+
+      if (!axisLock) {
+        if (Math.hypot(dx, dy) < 6) return;
+        axisLock = Math.abs(dx) > Math.abs(dy) ? 'horizontal' : 'vertical';
+      }
+      if (axisLock !== 'horizontal') return;
+      if (e.cancelable) e.preventDefault();
+
+      lastX = curX;
+      swipeVelTracker.push(curX, now);
+      const smoothVx = swipeVelTracker.getVelocity(now);
+
+      if (!swiping) {
+        swiping = true;
+        paneSpring.stop();
+        setMotionBusy('pane-swipe', true);
+        if (paneList) paneList.classList.remove('is-inactive-pane');
+        if (paneDetail) paneDetail.classList.remove('is-inactive-pane');
+        // 橫向軸鎖定第 1 幀即預渲染右抽屜目標地點，並將詳情視覺頂端對齊目前視口頂部（不閃現舊頁或底部捲動位置）
+        if (expandedPane === 'list') {
+          savedScrollTop.detail = 0;
+          const scrollBody = document.getElementById('mobileSheetScrollBody');
+          detailSwipeScrollPinY = scrollBody && scrollBody.scrollTop > 0 ? scrollBody.scrollTop : 0;
+          if (hooks.onBeforeSwipeToDetail) {
+            callHook('onBeforeSwipeToDetail');
+          }
+        } else {
+          detailSwipeScrollPinY = 0;
+        }
+        track.classList.add('is-swiping');
+        if (indicator) indicator.classList.add('is-swiping');
+      }
+
+      const spanW = fromSlider
+        ? Math.max(56, (segBar ? segBar.clientWidth : 120) * 0.5)
+        : Math.max(240, (viewport && viewport.clientWidth) || window.innerWidth || 360);
+      const rawP = fromSlider ? (startPaneP + dx / spanW) : (startPaneP - dx / spanW);
+      let dampedP = rawP;
+      if (rawP < 0) {
+        dampedP = applyRubberBand(rawP * spanW * 0.42, SHEET_PHYSICS.rubberBandK) / spanW;
+      } else if (rawP > 1) {
+        dampedP = 1 + applyRubberBand((rawP - 1) * spanW * 0.42, SHEET_PHYSICS.rubberBandK) / spanW;
+      }
+      applySwipeProgress(dampedP, smoothVx, true, 'sync-touch');
+    };
+
+    const handleTouchEnd = () => {
+      if (!active) return;
+      active = false;
+      if (!swiping) { axisLock = null; return; }
+      setMotionBusy('pane-swipe', false);
+
+      const dx = lastX - startX;
+      const spanW = fromSlider
+        ? Math.max(56, (segBar ? segBar.clientWidth : 120) * 0.5)
+        : Math.max(240, (viewport && viewport.clientWidth) || window.innerWidth || 360);
+      const sampledVx = swipeVelTracker.getVelocity(performance.now());
+      const fallbackVx = dx / Math.max(1, Date.now() - startTime);
+      const velocity = Math.abs(sampledVx) > 0.01 ? sampledVx : fallbackVx;
+
+      track.classList.remove('is-swiping');
+      if (indicator) indicator.classList.remove('is-swiping');
+
+      let nextPane = expandedPane;
+      if (fromSlider) {
+        if (expandedPane === 'list' && (dx > spanW * 0.28 || velocity > 0.28)) nextPane = 'detail';
+        else if (expandedPane === 'detail' && (dx < -spanW * 0.28 || velocity < -0.28)) nextPane = 'list';
+      } else {
+        if (expandedPane === 'list' && (dx < -spanW * 0.22 || velocity < -0.30)) nextPane = 'detail';
+        else if (expandedPane === 'detail' && (dx > spanW * 0.22 || velocity > 0.30)) nextPane = 'list';
+      }
+
+      const velPPerSec = ((fromSlider ? velocity : -velocity) * 1000) / Math.max(120, spanW);
+      setExpandedPane(nextPane, false, { fromSwipe: true, fromUserGesture: true, velocityPPerSec: velPPerSec });
+      swiping = false;
+      axisLock = null;
+    };
+
+    viewport.addEventListener('pointerdown', () => {
+      paneSpring.stop();
+      if (isMobileViewport() && detent !== 'peek' && expandedPane === 'list' && hooks.onBeforeSwipeToDetail) {
+        callHook('onBeforeSwipeToDetail');
+      }
+    }, { passive: true });
+    viewport.addEventListener('touchstart', (e) => handleTouchStart(e, false), { passive: true });
+    viewport.addEventListener('touchmove', handleTouchMove, { passive: false });
+    viewport.addEventListener('touchend', handleTouchEnd, { passive: true });
+    viewport.addEventListener('touchcancel', handleTouchEnd, { passive: true });
+
+    if (segBar) {
+      segBar.addEventListener('touchstart', (e) => handleTouchStart(e, true), { passive: true });
+      segBar.addEventListener('touchmove', handleTouchMove, { passive: false });
+      segBar.addEventListener('touchend', handleTouchEnd, { passive: true });
+      segBar.addEventListener('touchcancel', handleTouchEnd, { passive: true });
+    }
+  }
+
+  function bindVerticalDrag(el, scrollPaneEl) {
+    if (!el) return;
+    const n = getNodes();
+    let tracking = false;
+    let mode = 'undecided';
+    let startedInHorizontalZone = false;
+    let startX = 0;
+    let startY = 0;
+    let lastY = 0;
+    let dragOriginY = 0;
+    let dragStartSheetY = 0;
+    let startDetent = 'peek';
+    let cachedMetrics = null;
+    let pendingY = 0;
+    let dragRafId = 0;
+    let movedSheet = false;
+    const velTracker = createVelocityTracker({ maxSamples: 4, maxAgeMs: 50 });
+
+    const enterSheetDrag = (curY, now) => {
+      isDrawerSpringFlying = false;
+      floatFollowThroughY = 0;
+      spring.stop();
+      cancelScrollToTop();
+      setMapFrozen(false);
+      mode = 'sheet-drag';
+      dragOriginY = curY;
+      dragStartSheetY = currentY;
+      pendingY = dragStartSheetY;
+      velTracker.reset(curY, now);
+      movedSheet = true;
+      setMotionBusy('sheet-drag', true);
+      if (n.sheet) n.sheet.classList.add('is-dragging');
+    };
+
+    const isAtBottom = (pane) => !pane || pane.scrollTop + pane.clientHeight >= pane.scrollHeight - 2;
+
+    // 0ms 可打斷物理：手指觸碰瞬間立刻停止飛行中的抽屜彈簧與回頂動畫
+    el.addEventListener('pointerdown', () => {
+      isDrawerSpringFlying = false;
+      spring.stop();
+      cancelScrollToTop();
+    }, { passive: true });
+
+    el.addEventListener('touchstart', (e) => {
+      if (isReorderLocked() || !isMobileViewport() || !e.touches || e.touches.length !== 1) { tracking = false; return; }
+      const targetEl = e.target;
+      // 嚴格限定起點必須在抽屜本體內；地圖區域與 ≡ 排序把手 100% 交還各自引擎
+      if (n.surface && targetEl && !n.surface.contains(targetEl)) { tracking = false; return; }
+      startedInHorizontalZone = false;
+      if (targetEl && typeof targetEl.closest === 'function') {
+        if (targetEl.closest('[data-drag-grip], .rb-drag-handle, input, textarea, select, .rb-dropdown-panel.is-open')) {
+          tracking = false;
+          return;
+        }
+        startedInHorizontalZone = Boolean(targetEl.closest('.detail-carousel-stage, .detail-carousel-wrap, .detail-spot-rail, #mobileExpandedSegmented'));
+      }
+      isDrawerSpringFlying = false;
+      spring.stop();
+      cancelScrollToTop();
+      if (dragRafId) { cancelAnimationFrame(dragRafId); dragRafId = 0; }
+      tracking = true;
+      mode = 'undecided';
+      movedSheet = false;
+      startX = e.touches[0].clientX;
+      startY = e.touches[0].clientY;
+      lastY = startY;
+      startDetent = detent;
+      cachedMetrics = getDetentMetrics();
+      velTracker.reset(startY, performance.now());
+    }, { passive: true });
+
+    el.addEventListener('touchmove', (e) => {
+      if (isReorderLocked()) { tracking = false; return; }
+      if (!tracking || !isMobileViewport() || !e.touches || e.touches.length !== 1) return;
+      const curX = e.touches[0].clientX;
+      const curY = e.touches[0].clientY;
+      const dx = curX - startX;
+      const dy = curY - startY;
+      const stepDy = curY - lastY;
+      const now = performance.now();
+
+      if (mode === 'undecided') {
+        if (Math.hypot(dx, dy) < 6) return;
+        if ((startedInHorizontalZone && Math.abs(dx) >= Math.abs(dy)) || Math.abs(dx) > Math.abs(dy)) {
+          mode = 'horizontal';
+          return;
+        }
+        if (detent === 'full') {
+          // FULL 態嚴格鎖死向上拉抽屜：任何上滑一律放行原生捲動；僅「scrollTop <= 0 且明確向下拉 dy > 6」才接管回 HALF
+          const atTop = !scrollPaneEl || scrollPaneEl.scrollTop <= 0;
+          if (atTop && dy > 6) enterSheetDrag(curY, now);
+          else mode = 'native-scroll';
+        } else if (!scrollPaneEl || detent === 'peek') {
+          enterSheetDrag(curY, now);
+        } else {
+          if (dy < 0) {
+            if (!isAtBottom(scrollPaneEl)) mode = 'native-scroll';
+            else enterSheetDrag(curY, now);
+          } else {
+            if (scrollPaneEl.scrollTop > 0) mode = 'native-scroll';
+            else enterSheetDrag(curY, now);
+          }
+        }
+      }
+
+      if (mode === 'horizontal') { lastY = curY; return; }
+      if (mode === 'native-scroll') {
+        if (detent === 'full') {
+          // 撞底後的殘餘上滑與抖動 stepDy 不得搶成抽屜拖曳；需自觸點起累計明確向下 > 6px 才可在頂端接手
+          if (scrollPaneEl && scrollPaneEl.scrollTop <= 0 && curY - startY > 6 && stepDy > 0) {
+            enterSheetDrag(curY, now);
+          } else {
+            lastY = curY;
+            return;
+          }
+        } else if (scrollPaneEl && scrollPaneEl.scrollTop <= 0 && stepDy > 0) {
+          enterSheetDrag(curY, now);
+        } else if (detent === 'half' && scrollPaneEl && isAtBottom(scrollPaneEl) && stepDy < 0) {
+          enterSheetDrag(curY, now);
+        } else {
+          lastY = curY;
+          return;
+        }
+      }
+
+      if (e.cancelable) e.preventDefault();
+      velTracker.push(curY, now);
+      lastY = curY;
+      const rawY = dragStartSheetY + (curY - dragOriginY);
+      const m = cachedMetrics || getDetentMetrics();
+      // 自 FULL 起拖時上緣為硬邊界（不做向上橡皮筋），避免殘餘上滑逐幀重繪整片毛玻璃抽屜
+      if (rawY < m.yFull) pendingY = startDetent === 'full' ? m.yFull : m.yFull + applyRubberBand(rawY - m.yFull, SHEET_PHYSICS.rubberBandK);
+      else if (rawY > m.yPeek) pendingY = m.yPeek + applyRubberBand(rawY - m.yPeek, SHEET_PHYSICS.rubberBandK);
+      else pendingY = rawY;
+
+      if (!dragRafId) {
+        dragRafId = requestAnimationFrame(() => {
+          dragRafId = 0;
+          const p = renderHighFreqFrame(pendingY, m, false);
+          lowFreqDepthAndBar.emit(p, false);
+        });
+      }
+    }, { passive: false });
+
+    const finishDrag = () => {
+      if (!tracking) return;
+      tracking = false;
+      if (dragRafId) { cancelAnimationFrame(dragRafId); dragRafId = 0; }
+      if (mode !== 'sheet-drag') { mode = 'undecided'; return; }
+      mode = 'undecided';
+      setMotionBusy('sheet-drag', false);
+      if (n.sheet) n.sheet.classList.remove('is-dragging');
+      if (movedSheet) {
+        suppressNextClick = true;
+        setTimeout(() => { suppressNextClick = false; }, 160);
+      }
+      const m = cachedMetrics || getDetentMetrics();
+      const vy = velTracker.getVelocity(performance.now());
+      const target = resolveTargetSheetDetent(currentY, vy, startDetent, m, dragStartSheetY);
+      snapToDetent(target, vy, { metrics: m, recenterMap: target !== 'full', fromUserGesture: true });
+    };
+
+    el.addEventListener('touchend', finishDrag, { passive: true });
+    el.addEventListener('touchcancel', finishDrag, { passive: true });
+  }
+
+  // 純物理回頂手勢（比照 iOS 狀態列輕點）：全開且已捲動（scrollTop > 10）時輕點標題列空白處（dist < 5px, < 250ms）即 120Hz 平滑回頂
+  function bindHandleTapToTop() {
+    const n = getNodes();
+    if (!n.handle || n.handle.dataset.tapToTopBound === '1') return;
+    n.handle.dataset.tapToTopBound = '1';
+
+    let tapX = 0;
+    let tapY = 0;
+    let tapTs = 0;
+    let ignoreTap = false;
+
+    n.handle.addEventListener('pointerdown', (e) => {
+      if (!isMobileViewport()) { ignoreTap = true; return; }
+      const target = e.target;
+      ignoreTap = Boolean(target && typeof target.closest === 'function' && target.closest('#mobileSheetHandleHint'));
+      tapX = e.clientX;
+      tapY = e.clientY;
+      tapTs = performance.now();
+    }, { passive: true });
+
+    n.handle.addEventListener('pointerup', (e) => {
+      if (ignoreTap || !isMobileViewport()) return;
+      const dist = Math.hypot(e.clientX - tapX, e.clientY - tapY);
+      const elapsed = performance.now() - tapTs;
+      if (dist < 5 && elapsed < 250 && detent !== 'peek' && n.scrollBody && (n.scrollBody.scrollTop > 10 || actionsTucked)) {
+        suppressNextClick = true;
+        setTimeout(() => { suppressNextClick = false; }, 220);
+        // 輕點標題欄：立即吐出操作列並平滑回頂
+        setActionsTucked(false);
+        smoothScrollToTop();
+      }
+    }, { passive: true });
+  }
+
+  function handleViewportResize(force) {
+    const curW = window.innerWidth || 0;
+    const curH = window.innerHeight || 0;
+    if (!force && isMobileViewport() && lastResizeW === curW && Math.abs(curH - lastResizeH) <= 120) {
+      return;
+    }
+    lastResizeW = curW;
+    lastResizeH = curH;
+    syncDetailPortal();
+    if (!isMobileViewport()) {
+      clearDesktopInlineStyles();
+      return;
+    }
+    refreshMetrics();
+    snapToDetent(detent, 0, { immediate: true, recenterMap: false });
+  }
+
+  function init() {
+    lastResizeW = window.innerWidth || 0;
+    lastResizeH = window.innerHeight || 0;
+    syncDetailPortal();
+    bindHorizontalPaneSwipe();
+    bindHandleTapToTop();
+    const n = getNodes();
+    bindVerticalDrag(n.stickyTop || n.handle, null);
+    bindVerticalDrag(n.floatHeader, null);
+    bindVerticalDrag(n.scrollBody, n.scrollBody);
+    if (n.scrollBody) {
+      n.scrollBody.addEventListener('scroll', () => syncScrollHairline(), { passive: true });
+      n.scrollBody.addEventListener('wheel', cancelScrollToTop, { passive: true });
+    }
+    window.addEventListener('resize', () => handleViewportResize(false), { passive: true });
+    window.addEventListener('orientationchange', () => setTimeout(() => handleViewportResize(true), 120), { passive: true });
+
+    if (isMobileViewport()) {
+      refreshMetrics();
+      snapToDetent('peek', 0, { immediate: true, recenterMap: false });
+    }
+  }
+
+  return {
+    init,
+    isMobileViewport,
+    refreshMetrics,
+    getDetentMetrics,
+    getDetent: () => detent,
+    getExpandedPane: () => expandedPane,
+    getPaneProgress: () => paneProgress,
+    getCurrentY: () => currentY,
+    getProgress: () => progress,
+    getSavedScrollTop: () => ({ ...savedScrollTop }),
+    applySwipeProgress,
+    snapToDetent,
+    setExpandedPane,
+    syncDetailPortal,
+    syncFloatHeaderPosition, smoothScrollTo, smoothScrollToTop, guideDetailToInfoCard,
+    renderFrame: renderHighFreqFrame,
+    cycleDetent() {
+      if (!isMobileViewport()) return;
+      if (detent === 'peek') snapToDetent('half', 0, { fromUserGesture: true });
+      else if (detent === 'half') snapToDetent('full', 0, { fromUserGesture: true });
+      else snapToDetent('half', 0, { fromUserGesture: true });
+    },
+    handleHeaderClick() {
+      if (suppressNextClick) { suppressNextClick = false; return; }
+      const n = getNodes();
+      if (detent !== 'peek' && n.scrollBody && (n.scrollBody.scrollTop > 10 || actionsTucked)) {
+        setActionsTucked(false);
+        smoothScrollToTop();
+        return;
+      }
+      if (detent === 'peek') snapToDetent('half', 0, { fromUserGesture: true });
+      else if (detent === 'half') snapToDetent('full', 0, { fromUserGesture: true });
+      else snapToDetent('half', 0, { fromUserGesture: true });
+    },
+    handleTabClick(pane) {
+      const next = pane === 'detail' ? 'detail' : 'list';
+      if (next === 'detail' && hooks.onBeforeSwipeToDetail) {
+        callHook('onBeforeSwipeToDetail');
+      }
+      if (isMobileViewport() && detent === 'peek') {
+        snapToDetent('half', 0, { pane: next, fromUserGesture: true });
+        return;
+      }
+      setExpandedPane(next, false, { fromUserGesture: true });
+    },
+    handleScrimClick() {
+      if (isMobileViewport() && detent === 'full') snapToDetent('half', 0, { fromUserGesture: true });
+    },
+    getFloatHeaderState: () => ({
+      H: cachedFloatHeaderH,
+      fullOpenFactor: lastFullOpenFactor,
+      tabScrollTop: lastTabScrollTop,
+      effectivePush: lastEffectivePush,
+      backOp: lastFloatBackOp,
+      tuckP: cachedFloatHeaderH > 0 ? clamp01(lastEffectivePush / cachedFloatHeaderH) : 0
+    })
+  };
+}

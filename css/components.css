@@ -1,0 +1,5106 @@
+/* ============================================================
+   約會地圖 Date Planner — 元件與響應式空間佈局（css/components.css）
+   嚴守 4 處靜態 backdrop-filter 預算：
+     ① #appHeader（頂部懸浮標題列）
+     ② #mobileSheetSurface（底部抽屜外殼）
+     ③ #mobileMapFloatingTools .rb-map-float-capsule / .rb-map-zoom-btn（右下角地圖控制鈕）
+     ④ #statusMicroPill / 狀態點開式小浮窗（頂部微狀態膠囊與氣泡）
+   嚴禁在任何捲動卡片、銜接槽、環形軌道或列表按鈕上使用 backdrop-filter！
+   ============================================================ */
+
+/* ------------------------------------------------------------
+   1. 按鈕分級系統與光感微回饋（Tactile Press 0.96 ＋ Touch Glow ＋ 44px 熱區）
+   ------------------------------------------------------------ */
+.rb-btn {
+  position: relative;
+  user-select: none;
+  -webkit-tap-highlight-color: transparent;
+  transition:
+    transform 240ms var(--ease-snappy),
+    background-color var(--dur-fast) var(--ease-ios-fluid),
+    border-color var(--dur-fast) var(--ease-ios-fluid),
+    color var(--dur-fast) var(--ease-ios-fluid),
+    box-shadow var(--dur-fast) var(--ease-ios-fluid),
+    opacity var(--dur-fast) var(--ease-standard);
+}
+.rb-btn:active:not(:disabled) {
+  transform: scale(0.96);
+  transition: transform 88ms ease-out;
+}
+.rb-btn:disabled {
+  cursor: not-allowed;
+  transform: none !important;
+  filter: none !important;
+}
+
+/* 指尖徑向光暈（Touch Glow：pointerdown 時寫入 --glow-x/--glow-y 與 .is-touch-glow） */
+.rb-btn.is-touch-glow::after,
+.rb-spot-card.is-touch-glow::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  background: radial-gradient(
+    circle 72px at var(--glow-x, 50%) var(--glow-y, 50%),
+    rgba(255, 255, 255, 0.38) 0%,
+    rgba(255, 255, 255, 0) 72%
+  );
+  opacity: 1;
+  transition: opacity 220ms ease-out;
+}
+
+/* Tier 1 — 寶石濃色／深色主鈕（消費 css/tokens.css） */
+.rb-btn-primary {
+  background: var(--lg-gem-bg);
+  color: #FFFFFF;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  border: 1px solid var(--lg-gem-border);
+  box-shadow: var(--lg-gem-shadow);
+}
+.rb-btn-primary:hover:not(:disabled) {
+  filter: brightness(1.04);
+}
+.rb-btn-ink,
+.rb-btn-cocoa {
+  background: var(--lg-dark-bg);
+  color: #FFFFFF;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  border: 1px solid var(--lg-dark-border);
+  box-shadow: var(--lg-dark-shadow);
+}
+.rb-btn-ink:hover:not(:disabled),
+.rb-btn-cocoa:hover:not(:disabled) {
+  filter: brightness(1.06);
+}
+
+/* Tier 2 — 淺色水晶主鈕（消費 css/tokens.css 三段冷白折射＋::before 弧面高光＋五層光學厚度） */
+.lg-btn-light,
+.rb-btn-secondary,
+.rb-btn-ghost {
+  position: relative;
+  overflow: hidden;
+  background: var(--lg-light-primary-bg);
+  color: var(--ink-l1);
+  border: 1px solid var(--lg-light-primary-border);
+  box-shadow: var(--lg-light-primary-shadow);
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+.lg-btn-light::before,
+.rb-btn-secondary::before,
+.rb-btn-ghost::before,
+.rb-toggle-off::before,
+.rb-vote-pill-idle::before,
+.rb-vote-pill-liked::before,
+.rb-check-pill-active::before,
+.rb-nav-link-muted::before,
+.rb-header-glass-chip::before,
+.rb-qi-cancel-btn::before,
+.rb-modal-cancel-btn::before {
+  content: '';
+  position: absolute;
+  inset: 1px 1px 48% 1px;
+  border-radius: inherit;
+  background: var(--lg-light-primary-sheen);
+  pointer-events: none;
+  z-index: 0;
+}
+.lg-btn-light > *,
+.lg-btn-light-primary > *,
+.rb-btn-secondary > *,
+.rb-btn-ghost > *,
+.rb-toggle-btn > *,
+.rb-nav-link-muted > *,
+.rb-header-glass-chip > * {
+  position: relative;
+  z-index: 1;
+}
+.rb-btn-ghost {
+  color: var(--ink-l2);
+}
+.lg-btn-light:hover:not(:disabled),
+.rb-btn-secondary:hover:not(:disabled),
+.rb-btn-ghost:hover:not(:disabled) {
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.99) 0%, rgba(244, 248, 254, 0.88) 54%, rgba(255, 255, 255, 0.96) 100%);
+  color: var(--ink-l1);
+}
+.lg-btn-light:active:not(:disabled),
+.rb-btn-secondary:active:not(:disabled),
+.rb-btn-ghost:active:not(:disabled),
+.rb-toggle-off:active:not(:disabled),
+.rb-vote-pill-idle:active:not(:disabled),
+.rb-vote-pill-liked:active:not(:disabled),
+.rb-check-pill-active:active:not(:disabled),
+.rb-nav-link-muted:active,
+.rb-header-glass-chip:active {
+  transform: translate3d(0, 1px, 0) scale(0.965) !important;
+  box-shadow: var(--lg-light-primary-shadow-active) !important;
+  transition: transform 80ms ease-out, box-shadow 80ms ease-out !important;
+}
+
+/* Tier 4 — 卡片內輕量圖示鈕（以透明偽元素確保實際觸控熱區 >= 44px × 44px） */
+.rb-ghost-icon-btn {
+  position: relative;
+  background: transparent !important;
+  border: none !important;
+  box-shadow: none !important;
+  color: var(--ink-muted);
+  border-radius: 999px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+.rb-ghost-icon-btn::before {
+  content: '';
+  position: absolute;
+  inset: -8px;
+  min-width: 44px;
+  min-height: 44px;
+  border-radius: 999px;
+}
+.rb-ghost-icon-btn:hover:not(:disabled) {
+  background: rgba(15, 23, 42, 0.06) !important;
+  color: var(--ink-primary);
+}
+.rb-ghost-icon-btn.is-danger:hover:not(:disabled) {
+  background: rgba(224, 72, 88, 0.12) !important;
+  color: #DC2626;
+}
+.rb-ghost-icon-btn:disabled {
+  opacity: 0.30;
+}
+
+/* 統一開關狀態語言：三段折射水晶琉璃膠囊 ＋ 內圈光澤掃描 ＋ 票數垂直滾輪（Odometer） */
+/* 解除 CSS :active 縮放：改由 pointerdown 輕壓接單段 WAAPI 釋放，避免手機端兩段回彈 */
+.rb-btn.rb-toggle-btn:active:not(:disabled) {
+  transform: none !important;
+  transition: none !important;
+}
+
+.rb-toggle-btn {
+  position: relative;
+  overflow: hidden;
+  border-width: 1px !important;
+  border-style: solid !important;
+  transition:
+    background 240ms cubic-bezier(0.22, 1, 0.36, 1),
+    border-color 240ms cubic-bezier(0.22, 1, 0.36, 1),
+    box-shadow 240ms cubic-bezier(0.22, 1, 0.36, 1),
+    color 220ms cubic-bezier(0.22, 1, 0.36, 1),
+    transform 240ms var(--ease-snappy);
+}
+.rb-toggle-btn.is-specular-sweeping::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  background: linear-gradient(110deg, transparent 15%, rgba(255, 255, 255, 0.72) 50%, transparent 85%);
+  transform: translate3d(-115%, 0, 0);
+  animation: rbSpecularSweep 420ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+  z-index: 2;
+}
+@keyframes rbSpecularSweep {
+  0% { transform: translate3d(-115%, 0, 0); opacity: 0.9; }
+  100% { transform: translate3d(115%, 0, 0); opacity: 0; }
+}
+.rb-odometer-wrap {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  height: 1.25em;
+  line-height: 1.25;
+  vertical-align: middle;
+  font-variant-numeric: tabular-nums;
+}
+.rb-odometer-num {
+  display: inline-block;
+  will-change: transform, opacity;
+}
+.rb-toggle-off,
+.rb-vote-pill-idle {
+  background: var(--lg-light-primary-bg);
+  color: var(--ink-l2);
+  border-color: var(--lg-light-primary-border);
+  box-shadow: var(--lg-light-primary-shadow);
+}
+/* :hover 僅限真滑鼠／觸控板環境，行動端不殘留黏滯態 */
+@media (hover: hover) and (pointer: fine) {
+  .rb-toggle-off:hover:not(:disabled),
+  .rb-vote-pill-idle:hover:not(:disabled) {
+    background: linear-gradient(180deg, rgba(255, 255, 255, 0.99) 0%, rgba(244, 248, 254, 0.88) 54%, rgba(255, 255, 255, 0.96) 100%);
+    color: var(--ink-l1);
+  }
+}
+.rb-vote-pill-liked {
+  background: var(--lg-tinted-coral-bg);
+  color: var(--tint-coral-ink);
+  border-color: var(--lg-tinted-coral-border);
+  box-shadow: var(--lg-tinted-coral-shadow);
+}
+.rb-check-pill-active {
+  background: var(--lg-tinted-emerald-bg);
+  color: var(--tint-mint-ink);
+  border-color: var(--lg-tinted-emerald-border);
+  box-shadow: var(--lg-tinted-emerald-shadow);
+}
+/* 薄切染色琉璃共用工具類（比照精準定位標竿：12%-18% 淡染色半透底＋極細內發光高光邊＋高飽和深色字） */
+.rb-tint-amber {
+  background: var(--tint-amber-bg) !important;
+  color: var(--tint-amber-ink) !important;
+  border: 1px solid var(--tint-amber-border) !important;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.86), 0 2px 6px rgba(245, 158, 11, 0.08) !important;
+}
+.rb-tint-coral {
+  background: var(--tint-coral-bg) !important;
+  color: var(--tint-coral-ink) !important;
+  border: 1px solid var(--tint-coral-border) !important;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.86), 0 2px 6px rgba(224, 72, 88, 0.08) !important;
+}
+.rb-tint-category,
+.rb-card-cat-chip {
+  background: var(--tint-slate-bg) !important;
+  color: var(--tint-slate-ink) !important;
+  border: 1px solid var(--tint-slate-border) !important;
+  border-radius: 999px !important;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.88) !important;
+}
+/* 營業時間避雷極簡燈號（綠＝營業中、紅＝公休、灰＝未提供） */
+.rb-hours-dot {
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  border-radius: 999px;
+  flex-shrink: 0;
+}
+.rb-hours-dot.is-open { background: #16A34A; box-shadow: 0 0 0 2px rgba(22, 163, 74, 0.18); }
+.rb-hours-dot.is-closed { background: #DC2626; box-shadow: 0 0 0 2px rgba(220, 38, 38, 0.18); }
+.rb-hours-dot.is-unknown { background: #94A3B8; }
+
+/* WAAPI 非對稱物理容器與語意光環 */
+.rb-toggle-icon-wrap,
+.rb-checkbox-wrap {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+.rb-checkbox-wrap {
+  width: 18px;
+  height: 18px;
+  overflow: visible;
+}
+.rb-toggle-ripple {
+  position: absolute;
+  inset: -3px;
+  border-radius: 999px;
+  border: 1.5px solid var(--accent-primary);
+  opacity: 0;
+  transform: scale(0.65);
+  pointer-events: none;
+  will-change: transform, opacity;
+}
+.rb-toggle-icon-wrap[data-ripple-tone="ok"] .rb-toggle-ripple,
+.rb-checkbox-wrap[data-ripple-tone="ok"] .rb-toggle-ripple {
+  border-color: var(--status-ok);
+}
+.rb-toggle-svg {
+  transform-origin: center center;
+  will-change: transform;
+}
+.rb-cb-svg {
+  position: absolute;
+  inset: 0;
+  width: 18px;
+  height: 18px;
+  padding: 2.5px;
+  box-sizing: border-box;
+  pointer-events: none;
+  color: #FFFFFF;
+  opacity: 0;
+  transition: opacity 140ms var(--ease-ios-fluid);
+}
+.rb-checkbox-wrap.is-checked .rb-cb-svg {
+  opacity: 1;
+}
+.rb-cb-svg .rb-check-tick {
+  stroke-dasharray: 24;
+  stroke-dashoffset: 0;
+}
+
+/* ------------------------------------------------------------
+   2. 固定 44px 站間銜接留白槽（純無回彈 --ease-ios-fluid 絲滑浮現）
+   ------------------------------------------------------------ */
+.route-connector-slot {
+  position: relative;
+  height: 44px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: visible;
+  pointer-events: none;
+  flex-shrink: 0;
+}
+.route-connector-slot .connector-line {
+  position: absolute;
+  top: 2px;
+  bottom: 4px;
+  left: 50%;
+  width: 1px;
+  margin-left: -0.5px;
+  background-image: linear-gradient(to bottom, rgba(15, 23, 42, 0.22) 46%, rgba(15, 23, 42, 0) 0%);
+  background-size: 1px 6px;
+  background-repeat: repeat-y;
+  -webkit-mask-image: linear-gradient(to bottom, #000 0%, #000 18%, transparent 24%, transparent 76%, #000 82%, transparent 98%);
+  mask-image: linear-gradient(to bottom, #000 0%, #000 18%, transparent 24%, transparent 76%, #000 82%, transparent 98%);
+  transform-origin: top center;
+  transform: scaleY(0);
+  opacity: 0;
+  will-change: transform, opacity;
+  transition:
+    transform 240ms var(--ease-ios-fluid) 0ms,
+    opacity 220ms var(--ease-ios-fluid) 0ms;
+}
+.route-connector-slot.is-active .connector-line {
+  transform: scaleY(1);
+  opacity: 1;
+  transition:
+    transform 360ms var(--ease-ios-fluid) 0ms,
+    opacity 320ms var(--ease-ios-fluid) 0ms;
+}
+.route-connector-slot .connector-pill {
+  position: relative;
+  z-index: 1;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 28px;
+  padding: 0 12px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1;
+  white-space: nowrap;
+  cursor: pointer;
+  opacity: 0;
+  transform: translate3d(0, -5px, 0);
+  pointer-events: none;
+  will-change: transform, opacity;
+  transition:
+    opacity 220ms var(--ease-ios-fluid) 0ms,
+    transform 240ms var(--ease-ios-fluid) 0ms,
+    background-color 200ms var(--ease-ios-fluid),
+    border-color 200ms var(--ease-ios-fluid);
+}
+.route-connector-slot.is-active .connector-pill {
+  opacity: 1;
+  transform: translate3d(0, 0, 0);
+  pointer-events: auto;
+  transition:
+    opacity 320ms var(--ease-ios-fluid) 45ms,
+    transform 340ms var(--ease-ios-fluid) 45ms,
+    background-color 200ms var(--ease-ios-fluid),
+    border-color 200ms var(--ease-ios-fluid);
+}
+.connector-pill-inner {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
+}
+.rb-leg-pill {
+  background: var(--surface-active);
+  color: var(--ink-secondary);
+  border: 1px solid var(--border-inactive);
+  box-shadow: var(--shadow-inactive);
+}
+.rb-leg-pill:hover:not(:disabled) {
+  color: var(--ink-primary);
+}
+
+/* ------------------------------------------------------------
+   3. 表面卡片、液態玻璃放大鏡分段器、候選分區與卡片核取框（嚴禁 backdrop-filter）
+   ------------------------------------------------------------ */
+.rb-surface {
+  background: var(--surface-active);
+  border: 1px solid var(--border-inactive);
+  box-shadow: var(--shadow-card);
+}
+.rb-card-surface {
+  background: rgba(233, 237, 242, 0.72);
+  border: 1px solid var(--border-hairline);
+}
+/* 路線摘要條（已勾選 N 站）：移除外圈硬灰框，改為安靜內凹微霧槽 */
+.rb-route-summary-trough {
+  background: var(--trough-bg) !important;
+  border: none !important;
+  box-shadow: var(--trough-shadow) !important;
+  border-radius: 14px !important;
+}
+/* 精準定位低飽和薄荷微透光琉璃膠囊 */
+.rb-precision-mint {
+  background: linear-gradient(145deg, rgba(209, 250, 229, 0.78), rgba(236, 253, 245, 0.56)) !important;
+  color: #047857 !important;
+  border: 1px solid rgba(16, 185, 129, 0.22) !important;
+  border-radius: 999px !important;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.88), 0 2px 6px rgba(16, 185, 129, 0.08);
+}
+.rb-precision-sky {
+  background: linear-gradient(145deg, rgba(224, 242, 254, 0.78), rgba(240, 249, 255, 0.56)) !important;
+  color: #0369A1 !important;
+  border: 1px solid rgba(14, 165, 233, 0.22) !important;
+  border-radius: 999px !important;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.88);
+}
+.rb-precision-amber {
+  background: linear-gradient(145deg, rgba(254, 243, 199, 0.78), rgba(255, 251, 235, 0.56)) !important;
+  color: #B45309 !important;
+  border: 1px solid rgba(245, 158, 11, 0.22) !important;
+  border-radius: 999px !important;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.88);
+}
+.rb-precision-neutral {
+  background: var(--trough-bg) !important;
+  color: var(--ink-muted) !important;
+  border: none !important;
+  border-radius: 999px !important;
+}
+/* 雙人小留言冷調無框內凹微霧槽空狀態 */
+.rb-comment-empty-trough {
+  background: transparent;
+  border: none;
+  box-shadow: none;
+  border-radius: 0;
+  color: var(--ink-muted);
+  font-size: 12px;
+  text-align: center;
+}
+/* 底部留言輸入列：純白高反差 ＋ 微弱頂緣高光 ＋ 輕柔投影，如 iOS 訊息輸入列自然浮於頁尾 */
+#commentInput.rb-input {
+  background: #FFFFFF !important;
+  border: 1px solid rgba(255, 255, 255, 0.92) !important;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 1),
+    0 6px 16px -6px rgba(15, 23, 42, 0.14),
+    0 0 0 0.5px rgba(15, 23, 42, 0.06);
+}
+/* 右抽屜詳情：拆除最外層純白大底盒，標題直接呼吸在珍珠微霧灰畫布上 */
+.rb-micro-panel {
+  background: transparent !important;
+  border: none !important;
+  border-radius: 0 !important;
+  box-shadow: none !important;
+  padding: 2px 0 0 !important;
+}
+/* Apple Maps 固定指標橫帶：3 欄等寬、1px 冷灰垂直髮絲線分隔、總高約 56px，結構永遠穩定 */
+.rb-metric-band {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  min-height: 56px;
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.62);
+  border: 1px solid rgba(15, 23, 42, 0.045);
+}
+.rb-metric-col {
+  position: relative;
+  min-width: 0;
+  padding: 8px 6px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  text-align: center;
+}
+.rb-metric-col + .rb-metric-col::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 12px;
+  bottom: 12px;
+  width: 1px;
+  background: rgba(15, 23, 42, 0.08);
+}
+.rb-metric-val {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  max-width: 100%;
+  font-size: 15px;
+  font-weight: 700;
+  line-height: 1.15;
+  letter-spacing: -0.02em;
+  color: var(--ink-l1);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.rb-metric-val > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.rb-metric-star {
+  color: var(--status-warn);
+}
+.rb-metric-sub {
+  max-width: 100%;
+  font-size: 10.5px;
+  font-weight: 500;
+  line-height: 1.1;
+  color: var(--ink-l4);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.rb-metric-col.is-muted .rb-metric-val {
+  color: var(--ink-muted);
+  font-weight: 600;
+}
+.rb-metric-col.is-muted .rb-metric-star {
+  opacity: 0.4;
+}
+.rb-micro-bricks-well {
+  background: rgba(255, 255, 255, 0.62);
+  border: 1px solid rgba(255, 255, 255, 0.88);
+  border-radius: 18px;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+  overflow: hidden;
+}
+.rb-micro-bricks-well > .rb-metric-band,
+.rb-micro-bricks-well > .rb-micro-detail-tile {
+  position: relative;
+  background: transparent !important;
+  border: none !important;
+  border-radius: 0 !important;
+  box-shadow: none !important;
+}
+.rb-micro-bricks-well > * + *::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 14px;
+  right: 14px;
+  height: 1px;
+  background: rgba(15, 23, 42, 0.055);
+  pointer-events: none;
+}
+.rb-micro-icon-badge {
+  background: rgba(255, 255, 255, 0.78);
+  border: 1px solid rgba(255, 255, 255, 0.90);
+}
+/* Tier 4 — 5 張安靜平貼資訊卡片（消費 css/tokens.css，嚴禁 backdrop-filter，絕不搶奪按鈕層次） */
+.rb-micro-metric-tile,
+.rb-micro-detail-tile,
+.rb-optical-brick {
+  background: var(--lg-surface-card-bg) !important;
+  border: 1px solid var(--lg-surface-card-border) !important;
+  border-radius: 14px !important;
+  box-shadow: var(--lg-surface-card-shadow) !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+.rb-micro-metric-tile [data-metric-label] {
+  font-size: 11px !important;
+  font-weight: 500 !important;
+  letter-spacing: 0.03em !important;
+  color: var(--ink-l4) !important;
+}
+.rb-micro-metric-tile [data-metric-val] {
+  font-size: 16.5px !important;
+  font-weight: 800 !important;
+  letter-spacing: -0.02em !important;
+  font-variant-numeric: tabular-nums !important;
+}
+.rb-micro-metric-tile [data-metric-sub] {
+  font-size: 11px !important;
+  font-weight: 500 !important;
+  color: var(--ink-l4) !important;
+}
+/* Tier 3 — 聯絡電話輕量水晶輔助撥打鈕（消費 css/tokens.css） */
+.rb-dial-soft-btn {
+  background: var(--lg-light-subtle-bg);
+  color: var(--ink-l1);
+  border: 0.5px solid var(--lg-light-subtle-border);
+  box-shadow: var(--lg-light-subtle-shadow);
+}
+.rb-dial-soft-btn:hover:not([aria-disabled="true"]) {
+  background: var(--lg-light-subtle-bg-hover);
+}
+/* 詳情頁底部雙導航鈕（Tier 1 寶石黑曜主 CTA ↔ Tier 2 淺色水晶主鈕） */
+.rb-nav-link-hero {
+  background: var(--lg-dark-bg) !important;
+  color: #FFFFFF !important;
+  border: 1px solid var(--lg-dark-border) !important;
+  box-shadow: var(--lg-dark-shadow) !important;
+  opacity: 1 !important;
+  transition:
+    background-color 240ms var(--ease-snappy),
+    color 240ms var(--ease-ios-fluid),
+    opacity 240ms var(--ease-ios-fluid),
+    box-shadow 240ms var(--ease-ios-fluid),
+    transform 240ms var(--ease-snappy) !important;
+}
+.rb-nav-link-muted {
+  background: var(--lg-light-primary-bg) !important;
+  color: var(--ink-l1) !important;
+  border: 1px solid var(--lg-light-primary-border) !important;
+  box-shadow: var(--lg-light-primary-shadow) !important;
+  opacity: 1 !important;
+  transition:
+    background-color 240ms var(--ease-snappy),
+    color 240ms var(--ease-ios-fluid),
+    opacity 240ms var(--ease-ios-fluid),
+    box-shadow 240ms var(--ease-ios-fluid),
+    transform 240ms var(--ease-snappy) !important;
+}
+.rb-nav-link-muted:hover {
+  opacity: 1 !important;
+  color: var(--ink-l1) !important;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.99) 0%, rgba(244, 248, 254, 0.88) 54%, rgba(255, 255, 255, 0.96) 100%) !important;
+}
+/* 詳情頁無框輕量底部同步狀態列 ＋ Tier 3 輕量水晶刷新鈕 */
+#microCardFooterRow {
+  background: transparent !important;
+  border: none !important;
+  padding: 4px 2px 0 !important;
+}
+#microCardRefreshBtn {
+  height: 30px !important;
+  padding: 0 12px !important;
+  border-radius: 999px !important;
+  font-size: 11.5px !important;
+  font-weight: 600 !important;
+  background: var(--lg-light-subtle-bg) !important;
+  border: 0.5px solid var(--lg-light-subtle-border) !important;
+  box-shadow: var(--lg-light-subtle-shadow) !important;
+  color: var(--ink-primary) !important;
+}
+#microCardRefreshBtn::before {
+  content: '';
+  position: absolute;
+  inset: -7px -4px;
+  border-radius: 999px;
+}
+
+/* Tier 3 — 清單卡片內 Google ↗ / Apple ↗ 輕量水晶輔助膠囊（28px 等高 × 999px 全圓角，輕盈俐落不搶焦） */
+.rb-card-nav-pref,
+.rb-card-nav-dim {
+  position: relative;
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  gap: 3px !important;
+  height: 28px !important;
+  min-height: 28px !important;
+  padding: 0 11px !important;
+  border-radius: 999px !important;
+  font-size: 11.5px !important;
+  line-height: 1 !important;
+  white-space: nowrap !important;
+  cursor: pointer;
+  box-sizing: border-box;
+  background: var(--lg-light-subtle-bg);
+  border: 0.5px solid var(--lg-light-subtle-border);
+  box-shadow: var(--lg-light-subtle-shadow);
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  transition:
+    opacity 220ms var(--ease-ios-fluid),
+    transform 240ms var(--ease-snappy),
+    background 200ms var(--ease-ios-fluid),
+    box-shadow 200ms var(--ease-ios-fluid),
+    color 200ms var(--ease-ios-fluid);
+}
+.rb-card-nav-pref {
+  color: var(--ink-l1);
+  font-weight: 700;
+  opacity: 1;
+}
+.rb-card-nav-dim {
+  color: #334155;
+  font-weight: 600;
+  opacity: 0.94;
+}
+.rb-card-nav-pref:active,
+.rb-card-nav-dim:active {
+  transform: translate3d(0, 1px, 0) scale(0.965) !important;
+  box-shadow: var(--lg-light-subtle-shadow-active) !important;
+  transition: transform 80ms ease-out, box-shadow 80ms ease-out !important;
+}
+.rb-card-nav-dim:hover {
+  opacity: 1;
+  color: var(--ink-l1);
+  background: var(--lg-light-subtle-bg-hover);
+}
+
+/* 第二層：內凹微霧槽分段器（動靜分離：靜止態純 CSS 光學替身 0 閃爍；移動中 .is-liquid-moving 復原清澈折射真 Liquid Glass） */
+.rb-ios-track {
+  position: relative;
+  isolation: isolate;
+  background: var(--trough-bg) !important;
+  border: 1px solid var(--trough-border) !important;
+  box-shadow: var(--trough-shadow) !important;
+  padding: 3px !important;
+  border-radius: var(--radius-squircle) !important;
+  min-height: 40px;
+}
+.rb-segmented-pill {
+  position: absolute;
+  top: 3px;
+  bottom: 3px;
+  left: 0;
+  border-radius: 13px;
+  pointer-events: none;
+  z-index: 0;
+  opacity: 0;
+  will-change: transform, width;
+  transition:
+    transform 240ms var(--ease-snappy),
+    width 240ms var(--ease-ios-fluid),
+    opacity var(--dur-fast) var(--ease-standard);
+}
+.rb-segmented-pill.is-liquid-moving {
+  z-index: 2;
+}
+.rb-ios-thumb {
+  background: transparent !important;
+  border: none !important;
+  box-shadow: none !important;
+  overflow: visible;
+}
+/* 靜止態光學替身 ＋ 固定模糊層 ::before（進退場 100% 對稱過渡，禁止透過 class 瞬間移除 backdrop-filter） */
+.rb-ios-thumb > .rb-lens-glass,
+#mobileExpandedTabIndicator > .rb-lens-glass {
+  position: relative;
+  display: block;
+  width: 100%;
+  height: 100%;
+  border-radius: 13px;
+  background: var(--glass-static-bg);
+  border: 1px solid var(--lg-btn-light-border);
+  box-shadow: var(--glass-static-shadow);
+  transform-origin: center center;
+  will-change: transform;
+  pointer-events: none;
+  transition:
+    transform 260ms cubic-bezier(0.22, 1, 0.36, 1),
+    background-color 260ms cubic-bezier(0.22, 1, 0.36, 1),
+    border-color 260ms cubic-bezier(0.22, 1, 0.36, 1),
+    box-shadow 260ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+.rb-ios-thumb > .rb-lens-glass::before,
+#mobileExpandedTabIndicator > .rb-lens-glass::before {
+  content: '';
+  position: absolute;
+  inset: -1px;
+  border-radius: inherit;
+  background: var(--liquid-glass-bg);
+  backdrop-filter: blur(4px) saturate(190%) brightness(1.08);
+  -webkit-backdrop-filter: blur(4px) saturate(190%) brightness(1.08);
+  border: 1px solid rgba(255, 255, 255, 0.90);
+  box-shadow:
+    inset 0 1.5px 1px rgba(255, 255, 255, 0.95),
+    inset 0 -1.5px 2px rgba(255, 255, 255, 0.45),
+    0 8px 20px rgba(15, 23, 42, 0.12);
+  opacity: 0;
+  transform: scale(0.96);
+  transform-origin: center center;
+  pointer-events: none;
+  /* 基礎樣式固定雙向對稱過渡（純 GPU CSS 光學折射，嚴禁 SVG feDisplacementMap 濾鏡） */
+  transition:
+    opacity 260ms cubic-bezier(0.22, 1, 0.36, 1),
+    transform 260ms cubic-bezier(0.22, 1, 0.36, 1);
+  will-change: opacity, transform;
+}
+/* 移動／拖曳／飛行態真 Liquid Glass：僅切換 opacity 與微縮放，維持完全對稱退場淡出 */
+.rb-ios-thumb.is-liquid-moving > .rb-lens-glass,
+#mobileExpandedTabIndicator.is-liquid-moving > .rb-lens-glass {
+  background: rgba(255, 255, 255, 0.08);
+  border-color: transparent;
+  box-shadow: none;
+}
+.rb-ios-thumb.is-liquid-moving > .rb-lens-glass::before,
+#mobileExpandedTabIndicator.is-liquid-moving > .rb-lens-glass::before {
+  opacity: 1;
+  transform: scale(1);
+}
+#mobileExpandedTabIndicator {
+  transition: z-index 0s linear 260ms !important;
+}
+#mobileExpandedTabIndicator.is-liquid-moving {
+  z-index: 2 !important;
+  transition: z-index 0s linear 0s !important;
+}
+#mobileExpandedTabIndicator.is-swiping > .rb-lens-glass {
+  transition:
+    background-color 260ms cubic-bezier(0.22, 1, 0.36, 1),
+    border-color 260ms cubic-bezier(0.22, 1, 0.36, 1),
+    box-shadow 260ms cubic-bezier(0.22, 1, 0.36, 1) !important;
+}
+.rb-ios-track > button {
+  position: relative;
+  z-index: 1;
+}
+
+/* 長清單 content-visibility: auto 節能加速 ＋ 排序模式立即停用護欄（確保 FLIP 座標 100% 精準） */
+#spotList > [data-spot-id] {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 128px;
+}
+#spotList.rb-sort-mode > [data-spot-id],
+body.is-sorting-spots #spotList > [data-spot-id] {
+  content-visibility: visible !important;
+  contain-intrinsic-size: none !important;
+}
+
+/* 卡片店名兩行鎖定與 L1 油墨排印 */
+.rb-card-title {
+  color: var(--ink-l1);
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  line-height: 1.35;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+/* 懸浮白島：已排行程卡片（頂部受光＋底部擴散軟影；候選區採內凹柔槽） */
+.rb-spot-card {
+  position: relative;
+  overflow: hidden;
+  background: var(--island-bg);
+  border: 1px solid var(--island-border);
+  border-radius: var(--radius-card);
+  padding: 14px 16px;
+  box-shadow: var(--island-shadow);
+  transition:
+    transform 240ms var(--ease-snappy),
+    box-shadow var(--dur-fast) var(--ease-ios-fluid),
+    border-color var(--dur-fast) var(--ease-standard),
+    background-color var(--dur-fast) var(--ease-standard);
+}
+.rb-spot-card:hover {
+  transform: translateY(-1px);
+  box-shadow: var(--island-shadow);
+}
+.rb-spot-card:active {
+  transform: scale(0.96);
+  transition: transform 88ms ease-out;
+}
+.rb-spot-card.is-candidate {
+  background: rgba(255, 255, 255, 0.56);
+  border-color: rgba(15, 23, 42, 0.06);
+  box-shadow: var(--trough-shadow);
+}
+/* 目前檢視中站點：純白亮度拉升 ＋ 柔和立體陰影 ＋ 左側 3px 珊瑚標條（取代粗紅框與紅暈） */
+.rb-spot-card.is-selected {
+  background: #FFFFFF;
+  border: 1px solid rgba(255, 255, 255, 1);
+  box-shadow:
+    0 10px 26px -6px rgba(15, 23, 42, 0.14),
+    0 0 0 1px rgba(15, 23, 42, 0.08);
+}
+.rb-spot-card.is-selected::before {
+  content: '';
+  position: absolute;
+  left: 5px;
+  top: 14px;
+  bottom: 14px;
+  width: 3px;
+  border-radius: 999px;
+  background: var(--accent-primary);
+  pointer-events: none;
+}
+/* 卡片資訊列：每項自帶前置分隔點，容器 overflow 裁掉換行後行首項目的分隔點，根除行尾懸空「·」 */
+.rb-card-meta-wrap {
+  overflow: hidden;
+}
+.rb-card-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  row-gap: 2px;
+  margin-left: -12px;
+}
+.rb-card-meta > .rb-meta-item {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  padding-left: 12px;
+  white-space: nowrap;
+}
+.rb-card-meta > .rb-meta-item::before {
+  content: '·';
+  position: absolute;
+  left: 4px;
+  color: var(--ink-muted);
+  opacity: 0.55;
+}
+.rb-spot-card.rb-flip-moving {
+  transform: scale(1.015) !important;
+  background: var(--island-bg) !important;
+  border-color: var(--accent-primary) !important;
+  box-shadow:
+    0 0 0 3px rgba(224, 72, 88, 0.16),
+    0 14px 28px -8px rgba(15, 23, 42, 0.15) !important;
+}
+
+/* 專屬防衝突拖曳排序把手（grip：>= 44px 熱區；平時 touch-action: pan-y 保留清單捲動，進入 .rb-sort-mode 後切為 none；僅已納入站點 >= 2 時顯示） */
+.rb-drag-handle {
+  position: relative;
+  width: 32px;
+  height: 36px;
+  border-radius: 10px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--ink-muted);
+  background: transparent;
+  border: none;
+  cursor: grab;
+  flex-shrink: 0;
+  touch-action: pan-y;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+  transition: background-color 160ms var(--ease-ios-fluid), color 160ms var(--ease-ios-fluid);
+}
+#spotList.rb-sort-mode .rb-drag-handle {
+  touch-action: none;
+}
+.rb-drag-handle::before {
+  content: '';
+  position: absolute;
+  inset: -6px;
+  min-width: 44px;
+  min-height: 44px;
+  border-radius: 12px;
+}
+.rb-drag-handle:hover {
+  background: rgba(15, 23, 42, 0.055);
+  color: var(--ink-primary);
+}
+.rb-drag-handle:active {
+  cursor: grabbing;
+  background: var(--accent-soft-bg);
+  color: var(--accent-primary);
+}
+
+/* 180ms 長按蓄力回饋：輕微下壓 scale(0.985) */
+#spotList [data-spot-id].is-drag-arming .rb-spot-card {
+  transform: scale(0.985) !important;
+  border-color: var(--accent-soft-border) !important;
+  transition: transform 140ms ease-out !important;
+}
+
+/* 排序模式（#spotList.rb-sort-mode）：已納入站點收摺為 48px 單行玻璃條、暫收 44px 步行時間槽；景深與浮空卡見 Round 3B 區塊 */
+#spotList.rb-sort-mode [data-spot-section="included"] .route-connector-slot {
+  height: 0 !important;
+  opacity: 0 !important;
+  margin: 0 !important;
+  overflow: hidden !important;
+  pointer-events: none !important;
+}
+#spotList.rb-sort-mode [data-spot-section="included"] .rb-spot-card > .rb-card-top-row {
+  width: 100%;
+  align-items: center !important;
+}
+#spotList.rb-sort-mode [data-spot-section="included"] .rb-card-fold-hide {
+  display: none !important;
+}
+#spotList.rb-sort-mode [data-spot-section="included"] .rb-spot-card h3 {
+  white-space: nowrap !important;
+  overflow: hidden !important;
+  text-overflow: ellipsis !important;
+  font-size: 14px !important;
+}
+/* 空位呈現 Level -1 內凹暗槽（.lg-trough.rb-sort-trough），原卡片內容隱形 */
+#spotList.rb-sort-mode .rb-sort-trough > * {
+  visibility: hidden;
+}
+
+/* 排序固定覆蓋層：浮空卡脫離捲動容器，Y 座標由 JS 嚴格限定於軌道邊界內（純 GPU translate3d） */
+.rb-sort-float-layer {
+  position: fixed;
+  inset: 0;
+  z-index: 88;
+  pointer-events: none;
+  contain: layout style;
+}
+.rb-sort-float-card {
+  position: absolute;
+  left: 0;
+  top: 0;
+  box-sizing: border-box;
+  will-change: transform;
+}
+.rb-sort-float-body {
+  height: 100%;
+  padding: 0 12px;
+  box-sizing: border-box;
+  border-radius: 16px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  background: rgba(255, 255, 255, 0.96);
+  border: 1px solid rgba(255, 255, 255, 0.98);
+  position: relative;
+  overflow: hidden;
+  box-shadow:
+    inset 0 1.5px 1px rgba(255, 255, 255, 1),
+    0 0 0 0.5px rgba(15, 23, 42, 0.06),
+    0 26px 46px -8px rgba(15, 23, 42, 0.26),
+    0 8px 18px rgba(15, 23, 42, 0.12);
+  transform: scale(1.035);
+  transform-origin: center center;
+  transition: rotate 140ms cubic-bezier(0.22, 1, 0.36, 1);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+/* 封口完畢邊框高光掃過（WAAPI 280ms 平移，純 GPU） */
+.rb-sort-float-sweep {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  opacity: 0;
+  background: linear-gradient(110deg, transparent 20%, rgba(255, 255, 255, 0.85) 50%, transparent 80%);
+  transform: translate3d(-115%, 0, 0);
+}
+.rb-sort-float-badge {
+  flex: 0 0 auto;
+  padding: 3px 8px;
+  border-radius: 7px;
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+  background: var(--accent-soft-bg);
+  color: var(--accent-primary);
+}
+.rb-sort-float-title {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-size: 14px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  color: var(--ink-l1);
+}
+.rb-sort-float-grip {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  color: var(--accent-primary);
+}
+/* 排序模式靜態遠景真模糊：進入瞬間一次性套用「固定半徑」blur(4px)，嚴禁逐幀改寫半徑；僅過渡 opacity／scale。
+   #mobileSheetHandle 只模糊內部子節點，絕不模糊抽屜外框與 28px 頂部圓角；全為一般 filter，無任何 backdrop-filter */
+#mobileSheetHandle > *,
+#mobileSheetFooterTools,
+#routeDistanceSummaryBar {
+  transition: scale 180ms var(--ease-ios-fluid);
+  transform-origin: center top;
+}
+/* 遠離托盤區：blur(6px) brightness(0.90)；禁止僅以低 opacity 洗白遠景 */
+body.is-sorting-spots #mobileSheetHandle > *,
+body.is-sorting-spots #mobileSheetFooterTools {
+  filter: blur(6px) brightness(0.90);
+  scale: 0.97;
+  pointer-events: none !important;
+}
+/* 鄰近托盤區：blur(2.5px) brightness(0.95) */
+body.is-sorting-spots #mobileSheetFloatHeader,
+body.is-sorting-spots #routeDistanceSummaryBar {
+  filter: blur(2.5px) brightness(0.95);
+  scale: 0.97;
+  pointer-events: none !important;
+}
+/* 漸變冷暗景深幕：位於托盤後方（stage 內 z-index: 0，滾動體在其上），近處輕暗、向頂底漸濃至 0.30 */
+#sortDepthScrim {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  opacity: 0;
+  background: linear-gradient(
+    180deg,
+    rgba(15, 23, 42, 0.30) 0%,
+    rgba(15, 23, 42, 0.14) 32%,
+    rgba(15, 23, 42, 0.14) 68%,
+    rgba(15, 23, 42, 0.30) 100%
+  );
+  transition: opacity 200ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+body.is-sorting-spots #sortDepthScrim {
+  opacity: 1;
+}
+/* 清單底部暫補 50vh 留白，讓末段站點可被捲動貼合手指 Y（放手展開後移除） */
+body.is-sorting-spots #mobileSheetScrollBody {
+  padding-bottom: calc(50vh + env(safe-area-inset-bottom)) !important;
+}
+@media (min-width: 768px) {
+  body.is-sorting-spots #spotList {
+    padding-bottom: 50vh;
+  }
+}
+body.is-sorting-spots #mobileSheetSurface::before,
+body.is-sorting-spots #mobileSheetSurface::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: 44px;
+  pointer-events: none;
+  z-index: 26;
+  transition: opacity 220ms var(--ease-ios-fluid);
+}
+body.is-sorting-spots #mobileSheetSurface::before {
+  top: 58px;
+  background: linear-gradient(to bottom, rgba(15, 23, 42, 0.11), rgba(15, 23, 42, 0));
+}
+body.is-sorting-spots #mobileSheetSurface::after {
+  bottom: 64px;
+  background: linear-gradient(to top, rgba(15, 23, 42, 0.12), rgba(15, 23, 42, 0));
+}
+/* 放手展開吐回期：先讓步行槽保持 opacity 0，50ms 後柔和淡入避免與 FLIP 卡片重疊 */
+#spotList.is-connectors-blooming .route-connector-slot {
+  opacity: 0 !important;
+  transition: none !important;
+}
+#spotList .route-connector-slot {
+  transition: opacity 220ms var(--ease-ios-fluid);
+}
+
+/* 候選分區極輕量分隔標頭與緊湊 10px 節奏 */
+.rb-candidate-divider {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 18px 2px 10px;
+  color: var(--ink-inactive);
+  font-size: 11.5px;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+  user-select: none;
+}
+.rb-candidate-divider.is-first-section {
+  margin-top: 2px;
+}
+.rb-candidate-divider::before,
+.rb-candidate-divider::after {
+  content: '';
+  height: 1px;
+  background: var(--border-hairline);
+  flex: 1;
+}
+.rb-candidate-divider::before {
+  flex: 0 0 12px;
+}
+.rb-spot-row-candidate {
+  margin-bottom: 10px;
+}
+.rb-spot-row-candidate.is-last-candidate {
+  margin-bottom: 0;
+}
+
+/* 圓形核取框 */
+.rb-spot-checkbox {
+  appearance: none;
+  -webkit-appearance: none;
+  width: 18px;
+  height: 18px;
+  border-radius: 999px;
+  border: 1.5px solid rgba(15, 23, 42, 0.24);
+  background: var(--surface-active);
+  display: inline-grid;
+  place-items: center;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition:
+    background-color 200ms var(--ease-ios-fluid),
+    border-color 200ms var(--ease-ios-fluid),
+    transform 340ms var(--ease-ios-spring);
+}
+.rb-spot-checkbox:checked {
+  background: var(--status-ok);
+  border-color: transparent;
+}
+
+.rb-card-detail-cue {
+  width: 32px !important;
+  height: 32px !important;
+  min-width: 32px !important;
+  min-height: 32px !important;
+  border-radius: 50% !important;
+  background: var(--surface-inactive);
+  border: 1px solid var(--border-inactive);
+  box-shadow: var(--shadow-inactive);
+  color: var(--ink-inactive);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+/* ------------------------------------------------------------
+   4. 地點詳情：純 GPU 虛擬無限環形軌道（js/carousel.js）
+      翻牌直切 ＋ 長滑懸停，配角維持 0.94 不透明珍珠霧面立體感
+   ------------------------------------------------------------ */
+.detail-carousel-wrap {
+  --rail-fade-bg: var(--surface-active);
+  position: relative;
+  width: 100%;
+  min-width: 0;
+  margin-bottom: 2px;
+}
+.detail-carousel-wrap.is-empty {
+  visibility: hidden;
+  height: 0;
+  margin: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+.detail-carousel-wrap::before,
+.detail-carousel-wrap::after {
+  display: none;
+}
+
+/* 詳情頁正中央主角站點折射框（Level +2 焦點：固定尺寸清澈中心＋銳利弧面高光邊＋微軟影） */
+.detail-carousel-wrap {
+  position: relative;
+}
+.detail-carousel-hero-frame {
+  display: none !important;
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: min(64vw, 232px);
+  height: 46px;
+  transform: translate3d(-50%, -50%, 0);
+  border-radius: 19px;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.52) 0%, rgba(237, 243, 252, 0.28) 54%, rgba(255, 255, 255, 0.44) 100%);
+  border: 1.5px solid rgba(255, 255, 255, 0.94);
+  box-shadow:
+    inset 0 1.5px 1px rgba(255, 255, 255, 0.96),
+    inset 0 -1px 2px rgba(148, 168, 196, 0.18),
+    0 8px 22px -6px rgba(15, 23, 42, 0.13);
+  pointer-events: none;
+  z-index: 1;
+}
+.detail-carousel-wrap.is-empty .detail-carousel-hero-frame {
+  display: none;
+}
+
+/* 詳情頁軌道水平邊緣羽化（mask-image 左右各 10% 平滑淡出，徹底消除鄰站文字被容器硬截斷） */
+.detail-carousel-stage,
+.detail-spot-rail {
+  position: relative;
+  z-index: 2;
+  width: 100%;
+  height: 62px;
+  overflow: hidden;
+  touch-action: pan-x;
+  overscroll-behavior-x: contain;
+  user-select: none;
+  -webkit-user-select: none;
+  contain: layout style;
+  -webkit-mask-image: linear-gradient(to right, transparent 0%, #000 10%, #000 90%, transparent 100%);
+  mask-image: linear-gradient(to right, transparent 0%, #000 10%, #000 90%, transparent 100%);
+}
+.detail-carousel-wrap.is-single .detail-carousel-stage {
+  -webkit-mask-image: none;
+  mask-image: none;
+}
+.detail-carousel-card {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  height: 44px;
+  min-height: 44px;
+  width: min(64vw, 236px);
+  justify-content: center;
+  padding: 0 14px 0 10px;
+  border-radius: 18px;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 15.5px;
+  font-weight: 700;
+  line-height: 1;
+  white-space: nowrap;
+  box-sizing: border-box;
+  cursor: pointer;
+  user-select: none;
+  -webkit-tap-highlight-color: transparent;
+  transform-origin: center center;
+  will-change: transform, opacity;
+  /* 非主角鄰站：低調光學替身（無 backdrop-filter） */
+  background: rgba(255, 255, 255, 0.56);
+  border: 1px solid rgba(255, 255, 255, 0.80);
+  color: var(--ink-inactive);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.72), 0 2px 6px rgba(15, 23, 42, 0.045);
+  z-index: 2;
+  transition:
+    background-color 200ms var(--ease-ios-fluid),
+    border-color 200ms var(--ease-ios-fluid),
+    color 200ms var(--ease-ios-fluid),
+    box-shadow 220ms var(--ease-ios-fluid);
+}
+/* 詳情正中央主角站點框：純淨立體懸浮白島（移除常駐 backdrop-filter，零橫滑閃爍） */
+.detail-carousel-card.is-active {
+  background: var(--island-bg);
+  border: 1.5px solid rgba(255, 255, 255, 1);
+  color: #0B1220;
+  box-shadow: var(--island-shadow);
+  z-index: 4;
+}
+.detail-carousel-num {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 28px;
+  height: 22px;
+  padding: 0 7px;
+  border-radius: 999px;
+  background: rgba(15, 23, 42, 0.075);
+  color: var(--ink-l3);
+  font-size: 11.5px;
+  font-weight: 700;
+  line-height: 1;
+  flex-shrink: 0;
+  font-variant-numeric: tabular-nums;
+  box-sizing: border-box;
+}
+.detail-carousel-num[data-badge-kind="candidate"] {
+  background: rgba(245, 158, 11, 0.14);
+  color: #92400E;
+}
+.detail-carousel-card.is-active .detail-carousel-num {
+  background: var(--accent-soft-bg);
+  color: var(--accent-primary);
+}
+.detail-carousel-card.is-active .detail-carousel-num[data-badge-kind="candidate"] {
+  background: rgba(245, 158, 11, 0.18);
+  color: #92400E;
+}
+.detail-carousel-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* 詳情內容容器：常駐獨立合成層，配合軌道拖曳同步 1:1 方向性景深與波谷彈回 */
+#previewDetailAnimBody {
+  transform: translate3d(0, 0, 0) scale(1);
+  transform-origin: center top;
+  will-change: transform, opacity;
+  transition: none;
+}
+
+/* 詳情頁：鎖定單行 36px 不換行資訊與工具整合列（0/1/2 票切換下方按鈕 Y 座標 100% 鎖死零跳位） */
+.rb-detail-meta-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: nowrap;
+  gap: 8px;
+  height: 36px;
+  min-height: 36px;
+  max-height: 36px;
+  margin-top: 2px;
+  width: 100%;
+  min-width: 0;
+  overflow: visible;
+}
+.rb-detail-meta-left {
+  flex: 1 1 0%;
+  min-width: 0;
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: 6px;
+  height: 36px;
+  overflow: hidden;
+}
+.rb-detail-meta-left > * {
+  min-width: 0;
+}
+#previewOpeningHours {
+  min-width: 0;
+  max-width: 100%;
+  overflow: hidden;
+}
+.rb-hours-text-fade {
+  display: inline-block;
+  min-width: 0;
+  max-width: 100%;
+  overflow: hidden;
+  white-space: nowrap;
+  padding-right: 10px;
+  margin-right: -6px;
+  -webkit-mask-image: linear-gradient(to right, #000 88%, transparent 100%);
+  mask-image: linear-gradient(to right, #000 88%, transparent 100%);
+}
+.rb-card-voter-name {
+  display: inline-block;
+  max-width: 4.5em;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  vertical-align: bottom;
+}
+.rb-detail-meta-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: nowrap;
+  gap: 6px;
+  flex-shrink: 0;
+}
+.rb-detail-edit-btn,
+.rb-detail-circle-glass-btn {
+  position: relative;
+  width: 30px !important;
+  height: 30px !important;
+  min-width: 30px !important;
+  min-height: 30px !important;
+  padding: 0 !important;
+  border-radius: 999px !important;
+  background: var(--lg-light-subtle-bg) !important;
+  border: 0.5px solid var(--lg-light-subtle-border) !important;
+  box-shadow: var(--lg-light-subtle-shadow) !important;
+  color: var(--ink-inactive);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  flex-shrink: 0;
+  box-sizing: border-box;
+  transition: transform 240ms var(--ease-snappy), background-color 200ms var(--ease-ios-fluid), color 200ms var(--ease-ios-fluid);
+}
+.rb-detail-edit-btn::before,
+.rb-detail-circle-glass-btn::before {
+  content: '';
+  position: absolute;
+  inset: -7px;
+  min-width: 44px;
+  min-height: 44px;
+  border-radius: 999px;
+}
+.rb-detail-edit-btn:hover,
+.rb-detail-circle-glass-btn:hover {
+  background: var(--surface-active) !important;
+  color: var(--ink-primary);
+}
+.rb-detail-edit-btn:active,
+.rb-detail-circle-glass-btn:active {
+  transform: scale(0.96) !important;
+  transition: transform 88ms ease-out !important;
+}
+
+/* 店名右側微愛心共編膠囊（0px 垂直位移） */
+.rb-inline-voter-pill {
+  flex-shrink: 0;
+  height: 26px !important;
+  min-height: 26px !important;
+  max-width: 148px;
+  border-radius: 999px !important;
+  padding: 0 9px !important;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  background: var(--accent-soft-bg);
+  border: 1px solid transparent;
+  color: var(--accent-primary);
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1;
+  white-space: nowrap;
+  cursor: pointer;
+  opacity: 0;
+  transform: scale(0.78);
+  transform-origin: right center;
+  pointer-events: none;
+  transition: transform 220ms var(--ease-ios-fluid), opacity 220ms var(--ease-ios-fluid);
+}
+.rb-inline-voter-pill.is-visible {
+  opacity: 1;
+  transform: scale(1);
+  pointer-events: auto;
+  transition: transform 360ms var(--ease-ios-spring), opacity 220ms var(--ease-ios-fluid);
+}
+.rb-inline-voter-text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 112px;
+}
+
+/* 第三層：俐落 40px 膠囊雙開關（左圖文鎖死零位移 ＋ 右獨立計數槽；解除 CSS :active 搶戲根除手機兩段回彈） */
+#previewActionGrid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+  width: 100%;
+}
+#previewActionGrid > button {
+  width: 100%;
+  min-width: 0;
+  height: 44px !important;
+  min-height: 44px !important;
+  padding: 0 14px !important;
+  border-radius: 14px !important;
+  font-size: 13.5px !important;
+  font-weight: 600 !important;
+  justify-content: space-between !important;
+}
+#previewActionGrid > button:active:not(:disabled) {
+  transform: none !important;
+  transition: none !important;
+}
+#microCardMapLinksRow {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+#microCardMapLinksRow > a {
+  height: 44px !important;
+  min-height: 44px !important;
+  border-radius: 15px !important;
+  font-size: 13px !important;
+  font-weight: 600 !important;
+}
+#previewCategory,
+#previewOpeningHours {
+  min-height: 26px !important;
+  border-radius: var(--radius-chip) !important;
+}
+
+/* ------------------------------------------------------------
+   5. 頂部黑曜石動態島狀態引擎（Level +2 真 Liquid Glass：Obsidian Quiet Jewelry）
+      鎖定螢幕最頂部安全區中央，深黑曜石立體外殼 ＋ 單層 Blur ＋ ::before 玻璃內發光
+      外殼永久 pointer-events: none 防誤擋，僅內部可點擊行動鈕開放 pointer-events: auto
+   ------------------------------------------------------------ */
+#statusMicroPill,
+#statusMicroPill.lg-obsidian-island {
+  position: fixed;
+  top: calc(env(safe-area-inset-top, 0px) + 8px) !important;
+  left: 50%;
+  z-index: 9999 !important;
+  box-sizing: border-box;
+  min-height: 36px;
+  max-width: min(360px, calc(100vw - 24px));
+  padding: 8px 15px 8px 12px;
+  border-radius: 999px;
+  overflow: hidden;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  background: linear-gradient(180deg, rgba(22, 26, 36, 0.92) 0%, rgba(10, 12, 18, 0.95) 100%);
+  backdrop-filter: blur(22px) saturate(180%);
+  -webkit-backdrop-filter: blur(22px) saturate(180%);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  box-shadow:
+    inset 0 1px 0.5px rgba(255, 255, 255, 0.26),
+    inset 0 -1px 1px rgba(2, 6, 14, 0.45),
+    0 10px 26px -4px rgba(2, 6, 14, 0.42),
+    0 2px 6px rgba(2, 6, 14, 0.24);
+  color: #F8FAFC;
+  font-size: 13.5px;
+  font-weight: 500;
+  letter-spacing: 0.01em;
+  line-height: 1.2;
+  white-space: nowrap;
+  visibility: hidden;
+  opacity: 0;
+  pointer-events: none !important;
+  transform-origin: top center;
+  transform: translate3d(-50%, -18px, 0) scale3d(0.28, 0.65, 1);
+  will-change: transform, opacity;
+  transition: none;
+}
+#statusMicroPill::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  z-index: 0;
+  background: radial-gradient(circle at 22px 50%, rgba(52, 211, 153, 0.28) 0%, rgba(52, 211, 153, 0) 68%);
+  transition: opacity 200ms ease-out;
+}
+#statusMicroPill[data-tone="success"]::before {
+  background: radial-gradient(circle at 22px 50%, rgba(52, 211, 153, 0.28) 0%, rgba(52, 211, 153, 0) 68%);
+}
+#statusMicroPill[data-tone="loading"]::before {
+  background: radial-gradient(circle at 22px 50%, rgba(148, 163, 184, 0.22) 0%, rgba(148, 163, 184, 0) 68%);
+}
+#statusMicroPill[data-tone="error"]::before {
+  background: radial-gradient(circle at 22px 50%, rgba(251, 113, 133, 0.28) 0%, rgba(251, 113, 133, 0) 68%);
+}
+#statusMicroPill[data-tone="warning"]::before {
+  background: radial-gradient(circle at 22px 50%, rgba(251, 191, 36, 0.26) 0%, rgba(251, 191, 36, 0) 68%);
+}
+#statusMicroPill[data-tone="neutral"]::before {
+  background: radial-gradient(circle at 22px 50%, rgba(148, 163, 184, 0.16) 0%, rgba(148, 163, 184, 0) 68%);
+}
+#statusMicroPill.is-visible {
+  visibility: visible;
+  pointer-events: none !important;
+}
+.lg-island-icon {
+  position: relative;
+  z-index: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  flex-shrink: 0;
+  opacity: 0;
+  transition: opacity 160ms ease-out 50ms;
+}
+#statusMicroPill.is-visible .lg-island-icon,
+#statusMicroPill.is-visible #statusMicroPillText,
+#statusMicroPill.is-visible .rb-pill-action-btn {
+  opacity: 1;
+}
+#statusMicroPillText {
+  position: relative;
+  z-index: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 13.5px;
+  font-weight: 500;
+  letter-spacing: 0.01em;
+  color: #F8FAFC;
+  opacity: 0;
+  transition: opacity 160ms ease-out 50ms;
+}
+@keyframes lgIslandCheckDraw {
+  from { stroke-dashoffset: 24; }
+  to { stroke-dashoffset: 0; }
+}
+.lg-island-check-path {
+  stroke-dasharray: 24;
+  stroke-dashoffset: 24;
+  animation: lgIslandCheckDraw 260ms cubic-bezier(0.22, 1, 0.36, 1) 50ms forwards;
+}
+/* 背景收店喚醒：清單新卡片微幅高光掃描淡入 */
+@keyframes lgWakeupCardReveal {
+  0% { opacity: 0.25; transform: translate3d(0, 8px, 0) scale(0.98); }
+  55% { opacity: 1; transform: translate3d(0, 0, 0) scale(1.012); }
+  100% { opacity: 1; transform: translate3d(0, 0, 0) scale(1); }
+}
+.rb-spot-card.is-wakeup-highlight {
+  animation: lgWakeupCardReveal 480ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+.rb-spot-card.is-wakeup-highlight::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  background: linear-gradient(110deg, transparent 15%, rgba(16, 185, 129, 0.22) 50%, transparent 85%);
+  animation: rbSpecularSweep 620ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+/* iPhone 15 Pro Standalone 動態島液態吐出（嚴禁左右擴張撞擊 Live Activities，僅自島後純向下膨脹滑出） */
+html.is-dynamic-island #statusMicroPill {
+  top: 11px !important;
+  left: 50%;
+  width: 124px;
+  max-width: 124px;
+  height: auto;
+  min-height: 36px;
+  padding: 38px 10px 9px;
+  border-radius: 22px;
+  flex-direction: column;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 4px;
+  background: rgba(11, 15, 25, 0.96);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.20), 0 14px 32px rgba(11, 15, 25, 0.38);
+  color: #F8FAFC;
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1.25;
+  text-align: center;
+  white-space: normal;
+  transform-origin: top center;
+  z-index: 9999 !important;
+}
+html.is-dynamic-island #statusMicroPill #statusMicroPillText {
+  white-space: normal;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+}
+#statusMicroPillDot {
+  width: 8px;
+  height: 8px;
+  border-radius: 999px;
+  flex-shrink: 0;
+  background: var(--lg-emerald);
+}
+#statusMicroPill.has-action {
+  padding-right: 7px;
+  gap: 7px;
+}
+.rb-pill-action-btn {
+  position: relative;
+  z-index: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 24px;
+  padding: 0 10px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.18);
+  border: 1px solid rgba(255, 255, 255, 0.28);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.32);
+  color: #FFFFFF;
+  font-size: 11.5px;
+  font-weight: 700;
+  line-height: 1;
+  white-space: nowrap;
+  flex-shrink: 0;
+  cursor: pointer;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 160ms ease-out 60ms, transform 140ms ease-out, background-color 140ms ease-out;
+}
+#statusMicroPill.is-visible .rb-pill-action-btn:not(.hidden) {
+  pointer-events: auto;
+}
+.rb-pill-action-btn:active {
+  transform: scale(0.94);
+  background: rgba(255, 255, 255, 0.28);
+}
+.rb-pill-action-btn.hidden {
+  display: none !important;
+}
+html.is-dynamic-island #statusMicroPill.has-action {
+  padding: 38px 9px 9px;
+  gap: 5px;
+}
+html.is-dynamic-island #statusMicroPill .rb-pill-action-btn {
+  height: 22px;
+  padding: 0 9px;
+  font-size: 10.5px;
+}
+
+/* 統一頂部「防切邊置中 ＋ 互斥展開 ＋ 分級計時淡出」液態玻璃氣泡 */
+.rb-dropdown-panel {
+  position: absolute;
+  background: var(--glass-pill);
+  backdrop-filter: blur(22px) saturate(180%);
+  -webkit-backdrop-filter: blur(22px) saturate(180%);
+  border: 1px solid #FFFFFF;
+  border-radius: 18px;
+  box-shadow: 0 14px 34px rgba(15, 23, 42, 0.13), inset 0 1px 0 #FFFFFF;
+  opacity: 0;
+  transform: translate3d(0, -6px, 0) scale(0.96);
+  transform-origin: top center;
+  pointer-events: none;
+  visibility: hidden;
+  transition:
+    opacity 240ms var(--ease-ios-fluid),
+    transform 280ms var(--ease-ios-fluid),
+    visibility 0s linear 280ms;
+}
+.rb-dropdown-panel.is-open {
+  opacity: 1;
+  transform: translate3d(0, 0, 0) scale(1);
+  pointer-events: auto;
+  visibility: visible;
+  transition:
+    opacity 220ms var(--ease-ios-fluid),
+    transform 300ms var(--ease-ios-spring),
+    visibility 0s linear 0s;
+}
+/* 頂部懸浮欄專屬置中防切邊氣泡（停靠頂欄下方 8px，左右保底 >= 16px 安全邊距） */
+.rb-header-popover {
+  position: absolute !important;
+  top: calc(100% + 8px);
+  left: 50% !important;
+  right: auto !important;
+  margin-top: 0 !important;
+  width: min(calc(100vw - 32px), 304px) !important;
+  max-width: calc(100vw - 32px) !important;
+  box-sizing: border-box;
+  z-index: 65;
+  transform: translate3d(-50%, -6px, 0) scale(0.96);
+}
+.rb-header-popover.is-open {
+  transform: translate3d(-50%, 0, 0) scale(1);
+}
+.rb-caret {
+  display: inline-block;
+  transition: transform var(--dur-fast) var(--ease-ios-spring);
+}
+.rb-dropdown-trigger[aria-expanded="true"] {
+  background: var(--surface-active) !important;
+  border-color: var(--accent-soft-border) !important;
+  box-shadow: 0 0 0 2.5px var(--accent-soft-bg), var(--shadow-inactive) !important;
+}
+.rb-dropdown-trigger[aria-expanded="true"] .rb-caret {
+  transform: rotate(180deg);
+}
+
+/* 頂部互動氣泡專屬輕量霧幕（無 backdrop-filter 保持 120fps，點擊外部立即收合氣泡） */
+#headerPopoverBackdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 28;
+  background: linear-gradient(180deg, rgba(15, 23, 42, 0.12) 0%, rgba(15, 23, 42, 0.26) 100%);
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transition: opacity 220ms var(--ease-ios-fluid), visibility 0s linear 220ms;
+}
+#headerPopoverBackdrop.is-visible {
+  opacity: 1;
+  visibility: visible;
+  pointer-events: auto;
+  transition: opacity 220ms var(--ease-ios-fluid), visibility 0s linear 0s;
+}
+
+/* 行程櫃（編輯區 vs. 歷史回憶）與加入房間樣式 */
+.rb-cabinet-section-label {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  color: var(--ink-muted);
+  padding: 2px 2px 4px;
+}
+.rb-cabinet-list {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  max-height: 210px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding-right: 2px;
+}
+.rb-cabinet-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 7px 9px;
+  border-radius: 12px;
+  background: var(--surface-inactive);
+  border: 1px solid var(--border-inactive);
+  cursor: pointer;
+  transition: background-color 180ms var(--ease-ios-fluid), border-color 180ms var(--ease-ios-fluid), transform 220ms var(--ease-ios-spring);
+}
+.rb-cabinet-row:hover {
+  background: var(--surface-active);
+}
+.rb-cabinet-row.is-active {
+  background: var(--surface-active);
+  border-color: var(--accent-soft-border);
+  box-shadow: 0 0 0 2px var(--accent-soft-bg);
+}
+.rb-cabinet-row.is-memory {
+  background: rgba(250, 244, 234, 0.72);
+  border-color: rgba(196, 127, 53, 0.22);
+}
+.rb-cabinet-row.is-memory.is-active {
+  background: #FFFDF9;
+  border-color: rgba(196, 127, 53, 0.48);
+  box-shadow: 0 0 0 2px rgba(196, 127, 53, 0.14);
+}
+.rb-memory-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 22px;
+  padding: 0 8px;
+  border-radius: 999px;
+  background: rgba(196, 127, 53, 0.16);
+  color: #9A5F21;
+  border: 1px solid rgba(196, 127, 53, 0.30);
+  font-size: 10.5px;
+  font-weight: 700;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+/* 雙角色名稱點擊直接原地改名微膠囊（[ 鋐 ✎ ]） */
+.rb-role-name-trigger {
+  display: inline-flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  max-width: 100%;
+  padding: 5px 8px;
+  border-radius: 10px;
+  background: var(--trough-bg);
+  border: 1px solid rgba(15, 23, 42, 0.05);
+  color: var(--ink-primary);
+  font-size: 13px;
+  font-weight: 700;
+  line-height: 1.2;
+  cursor: text;
+  transition: background-color 180ms var(--ease-ios-fluid), border-color 180ms var(--ease-ios-fluid);
+}
+.rb-role-name-trigger:hover {
+  background: rgba(15, 23, 42, 0.09);
+  border-color: var(--accent-soft-border);
+}
+.rb-role-card:not(.is-selected) .rb-role-name-trigger {
+  color: var(--ink-inactive);
+  background: rgba(15, 23, 42, 0.045);
+}
+
+/* 歷史回憶唯讀模式：卸下工具感，隱藏編輯與增刪按鈕，呈現回憶專屬雙鍵 */
+body.is-memory-mode .rb-edit-only-tool,
+body.is-memory-mode .rb-drag-handle,
+body.is-memory-mode .rb-detail-edit-btn,
+body.is-memory-mode .rb-desktop-add-spot-btn,
+body.is-memory-mode #optimizeRouteBtn,
+body.is-memory-mode #previewEditSpotBtn,
+body.is-memory-mode #mobilePrimaryAddSpotBtn,
+body.is-memory-mode #mobileOptimizeRouteBtn,
+body.is-memory-mode #mobilePrimaryNavBtn {
+  display: none !important;
+}
+body:not(.is-memory-mode) #mobileMemoryActionRow,
+body:not(.is-memory-mode) #headerMemoryBadge {
+  display: none !important;
+}
+
+/* 頂部雙欄「冷透染色玻璃膠囊（Tinted Glass）」：銳利頂緣高光＋極淡染色光暈，與抽屜暖乳白區隔 */
+.rb-header-glass-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 28px;
+  padding: 0 10px;
+  border-radius: 999px;
+  background: var(--header-chip-bg);
+  border: 1px solid var(--header-chip-border);
+  box-shadow: var(--header-chip-shadow);
+  color: var(--ink-primary);
+  font-size: 11.5px;
+  font-weight: 600;
+  line-height: 1;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.rb-header-glass-chip:hover {
+  background: rgba(255, 255, 255, 0.84);
+}
+#headerShareBtn {
+  border-radius: 999px !important;
+  background: rgba(255, 236, 240, 0.74) !important;
+  border: 1px solid rgba(255, 255, 255, 0.90) !important;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.92), 0 1px 3px rgba(224, 72, 88, 0.10) !important;
+  color: var(--accent-primary) !important;
+}
+.rb-header-role-pill {
+  height: 32px;
+  padding: 0 10px;
+  gap: 6px;
+  max-width: 118px;
+}
+.rb-role-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 999px;
+  flex-shrink: 0;
+  display: inline-block;
+}
+.rb-role-dot[data-role-color="coral"] {
+  background: var(--role-p1);
+  box-shadow: 0 0 0 2.5px var(--role-p1-soft);
+}
+.rb-role-dot[data-role-color="mist-blue"] {
+  background: var(--role-p2);
+  box-shadow: 0 0 0 2.5px var(--role-p2-soft);
+}
+.rb-role-dot[data-role-color="neutral"] {
+  background: var(--status-neutral-dot);
+}
+.rb-voter-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  white-space: nowrap;
+}
+.rb-voter-chip-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 999px;
+  flex-shrink: 0;
+  display: inline-block;
+}
+
+/* 固定雙角色選擇與原地微編輯卡片 */
+.rb-role-cards-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+.rb-role-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px;
+  border-radius: 14px;
+  background: var(--surface-inactive);
+  border: 1px solid var(--border-inactive);
+  box-shadow: var(--shadow-inactive);
+  color: var(--ink-inactive);
+  cursor: pointer;
+  text-align: left;
+  transition:
+    transform 260ms var(--ease-ios-spring),
+    background-color 200ms var(--ease-ios-fluid),
+    border-color 200ms var(--ease-ios-fluid),
+    box-shadow 220ms var(--ease-ios-fluid);
+}
+.rb-role-card:hover {
+  background: var(--surface-inactive-hover);
+}
+.rb-role-card.is-selected {
+  background: var(--surface-active);
+  color: var(--ink-primary);
+  box-shadow: var(--shadow-active);
+}
+.rb-role-card.is-selected[data-role-id="p1"] {
+  border-color: var(--role-p1-border);
+  box-shadow: 0 0 0 2.5px var(--role-p1-soft), var(--shadow-active);
+}
+.rb-role-card.is-selected[data-role-id="p2"] {
+  border-color: var(--role-p2-border);
+  box-shadow: 0 0 0 2.5px var(--role-p2-soft), var(--shadow-active);
+}
+.rb-role-card-edit-btn {
+  width: 24px;
+  height: 24px;
+  border-radius: 999px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(15, 23, 42, 0.06);
+  color: var(--ink-secondary);
+  border: none;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: background-color 180ms var(--ease-ios-fluid), color 180ms var(--ease-ios-fluid), transform 220ms var(--ease-ios-spring);
+}
+.rb-role-card-edit-btn:hover {
+  background: rgba(15, 23, 42, 0.11);
+  color: var(--ink-primary);
+}
+.rb-role-card-edit-btn:active {
+  transform: scale(0.90);
+}
+.rb-role-inline-form {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  width: 100%;
+}
+.rb-role-inline-input {
+  flex: 1 1 0%;
+  min-width: 0;
+  width: 100%;
+  height: 30px;
+  padding: 0 8px;
+  border-radius: 8px;
+  background: #FFFFFF;
+  border: 1.5px solid var(--accent-primary);
+  color: var(--ink-primary);
+  font-size: 16px !important;
+  font-weight: 600;
+  line-height: 1;
+  box-sizing: border-box;
+  outline: none;
+}
+.rb-role-inline-save-btn {
+  width: 28px;
+  height: 28px;
+  border-radius: 8px;
+  background: var(--obsidian);
+  color: #FFFFFF;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  cursor: pointer;
+  border: none;
+}
+
+/* ------------------------------------------------------------
+   6. 彈窗系統（禁用 display: none 切換＋禁止二次 blur，改以乾淨 iOS 卡片堆疊退後景深）
+   ------------------------------------------------------------ */
+.rb-modal-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  background: rgba(15, 23, 42, 0.22);
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  visibility: hidden;
+  opacity: 0;
+  pointer-events: none;
+  transition:
+    opacity 280ms var(--ease-ios-fluid),
+    visibility 0s linear 280ms;
+}
+.rb-modal-backdrop.is-open {
+  visibility: visible;
+  opacity: 1;
+  pointer-events: auto;
+  transition:
+    opacity 280ms var(--ease-ios-fluid),
+    visibility 0s linear 0s;
+}
+.rb-modal-panel {
+  background: #EEF2F6;
+  border: 1px solid rgba(255, 255, 255, 0.94);
+  border-radius: var(--radius-card);
+  box-shadow: inset 0 1.5px 0 rgba(255, 255, 255, 0.98), 0 20px 48px rgba(15, 23, 42, 0.18), 0 4px 14px rgba(15, 23, 42, 0.08);
+  opacity: 0;
+  transform: translate3d(0, 18px, 0) scale(0.98);
+  will-change: transform, opacity;
+  transition:
+    opacity 260ms var(--ease-ios-fluid),
+    transform 300ms var(--ease-snappy);
+}
+.rb-modal-backdrop.is-open .rb-modal-panel {
+  opacity: 1;
+  transform: translate3d(0, 0, 0) scale(1);
+  transition:
+    opacity 260ms var(--ease-ios-fluid),
+    transform 320ms var(--ease-snappy);
+}
+
+@media (min-width: 768px) {
+  #mainWorkspace,
+  #appHeader {
+    transition: transform 380ms var(--ease-ios-fluid), opacity 380ms var(--ease-ios-fluid);
+    transform-origin: center top;
+  }
+  body.is-modal-depth-active #mainWorkspace {
+    transform: scale(0.975);
+    opacity: 0.86;
+  }
+  body.is-modal-depth-active #appHeader {
+    opacity: 0.90;
+  }
+}
+
+/* 新增／編輯地點彈窗（一屏三區 × 手風琴 × 固定黏底） */
+#spotModal .rb-modal-panel {
+  display: flex;
+  flex-direction: column;
+  padding: 0 !important;
+  overflow: hidden !important;
+  max-height: 88dvh;
+}
+#spotModal .hidden {
+  display: none !important;
+}
+.rb-spot-modal-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  height: 48px;
+  min-height: 48px;
+  padding: 0 16px;
+  flex-shrink: 0;
+  border-bottom: 1px solid var(--border-hairline);
+}
+.rb-spot-modal-close {
+  width: 32px;
+  height: 32px;
+  border-radius: 999px;
+  color: var(--ink-muted);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+.rb-spot-modal-close:hover {
+  background: rgba(15, 23, 42, 0.06);
+  color: var(--ink-primary);
+}
+#spotModalForm {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+}
+#spotModalScrollBody {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+  padding: 12px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  box-sizing: border-box;
+}
+.rb-modal-label {
+  display: block;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--ink-primary);
+  margin-bottom: 6px;
+  line-height: 1.3;
+}
+.rb-modal-input-box {
+  position: relative;
+  width: 100%;
+}
+.rb-modal-input-flex {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  min-height: 44px;
+  padding: 4px 5px 4px 12px;
+  border-radius: 14px;
+  background: var(--trough-bg);
+  border: 1px solid transparent;
+  box-shadow: var(--trough-shadow);
+  box-sizing: border-box;
+  transition: background-color 180ms ease-out, border-color 180ms ease-out, box-shadow 180ms ease-out;
+}
+.rb-modal-input-flex:focus-within,
+.rb-modal-input-flex.is-paste-flash {
+  background: rgba(255, 255, 255, 0.94);
+  border-color: var(--accent-soft-border);
+  box-shadow: 0 0 0 3px var(--accent-soft-bg);
+}
+.rb-modal-input-flex .rb-input-inline {
+  flex: 1 1 0%;
+  min-width: 0;
+  width: 100%;
+  height: 34px;
+  padding: 0;
+  margin: 0;
+  background: transparent !important;
+  border: none !important;
+  box-shadow: none !important;
+  outline: none !important;
+  font-size: 13px;
+  color: var(--ink-l1);
+}
+.rb-modal-input-box .rb-input {
+  background: var(--trough-bg);
+  border: 1px solid transparent;
+  box-shadow: var(--trough-shadow);
+  border-radius: 14px;
+  box-sizing: border-box;
+}
+.rb-modal-input-box .rb-input:focus {
+  background: rgba(255, 255, 255, 0.94);
+  border-color: var(--accent-soft-border);
+  box-shadow: 0 0 0 3px var(--accent-soft-bg);
+}
+/* Tier 3 — 內嵌貼上／重新抓取輕量水晶小鈕 */
+.rb-inline-input-btn {
+  position: relative;
+  flex-shrink: 0;
+  height: 32px;
+  min-height: 32px !important;
+  min-width: auto !important;
+  padding: 0 12px !important;
+  border-radius: 999px !important;
+  background: var(--lg-light-subtle-bg);
+  color: var(--ink-l1);
+  border: 0.5px solid var(--lg-light-subtle-border);
+  box-shadow: var(--lg-light-subtle-shadow);
+  font-size: 12px;
+  font-weight: 600;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.rb-inline-input-btn:hover {
+  background: var(--lg-light-subtle-bg-hover);
+}
+.rb-inline-input-btn:active {
+  transform: translate3d(0, 1px, 0) scale(0.965) !important;
+  box-shadow: var(--lg-light-subtle-shadow-active) !important;
+}
+#modalResolvedPreviewCard {
+  background: rgba(233, 237, 242, 0.72);
+  border: 1px solid var(--border-hairline);
+  border-radius: 12px;
+  padding: 10px 12px;
+  margin-top: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+#modalResolvedPreviewCard.hidden {
+  display: none !important;
+}
+.rb-modal-quick-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+  width: 100%;
+}
+/* 自建 Liquid Glass 雙模互動選擇器觸發鈕（材質由 .lg-btn-light-subtle 提供；單擊展開 ＋ 按住 155ms / 垂直拖動 6px 滑動選取） */
+.rb-lg-picker-trigger {
+  width: 100%;
+  height: 44px;
+  padding: 0 12px;
+  border-radius: 14px;
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  cursor: pointer;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+  touch-action: none;
+  box-sizing: border-box;
+}
+.rb-lg-picker-trigger.is-open {
+  border-color: var(--accent-soft-border);
+  box-shadow: 0 0 0 3px var(--accent-soft-bg), var(--lg-btn-light-shadow);
+}
+.rb-lg-picker-trigger .rb-picker-chevron {
+  transition: transform 240ms cubic-bezier(0.22, 1, 0.36, 1);
+  color: var(--ink-l4);
+  flex-shrink: 0;
+}
+.rb-lg-picker-trigger[aria-expanded="true"] .rb-picker-chevron {
+  transform: rotate(180deg);
+}
+#lgScrubPickerBackdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 84;
+  background: transparent;
+  visibility: hidden;
+  pointer-events: none;
+}
+#lgScrubPickerBackdrop.is-open {
+  visibility: visible;
+  pointer-events: auto;
+}
+#lgScrubPickerPopover {
+  position: fixed;
+  z-index: 86;
+  min-width: 176px;
+  max-width: min(260px, calc(100vw - 24px));
+  max-height: min(280px, 52vh);
+  padding: 6px;
+  border-radius: 18px;
+  background: linear-gradient(165deg, rgba(252, 254, 255, 0.94) 0%, rgba(238, 244, 252, 0.90) 100%);
+  backdrop-filter: blur(22px) saturate(190%);
+  -webkit-backdrop-filter: blur(22px) saturate(190%);
+  border: 1px solid rgba(255, 255, 255, 0.95);
+  box-shadow:
+    inset 0 1.5px 1px rgba(255, 255, 255, 1),
+    0 16px 38px rgba(15, 23, 42, 0.18),
+    0 4px 12px rgba(15, 23, 42, 0.08);
+  overflow-y: auto;
+  overflow-x: hidden;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  visibility: hidden;
+  opacity: 0;
+  pointer-events: none;
+  transform: scale(0.84) translate3d(0, 0, 0);
+  will-change: transform, opacity;
+  transition:
+    opacity 190ms cubic-bezier(0.22, 1, 0.36, 1),
+    transform 250ms var(--ease-snappy),
+    visibility 0s linear 250ms;
+}
+#lgScrubPickerPopover.is-open {
+  visibility: visible;
+  opacity: 1;
+  pointer-events: auto;
+  transform: scale(1) translate3d(0, 0, 0);
+  transition:
+    opacity 180ms cubic-bezier(0.22, 1, 0.36, 1),
+    transform 260ms var(--ease-snappy),
+    visibility 0s linear 0s;
+}
+/* 輕點展開（tapOpen）：允許原生垂直捲動長清單；Scrub 期間維持 touch-action: none */
+#lgScrubPickerPopover.is-open.is-scrub-cancel {
+  opacity: 0.72;
+}
+#lgScrubPickerPopover.is-tap-open {
+  touch-action: pan-y;
+  overscroll-behavior: contain;
+}
+html.is-lg-scrubbing,
+html.is-lg-scrubbing body,
+html.is-lg-scrubbing #spotModalScrollBody {
+  touch-action: none;
+}
+.rb-lg-picker-stage {
+  position: relative;
+}
+.rb-lg-picker-list {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.rb-lg-picker-hint {
+  margin-top: 4px;
+  padding: 4px 8px 2px;
+  border-top: 1px solid rgba(15, 23, 42, 0.06);
+  font-size: 10.5px;
+  font-weight: 500;
+  color: var(--ink-l4);
+  text-align: center;
+  line-height: 1.3;
+  user-select: none;
+}
+#lgScrubHighlightPill {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 0;
+  height: 38px;
+  border-radius: 12px;
+  background: var(--lg-light-primary-bg);
+  border: 1px solid rgba(255, 255, 255, 0.98);
+  box-shadow:
+    inset 0 1.5px 1px rgba(255, 255, 255, 1),
+    0 3px 10px rgba(15, 23, 42, 0.10);
+  pointer-events: none;
+  z-index: 0;
+  opacity: 0;
+  transform: translate3d(0, 0, 0) scale(1);
+  transform-origin: center center;
+  will-change: transform, opacity;
+  transition: transform 145ms cubic-bezier(0.22, 1, 0.36, 1), opacity 130ms ease-out;
+}
+.rb-lg-picker-item,
+.rb-lg-scrub-item {
+  position: relative;
+  z-index: 1;
+  width: 100%;
+  height: 38px;
+  padding: 0 11px;
+  border-radius: 12px;
+  border: none;
+  background: transparent;
+  color: var(--ink-l2);
+  font-size: 13px;
+  font-weight: 600;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  cursor: pointer;
+  text-align: left;
+  transition: color 140ms ease-out, transform 150ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+.rb-lg-picker-item.is-highlighted,
+.rb-lg-scrub-item.is-scrub-hover {
+  color: var(--ink-l1);
+  transform: scale(1.03);
+}
+.rb-lg-picker-item.is-selected,
+.rb-lg-scrub-item.is-selected {
+  color: var(--accent-primary);
+  font-weight: 700;
+}
+.rb-lg-scrub-check {
+  opacity: 0;
+  color: var(--accent-primary);
+  transition: opacity 140ms ease-out;
+}
+.rb-lg-scrub-item.is-selected .rb-lg-scrub-check {
+  opacity: 1;
+}
+
+/* 微調地址、營業時間與店家資訊：Tier 3 薄切水晶摺疊鍵（材質由 .lg-btn-light-subtle 提供）＋ 手風琴樣式見 .lg-accordion-* */
+.rb-adv-accordion-trigger {
+  position: relative;
+  width: 100%;
+  min-height: 44px !important;
+  height: 44px;
+  padding: 0 13px !important;
+  border-radius: 14px !important;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 12.5px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  cursor: pointer;
+}
+.rb-adv-chevron {
+  transition: transform 320ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+.rb-adv-accordion-trigger[aria-expanded="true"] .rb-adv-chevron {
+  transform: rotate(180deg);
+}
+/* 手風琴內層底槽（.lg-trough）：上方留白以 margin 置於裁切層內，0fr 收合時整體歸零 */
+.rb-adv-inner-grid {
+  margin-top: 10px;
+  padding: 12px;
+  border-radius: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.rb-adv-two-col {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+#spotModalFooter {
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 16px max(14px, env(safe-area-inset-bottom));
+  border-top: 1px solid rgba(15, 23, 42, 0.06);
+  background: #EEF2F6;
+}
+#spotModalFooter .rb-modal-cancel-btn {
+  flex: 1 1 0%;
+  height: 44px !important;
+  border-radius: 999px !important;
+  background: var(--glass-island-bg);
+  border: 1px solid var(--glass-island-border);
+  box-shadow: var(--glass-island-shadow);
+  color: var(--ink-l2);
+  font-size: 13.5px;
+  font-weight: 600;
+}
+#spotModalFooter #saveSpotSubmitBtn {
+  flex: 1.6 1 0%;
+  height: 44px !important;
+  border-radius: 999px !important;
+  background: var(--gem-coral-bg);
+  color: #FFFFFF;
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  font-size: 14px;
+  font-weight: 600;
+  box-shadow: var(--gem-coral-shadow);
+}
+
+/* 順路排程限時復原條 */
+@keyframes rbUndoCountdownSweep {
+  from { transform: scaleX(1); }
+  to { transform: scaleX(0); }
+}
+.rb-undo-pill-btn {
+  position: relative;
+  overflow: hidden;
+  background: var(--status-warn-bg);
+  color: var(--status-warn);
+  border: 1px solid rgba(217, 119, 6, 0.25);
+}
+.rb-undo-progress-bar {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 2.5px;
+  background: rgba(217, 119, 6, 0.45);
+  transform-origin: left center;
+  transform: scaleX(1);
+  pointer-events: none;
+}
+.rb-undo-progress-bar.is-sweeping {
+  animation: rbUndoCountdownSweep var(--undo-dur, 10000ms) linear forwards;
+}
+#undoOptimizeBtn {
+  opacity: 0;
+  transform: scale(0.88);
+  pointer-events: none;
+  transition: opacity 220ms var(--ease-ios-fluid), transform 240ms var(--ease-ios-fluid);
+}
+#undoOptimizeBtn.is-visible {
+  opacity: 1;
+  transform: scale(1);
+  pointer-events: auto;
+  transition: opacity 240ms var(--ease-ios-fluid), transform 360ms var(--ease-ios-spring);
+}
+
+/* 內凹輸入框底槽（有凹才有凸） */
+.rb-input {
+  background: var(--trough-bg);
+  border: 1px solid var(--trough-border);
+  box-shadow: var(--trough-shadow);
+  color: var(--ink-primary);
+}
+.rb-input:focus {
+  outline: none;
+  background: #FFFFFF;
+  border-color: var(--accent-primary);
+  box-shadow: 0 0 0 3px var(--accent-soft-bg);
+}
+@keyframes dp-shake {
+  0%, 100% { transform: translateX(0); }
+  20% { transform: translateX(-6px); }
+  40% { transform: translateX(6px); }
+  60% { transform: translateX(-4px); }
+  80% { transform: translateX(4px); }
+}
+.dp-shake {
+  animation: dp-shake 0.36s cubic-bezier(0.36, 0.07, 0.19, 0.97) both;
+  border-color: #EF4444 !important;
+}
+
+/* ------------------------------------------------------------
+   7. 地圖畫布、標記與桌機控制鈕（嚴格 60/120fps 無全域 transition 干擾）
+   ------------------------------------------------------------ */
+.rb-map-canvas-stage {
+  background-color: var(--bg-canvas);
+  border-top: 1px solid var(--border-hairline);
+  border-bottom: 1px solid var(--border-hairline);
+}
+/* 關鍵修復：地圖內框裝飾層必須嚴格穿透事件，絕不可吃掉地圖拖曳與點擊 */
+.rb-map-inset-frame {
+  pointer-events: none !important;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.65);
+}
+#interactiveMap {
+  pointer-events: auto;
+  touch-action: none;
+}
+/* 0Hz 節能休眠：抽屜進 FULL 停穩時凍結地圖互動與標點動畫（嚴禁使用 display: none） */
+body.is-map-frozen #interactiveMap {
+  pointer-events: none !important;
+}
+body.is-map-frozen .pin-badge {
+  animation: none !important;
+  transition: none !important;
+}
+/* 單次 GPS 定位等待呼吸脈衝 */
+@keyframes rbGpsBreath {
+  0%, 100% { box-shadow: 0 0 0 0 rgba(59, 130, 246, 0.42); color: #2563EB; }
+  50% { box-shadow: 0 0 0 7px rgba(59, 130, 246, 0); color: #3B82F6; }
+}
+.rb-map-circle-tool.is-locating {
+  animation: rbGpsBreath 1.1s ease-in-out infinite;
+  color: #2563EB !important;
+}
+#interactiveMap,
+#interactiveMap .leaflet-pane,
+#interactiveMap .leaflet-tile-container,
+#interactiveMap .leaflet-tile {
+  transition: none !important;
+}
+#interactiveMap .leaflet-zoom-anim .leaflet-zoom-animated {
+  transition: transform 0.25s cubic-bezier(0, 0, 0.25, 1) !important;
+  will-change: transform;
+}
+.rb-map-canvas-stage .leaflet-control-zoom {
+  display: none !important;
+}
+.rb-map-floating-card,
+.rb-map-view-group {
+  background: rgba(255, 255, 255, 0.94);
+  border: 1px solid #FFFFFF;
+  box-shadow: var(--shadow-floating);
+}
+.rb-map-view-group {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px;
+  gap: 2px;
+  border-radius: 12px;
+  pointer-events: auto;
+}
+.rb-map-view-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  height: 30px;
+  padding: 0 9px;
+  border-radius: 9px;
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--ink-inactive);
+  background: transparent;
+  cursor: pointer;
+}
+.rb-map-view-btn.is-active {
+  color: var(--accent-primary);
+  background: var(--accent-soft-bg);
+}
+.rb-map-view-divider {
+  width: 1px;
+  height: 16px;
+  background: var(--border-hairline);
+}
+
+/* 桌機右下角地圖縮放鈕（靜態液態玻璃外殼 #3） */
+.rb-map-zoom-group {
+  right: 14px;
+  bottom: 16px;
+  display: inline-flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.rb-map-zoom-btn {
+  width: 42px;
+  height: 42px;
+  border-radius: 50% !important;
+  border: 1px solid #FFFFFF;
+  background: var(--glass-control);
+  backdrop-filter: blur(22px) saturate(180%);
+  -webkit-backdrop-filter: blur(22px) saturate(180%);
+  box-shadow: var(--rim-light), var(--shadow-floating);
+  color: var(--ink-primary);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+
+/* 設計即引導：三態空間圓形立體地圖標記（已納入珊瑚圓釘 ／ 選中 1.18x 置頂光暈 ／ 候選霧白愛心圓點） */
+.custom-pin-wrapper {
+  background: transparent !important;
+  border: none !important;
+}
+.pin-badge,
+.custom-pin {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 50%;
+  box-sizing: border-box;
+  font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'PingFang TC', sans-serif;
+  font-weight: 700;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+  user-select: none;
+  cursor: pointer;
+  transition:
+    transform 240ms var(--ease-snappy),
+    opacity 200ms var(--ease-ios-fluid);
+  will-change: transform, opacity;
+}
+.pin-badge.pin-checked,
+.pin-checked {
+  width: 30px;
+  height: 30px;
+  background: linear-gradient(180deg, #E85362 0%, var(--accent-primary) 100%);
+  color: #FFFFFF;
+  border: 2px solid #FFFFFF;
+  font-size: 13px;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.26), 0 4px 12px rgba(224, 72, 88, 0.34), 0 1px 3px rgba(15, 23, 42, 0.16);
+}
+.pin-badge.pin-candidate,
+.pin-badge.pin-unchecked,
+.pin-unchecked {
+  width: 24px;
+  height: 24px;
+  background: var(--glass-island-bg);
+  color: var(--ink-inactive);
+  border: 1.5px solid rgba(255, 255, 255, 0.92);
+  font-size: 11px;
+  opacity: 0.90;
+  transform: scale(0.92);
+  box-shadow: var(--glass-island-shadow);
+}
+.pin-badge.pin-candidate.has-votes {
+  color: var(--accent-primary);
+  border-color: rgba(224, 72, 88, 0.38);
+}
+.pin-badge.pin-selected,
+.pin-badge.is-selected {
+  transform: scale(1.22);
+  opacity: 1;
+  z-index: 3000;
+  border-width: 2.5px;
+  box-shadow:
+    0 0 0 5px rgba(224, 72, 88, 0.24),
+    0 8px 20px rgba(15, 23, 42, 0.26);
+}
+.pin-badge.pin-candidate.is-selected {
+  background: #FFFFFF;
+  color: var(--accent-primary);
+  border-color: var(--accent-primary);
+}
+.pin-badge svg {
+  width: 12px;
+  height: 12px;
+  display: block;
+  pointer-events: none;
+}
+.gmap-pin-anchor {
+  position: relative;
+  transform: translate3d(0, 50%, 0);
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.gmap-pin-anchor.is-selected {
+  z-index: 2000;
+}
+
+/* 頂部標題列（冷霧銀灰通透 Liquid Glass 外殼 #1） */
+#appHeader {
+  background: var(--glass-header);
+  backdrop-filter: blur(20px) saturate(190%);
+  -webkit-backdrop-filter: blur(20px) saturate(190%);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.76);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.88), var(--shadow-card);
+}
+#headerDateModule {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 5px;
+  border-radius: 999px;
+  background: var(--header-chip-bg);
+  border: 1px solid var(--header-chip-border);
+  box-shadow: var(--header-chip-shadow);
+  max-width: 100%;
+}
+#headerDateModule #datePickerDropdownBtn,
+#headerDateModule #dateHoursStatusBtn {
+  height: 26px;
+  padding: 0 7px;
+  border-radius: 999px;
+  background: transparent;
+}
+.rb-date-pill-sep {
+  width: 1px;
+  height: 12px;
+  background: var(--border-hairline);
+  flex-shrink: 0;
+}
+
+/* ------------------------------------------------------------
+   8. 桌機端（>= 768px）隱藏手機專屬元件
+   ------------------------------------------------------------ */
+@media (min-width: 768px) {
+  #mobileSheetScrim,
+  #mobileMapFloatingTools,
+  #mobileSheetHandle,
+  #mobileSheetActionRow,
+  #mobileUndoOptimizeRow,
+  #mobileExpandedSegmentedNav,
+  #mobileDetailEmptyPlaceholder,
+  #mobileSheetFooterTools {
+    display: none !important;
+  }
+}
+
+/* ------------------------------------------------------------
+   9. 行動端（< 768px）空間地圖 × 珍珠微霧抽屜 × iPhone 15 Pro 安全區
+   ------------------------------------------------------------ */
+@media (max-width: 767px) {
+  :root {
+    --safe-area-bottom: env(safe-area-inset-bottom, 0px);
+    --mobile-sheet-h: 92dvh;
+    --mobile-sheet-peek-visible: calc(188px + env(safe-area-inset-bottom, 0px));
+  }
+
+  .detail-carousel-wrap {
+    --rail-fade-bg: var(--glass-sheet);
+  }
+
+  html,
+  body {
+    height: 100vh;
+    min-height: 100vh;
+    overflow: hidden;
+    overscroll-behavior: none;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  /* 靜態液態玻璃外殼 #1：頂部懸浮標題列（精準貼齊 env(safe-area-inset-top) 正下方） */
+  #appHeader {
+    position: fixed !important;
+    top: max(10px, calc(env(safe-area-inset-top, 0px) + 6px));
+    left: 12px;
+    right: 12px;
+    min-height: 56px;
+    z-index: 20;
+    border-radius: 20px;
+    border: 1px solid rgba(255, 255, 255, 0.86);
+    box-shadow: var(--rim-light), var(--shadow-floating);
+    box-sizing: border-box;
+    transform-origin: center top;
+    will-change: transform;
+  }
+  /* 頂部膠囊欄小面積預模糊退遠層（固定 blur(8px)，動畫期間僅改 opacity 0 -> 1） */
+  #headerDepthFrost {
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    background: rgba(235, 239, 245, 0.34);
+    backdrop-filter: blur(8px);
+    -webkit-backdrop-filter: blur(8px);
+    opacity: 0;
+    pointer-events: none;
+    z-index: 12;
+    will-change: opacity;
+  }
+  #appHeader.has-open-dropdown {
+    z-index: 45;
+  }
+  body.is-modal-depth-active #appHeader,
+  body.is-modal-depth-active .rb-map-canvas-stage {
+    opacity: 0.86;
+    filter: brightness(0.94);
+  }
+  #appHeader .rb-header-inner {
+    padding: 7px 10px;
+    gap: 6px;
+  }
+  #appHeader .rb-header-logo-badge {
+    width: 30px !important;
+    height: 30px !important;
+    border-radius: 10px !important;
+  }
+  #appHeader h1 {
+    font-size: 14px !important;
+  }
+  #syncStatusPillBtn {
+    height: 23px !important;
+    padding: 0 7px !important;
+    font-size: 10.5px !important;
+  }
+  #syncStatusDot {
+    width: 7px !important;
+    height: 7px !important;
+  }
+  .rb-header-meta-row {
+    min-width: 0;
+    max-width: 100%;
+    padding: 2px 0;
+    overflow: visible;
+  }
+  #headerDateModule {
+    padding: 2px 3px;
+    gap: 1px;
+    border-radius: 999px;
+    min-width: 0;
+    flex-shrink: 1;
+    max-width: 100%;
+    overflow: visible;
+  }
+  #headerDateModule #datePickerDropdownBtn,
+  #headerDateModule #dateHoursStatusBtn {
+    height: 22px !important;
+    min-height: 22px !important;
+    padding: 0 4px !important;
+    font-size: 10.5px !important;
+    gap: 2px !important;
+    min-width: 0;
+  }
+  .rb-header-social {
+    gap: 5px !important;
+    flex-shrink: 0;
+  }
+  #roleSwitcherPillBtn {
+    height: 30px !important;
+    padding: 0 7px !important;
+    max-width: 76px !important;
+    font-size: 11.5px !important;
+  }
+  #headerShareBtn {
+    height: 30px !important;
+    padding: 0 8px !important;
+    font-size: 11.5px !important;
+  }
+
+  /* 狀態通知氣泡：鎖定於螢幕最上方安全區正中央（z-index: 9999，絕不遮擋抽屜標題文字） */
+  #statusMicroPill {
+    position: fixed;
+    top: calc(env(safe-area-inset-top, 0px) + 8px) !important;
+    left: 50%;
+    z-index: 9999 !important;
+    max-width: calc(100vw - 24px);
+  }
+
+  #mobileTabNav,
+  #desktopTimelineSection,
+  #desktopFooterActions,
+  #mobileExpandedListHeader,
+  #previewEmpty {
+    display: none !important;
+  }
+
+  #mainWorkspace {
+    display: block !important;
+    padding: 0 !important;
+    margin: 0 !important;
+    max-width: none !important;
+    width: 100vw !important;
+    height: 100vh !important;
+    pointer-events: none;
+  }
+  #previewSection {
+    display: contents !important;
+  }
+  #previewContent {
+    display: contents !important;
+  }
+  #previewSection .rb-map-canvas-stage {
+    position: fixed !important;
+    inset: 0 !important;
+    width: 100vw !important;
+    height: 100vh !important;
+    z-index: 1;
+    border: none !important;
+    pointer-events: auto;
+    transform-origin: center top;
+    transform: translate3d(0, 0, 0) scale(1);
+    will-change: transform;
+  }
+  .rb-map-desktop-controls,
+  #mapLegendBar,
+  #mapZoomControlGroup {
+    display: none !important;
+  }
+
+  /* 全開頂部微暗遮罩 */
+  #mobileSheetScrim {
+    position: fixed;
+    inset: 0;
+    z-index: 25;
+    background: rgba(15, 23, 42, 1);
+    opacity: 0;
+    pointer-events: none;
+    will-change: opacity;
+  }
+
+  /* 抽屜定位外框（嚴禁 CSS transition: transform，全由 VRR 解析解彈簧驅動＋64px 防漏縫裙擺） */
+  #spotListSection {
+    display: flex !important;
+    flex-direction: column !important;
+    position: fixed !important;
+    left: 0;
+    right: 0;
+    bottom: -64px;
+    height: calc(var(--mobile-sheet-h) + 64px);
+    z-index: 30;
+    padding: 0 !important;
+    gap: 0 !important;
+    background: transparent !important;
+    border: none !important;
+    box-shadow: none !important;
+    border-radius: 0 !important;
+    pointer-events: none;
+    overflow: visible !important;
+    transform: translate3d(0, calc(100% - 64px - var(--mobile-sheet-peek-visible)), 0);
+    transition: none !important;
+    will-change: transform;
+  }
+
+  /* 靜態液態玻璃外殼 #3：右下角地圖浮動雙膠囊（上移 +14px 至 28px，避開抽屜收合圓角貼邊撞車） */
+  #mobileMapFloatingTools {
+    position: absolute !important;
+    right: 12px;
+    bottom: 100%;
+    padding-bottom: 28px;
+    display: flex !important;
+    flex-direction: column;
+    align-items: center;
+    gap: 8px;
+    pointer-events: none;
+    transform-origin: right bottom;
+    will-change: transform, opacity;
+  }
+  #mobileMapFloatingTools .rb-map-float-capsule {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    width: 38px;
+    border-radius: 19px;
+    overflow: hidden;
+    background: var(--glass-control);
+    backdrop-filter: blur(22px) saturate(180%);
+    -webkit-backdrop-filter: blur(22px) saturate(180%);
+    border: 1px solid #FFFFFF;
+    box-shadow: var(--rim-light), var(--shadow-floating);
+    pointer-events: auto;
+  }
+  #mobileMapFloatingTools .rb-map-float-divider {
+    width: 22px;
+    height: 1px;
+    background: var(--border-hairline);
+  }
+  #mobileMapFloatingTools.is-hidden-tools,
+  #mobileMapFloatingTools.is-hidden-tools .rb-map-float-capsule,
+  #mobileMapFloatingTools.is-hidden-tools button {
+    pointer-events: none !important;
+  }
+  #mobileMapFloatingTools .rb-map-circle-tool {
+    width: 38px;
+    height: 38px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    color: var(--ink-inactive);
+  }
+  #mobileMapFloatingTools .rb-map-circle-tool.is-active {
+    color: var(--ink-primary);
+    background: rgba(15, 23, 42, 0.06);
+  }
+
+  /* 靜態液態玻璃外殼 #2：珍珠微霧抽屜外殼（28px 同心頂圓角＋64px 底部裙擺） */
+  #mobileSheetSurface {
+    display: flex !important;
+    flex-direction: column;
+    height: 100%;
+    flex: 1;
+    min-height: 0;
+    padding-bottom: 64px;
+    box-sizing: border-box;
+    pointer-events: auto;
+    border-radius: var(--radius-sheet) var(--radius-sheet) 0 0;
+    background: var(--glass-sheet);
+    backdrop-filter: blur(22px) saturate(180%);
+    -webkit-backdrop-filter: blur(22px) saturate(180%);
+    border-top: 1px solid rgba(255, 255, 255, 0.88);
+    box-shadow: var(--rim-light), 0 -10px 30px rgba(15, 23, 42, 0.10);
+    overflow: hidden;
+    transform-origin: center top;
+    transition: transform 360ms var(--ease-ios-fluid), opacity 360ms var(--ease-ios-fluid), box-shadow 260ms var(--ease-ios-fluid), border-top-color 260ms var(--ease-ios-fluid);
+  }
+  /* 全開態前景浮起光感：柔和加深頂緣環境影與銳利純白反光邊，拉開前後景對比 */
+  #mobileSheetSurface.is-full-lifted {
+    border-top-color: rgba(255, 255, 255, 1);
+    box-shadow:
+      inset 0 1.5px 0 rgba(255, 255, 255, 0.98),
+      0 -18px 44px rgba(15, 23, 42, 0.18),
+      0 -3px 10px rgba(15, 23, 42, 0.08);
+  }
+  body.is-modal-depth-active #mobileSheetSurface {
+    transform: scale(0.95) translate3d(0, -6px, 0);
+    opacity: 0.90;
+  }
+
+  /* 抽屜頂部固定吸頂結構（Zero-Reflow ＋ 獨立光學圖層隔離，左右切頁絕不跳色或出現亮度接縫） */
+  #mobileSheetStickyTop {
+    position: relative;
+    z-index: 20;
+    isolation: isolate;
+    flex-shrink: 0;
+    background: transparent;
+    border-radius: var(--radius-sheet) var(--radius-sheet) 0 0;
+  }
+  #mobileSheetStickyTop::after {
+    display: none;
+  }
+
+  #mobileSheetHandle {
+    position: relative;
+    z-index: 22;
+    touch-action: none;
+    user-select: none;
+    flex-shrink: 0;
+    min-height: 58px;
+    padding: 10px 15px 4px;
+    background: var(--lg-bg-sheet-iso);
+    border-radius: var(--radius-sheet) var(--radius-sheet) 0 0;
+    border-bottom: 1px solid transparent;
+    transition: border-bottom-color var(--dur-fast) var(--ease-standard);
+  }
+  #mobileSheetHandle::after {
+    display: none;
+  }
+  #mobileSheetHandle {
+    transition:
+      border-bottom-color var(--dur-fast) var(--ease-standard),
+      box-shadow 220ms var(--ease-ios-fluid);
+  }
+  /* 內容捲動（scrollTop > 4）時平滑淡入極細底影，卡片如實滑入標題欄夾層下方，消除刀切斷裂感 */
+  #mobileSheetHandle.has-scrolled {
+    border-bottom-color: rgba(15, 23, 42, 0.05);
+    box-shadow: 0 5px 12px -7px rgba(15, 23, 42, 0.16);
+  }
+
+  /* 獨立裁切舞台（.drawer-stage）：自 #mobileSheetHandle 下緣緊貼展開至抽屜底端，overflow: hidden 精準裁切推收的操作群組 */
+  #mobileSheetBodyStage,
+  .drawer-stage {
+    position: relative;
+    flex: 1;
+    min-height: 0;
+    width: 100%;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+
+  /* 方向觸發雙態純 GPU 滑移（覆寫舊版 1:1 effectivePush）：恆定 opacity: 1，僅由 .is-actions-tucked 切換 translate3d；
+     捲動期零 inline transform 寫入，padding-top 靜態不變（零重排） */
+  #mobileSheetFloatHeader {
+    --float-back-op: 0;
+    position: absolute;
+    top: 0;
+    left: 0;
+    right: 0;
+    z-index: 20;
+    isolation: isolate;
+    padding: 8px 16px 8px;
+    box-sizing: border-box;
+    overflow: visible !important;
+    transform-origin: top center;
+    transform: translate3d(0, 0, 0);
+    opacity: 1 !important;
+    will-change: transform;
+    transition:
+      transform 260ms cubic-bezier(0.22, 1, 0.36, 1),
+      opacity 180ms ease-out,
+      scale 180ms ease-out !important;
+  }
+  #mobileSheetSurface.is-actions-tucked #mobileSheetFloatHeader {
+    transform: translate3d(0, calc(-100% - 8px), 0);
+    pointer-events: none;
+  }
+  /* 夾層微光縫（Tucked Shelf Rim Glow）：操作列收進標題欄後方時，於標題欄下緣浮現 3 色夾層透光（零 backdrop-filter） */
+  #mobileSheetTuckedRim {
+    position: absolute;
+    top: 0;
+    left: 16px;
+    right: 16px;
+    height: 4px;
+    z-index: 24;
+    border-radius: 0 0 999px 999px;
+    pointer-events: none;
+    opacity: 0;
+    transform: scaleX(0.92);
+    background: linear-gradient(
+      90deg,
+      rgba(230, 59, 87, 0.28) 0%,
+      rgba(230, 59, 87, 0.10) 24%,
+      rgba(255, 255, 255, 0.72) 50%,
+      rgba(20, 25, 36, 0.10) 76%,
+      rgba(20, 25, 36, 0.24) 100%
+    );
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 0.88),
+      0 3px 10px -2px rgba(15, 23, 42, 0.12);
+    transition: opacity 220ms ease-out, transform 260ms cubic-bezier(0.22, 1, 0.36, 1);
+  }
+  #mobileSheetSurface.is-actions-tucked #mobileSheetTuckedRim {
+    opacity: 1;
+    transform: scaleX(1);
+  }
+  #mobileSheetFloatHeader::before {
+    content: '';
+    position: absolute;
+    inset: 0 0 -12px 0;
+    z-index: -1;
+    pointer-events: none;
+    opacity: var(--float-back-op, 0);
+    background: linear-gradient(
+      180deg,
+      rgba(229, 235, 243, 0.96) 0%,
+      rgba(229, 235, 243, 0.90) 80%,
+      rgba(229, 235, 243, 0) 100%
+    );
+    will-change: opacity;
+  }
+
+  /* 固定高度操作鈕插槽（48px，四邊陰影由外層 padding: 8px 16px 8px 完整保護，零裁切） */
+  #mobileSheetActionRowWrap {
+    position: relative;
+    z-index: 2;
+    height: 48px;
+    overflow: visible !important;
+  }
+  /* 頂部拉桿保持沉穩中性石板灰，絕不於捲動或高區突然變紅 */
+  #mobileSheetGrabber {
+    width: 36px;
+    height: 4px;
+    margin-bottom: 8px;
+    border-radius: 999px;
+    background: rgba(15, 23, 42, 0.22);
+    transition: transform var(--dur-fast) var(--ease-ios-fluid), background-color var(--dur-fast) var(--ease-standard);
+  }
+  #spotListSection.is-dragging #mobileSheetGrabber {
+    transform: scaleX(1.26);
+    background: rgba(15, 23, 42, 0.34);
+  }
+  #mobileSheetSubtext {
+    margin-top: 2px;
+    font-size: 12px;
+    line-height: 1.35;
+    color: var(--ink-inactive);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  /* Tier 3 — 回半開／全展開／展開清單：輕量水晶輔助膠囊（消費 css/tokens.css） */
+  #mobileSheetHandleHint {
+    position: relative;
+    height: 26px;
+    padding: 0 11px;
+    border-radius: 999px;
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--ink-primary);
+    background: var(--lg-light-subtle-bg);
+    border: 0.5px solid var(--lg-light-subtle-border);
+    box-shadow: var(--lg-light-subtle-shadow);
+    transition: transform 110ms var(--ease-snappy), box-shadow 180ms var(--ease-ios-fluid);
+  }
+
+  /* 一體化鎖死高度原生捲動體（靜態 padding-top: var(--action-bar-h) ＋ 14px 永久頂部漸層羽化遮罩，零重排） */
+  #mobileSheetScrollBody,
+  .sheet-scroll-viewport {
+    position: relative;
+    z-index: 10;
+    display: flex;
+    flex-direction: column;
+    flex: 1;
+    min-height: 0;
+    width: 100%;
+    overflow-y: auto;
+    overflow-x: hidden;
+    overflow-anchor: none;
+    overscroll-behavior-y: contain;
+    -webkit-overflow-scrolling: touch;
+    touch-action: pan-y;
+    padding-top: var(--action-bar-h, 96px);
+    padding-bottom: calc(28px + env(safe-area-inset-bottom, 0px));
+    box-sizing: border-box;
+    contain: layout style;
+    -webkit-mask-image: linear-gradient(to bottom, transparent 0px, #000 24px);
+    mask-image: linear-gradient(to bottom, transparent 0px, #000 24px);
+    scrollbar-width: none;
+    -ms-overflow-style: none;
+  }
+  #mobileSheetScrollBody::-webkit-scrollbar,
+  #spotList::-webkit-scrollbar {
+    display: none;
+    width: 0;
+    height: 0;
+  }
+  #spotList {
+    scrollbar-width: none;
+    -ms-overflow-style: none;
+  }
+  #spotListSection[data-detent="peek"] #mobileSheetScrollBody {
+    overflow-y: hidden;
+  }
+
+  /* 第一層：三顆行動鈕 1:1 跟手變形（contain: layout style 隔離重排，Half-Open 360–393px 全寬零裁字） */
+  #mobileSheetActionRow {
+    --drawer-p: 0;
+    --drawer-p-low: 0;
+    --drawer-p-high: 0;
+    display: flex !important;
+    align-items: center;
+    gap: 8px;
+    min-height: 48px;
+    padding: 0;
+    margin: 0;
+    width: 100%;
+    box-sizing: border-box;
+    flex-shrink: 0;
+    background: transparent !important;
+    border: none !important;
+    box-shadow: none !important;
+    overflow: visible !important;
+    contain: layout style;
+  }
+  #mobileSheetActionRow .rb-action-pill {
+    flex-basis: 48px;
+    flex-shrink: 0;
+    height: 48px !important;
+    min-height: 48px !important;
+    min-width: 48px !important;
+    border-radius: 999px !important;
+    font-size: clamp(12px, 3.3vw, 13.5px);
+    font-weight: 600;
+    white-space: nowrap;
+    overflow: hidden;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    box-sizing: border-box;
+    transition: transform 240ms var(--ease-snappy);
+  }
+  #mobileSheetActionRow .rb-action-pill:active:not(:disabled) {
+    transform: translateY(1px) scale(0.97) !important;
+    transition: transform 88ms ease-out, box-shadow 88ms ease-out !important;
+  }
+  #mobileSheetActionRow #mobileOptimizeRouteBtn:active:not(:disabled) {
+    box-shadow: var(--lg-btn-light-shadow-active) !important;
+  }
+  #mobileSheetActionRow .morph-label {
+    display: inline-block;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: clip;
+    line-height: 1;
+  }
+  /* 60Hz 連續跟手變形插值（凍結 css/tokens.css 既定材質 Token；半開與全開維持 100% 一致佈局，僅收合 Peek 展開主導航膠囊） */
+  #mobileSheetActionRow #mobilePrimaryAddSpotBtn {
+    flex-grow: calc(var(--drawer-p-low, 0) * 1.25);
+    padding: 0 calc(var(--drawer-p-low, 0) * 14px) !important;
+    gap: calc(var(--drawer-p-low, 0) * 6px);
+    background: var(--lg-gem-bg);
+    color: #FFFFFF;
+    border: 1px solid var(--lg-gem-border);
+    box-shadow: var(--lg-gem-shadow);
+  }
+  #mobileSheetActionRow #mobilePrimaryAddSpotBtn .morph-label {
+    max-width: calc(var(--drawer-p-low, 0) * 84px);
+    opacity: clamp(0, calc((var(--drawer-p-low, 0) - 0.18) * 1.4), 1);
+  }
+  #mobileSheetActionRow #mobileOptimizeRouteBtn {
+    flex-grow: calc(var(--drawer-p-low, 0) * 1.0);
+    padding: 0 calc(var(--drawer-p-low, 0) * 12px) !important;
+    gap: calc(var(--drawer-p-low, 0) * 5px);
+    background: var(--lg-light-primary-bg);
+    color: #0F172A;
+    border: 1px solid var(--lg-light-primary-border);
+    box-shadow: var(--lg-light-primary-shadow);
+  }
+  #mobileSheetActionRow #mobileOptimizeRouteBtn .morph-label {
+    max-width: calc(var(--drawer-p-low, 0) * 80px);
+    opacity: clamp(0, calc((var(--drawer-p-low, 0) - 0.18) * 1.4), 1);
+  }
+  #mobileSheetActionRow #mobilePrimaryNavBtn {
+    flex-grow: calc((1 - var(--drawer-p-low, 0)) * 1.38);
+    padding: 0 calc((1 - var(--drawer-p-low, 0)) * 14px) !important;
+    gap: calc((1 - var(--drawer-p-low, 0)) * 6px);
+    background: var(--lg-dark-bg);
+    color: #F8FAFC;
+    border: 1px solid var(--lg-dark-border);
+    box-shadow: var(--lg-dark-shadow);
+  }
+  #mobileSheetActionRow #mobilePrimaryNavBtn .morph-label {
+    max-width: calc((1 - var(--drawer-p-low, 0)) * 116px);
+    opacity: clamp(0, calc((0.82 - var(--drawer-p-low, 0)) * 1.4), 1);
+  }
+
+  /* 歷史回憶模式專屬雙鍵列（全路線一覽 ＋ 複製成新行程，完全無框零裁切） */
+  #mobileMemoryActionRow {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    width: 100%;
+    overflow: visible;
+  }
+  #mobileMemoryActionRow > button {
+    flex: 1 1 0%;
+    height: 48px !important;
+    min-height: 48px !important;
+    border-radius: 24px !important;
+    font-size: 13.5px;
+    font-weight: 700;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    cursor: pointer;
+  }
+
+  /* 順路排程限時復原條 */
+  #mobileUndoOptimizeRow {
+    interpolate-size: allow-keywords;
+    padding: 0 16px;
+    block-size: 0;
+    opacity: 0;
+    overflow: hidden;
+    pointer-events: none;
+    flex-shrink: 0;
+    transition: block-size 240ms var(--ease-ios-fluid), margin-bottom 240ms var(--ease-ios-fluid), opacity 200ms var(--ease-ios-fluid);
+  }
+  #mobileUndoOptimizeRow.is-visible {
+    block-size: auto;
+    margin-bottom: 10px;
+    opacity: 1;
+    pointer-events: auto;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    #mobileUndoOptimizeRow {
+      transition: none;
+    }
+  }
+
+  /* 極簡速度微縮液態膠囊指示器（雙固定靜點 ＋ 單一浮動液態膠囊；120×36px 隱形觸控熱區 ＋ 44×14px 內凹微霧槽） */
+  #mobileExpandedSegmentedNav {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    height: 28px;
+    padding: 0;
+    margin: 4px 0 0;
+    flex-shrink: 0;
+    overflow: visible;
+  }
+  #mobileExpandedSegmented,
+  .lg-minimal-indicator-hit {
+    position: relative;
+    isolation: isolate;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 120px;
+    height: 36px;
+    margin: -4px auto;
+    padding: 0;
+    background: transparent !important;
+    border: none !important;
+    box-shadow: none !important;
+    touch-action: pan-x;
+    user-select: none;
+    -webkit-user-select: none;
+    overflow: visible;
+  }
+  .lg-minimal-indicator-trough {
+    position: relative;
+    width: 44px;
+    height: 14px;
+    padding: 4px;
+    border-radius: 999px;
+    box-sizing: border-box;
+    pointer-events: none;
+    overflow: visible;
+  }
+  .lg-ind-dot {
+    position: absolute;
+    top: 4px;
+    width: 6px;
+    height: 6px;
+    border-radius: 999px;
+    background: rgba(15, 23, 42, 0.18);
+    transition: opacity 180ms ease-out;
+  }
+  .lg-ind-dot.is-left { left: 4px; }
+  .lg-ind-dot.is-right { right: 4px; }
+  #mobileExpandedTabIndicator,
+  .lg-ind-capsule {
+    --droplet-alpha: 0.96;
+    position: absolute;
+    top: 4px;
+    left: 4px;
+    width: 20px;
+    height: 6px;
+    border-radius: 999px;
+    pointer-events: none;
+    z-index: 2;
+    transform: translate3d(0px, 0, 0);
+    transition: none !important;
+    will-change: transform;
+  }
+  #mobileExpandedTabIndicator > .rb-lens-glass {
+    position: relative;
+    display: block;
+    width: 100%;
+    height: 100%;
+    border-radius: 999px;
+    background: rgba(255, 255, 255, var(--droplet-alpha, 0.96));
+    border: 0.5px solid rgba(255, 255, 255, 0.98);
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 0.95),
+      0 1.5px 4px rgba(15, 23, 42, 0.16);
+    transform-origin: center center;
+    will-change: transform;
+    transition:
+      background-color 160ms cubic-bezier(0.22, 1, 0.36, 1),
+      border-color 160ms cubic-bezier(0.22, 1, 0.36, 1),
+      box-shadow 160ms cubic-bezier(0.22, 1, 0.36, 1);
+  }
+  #mobileExpandedTabIndicator > .rb-lens-glass::before {
+    content: '';
+    position: absolute;
+    inset: -2px;
+    border-radius: 999px;
+    background: rgba(255, 255, 255, 0.45);
+    backdrop-filter: blur(4px) saturate(190%) brightness(1.08);
+    -webkit-backdrop-filter: blur(4px) saturate(190%) brightness(1.08);
+    border: 1px solid rgba(255, 255, 255, 0.95);
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 0.95),
+      0 3px 10px rgba(15, 23, 42, 0.14);
+    opacity: 0;
+    transform: scale(0.92);
+    pointer-events: none;
+    transition:
+      opacity 180ms cubic-bezier(0.22, 1, 0.36, 1),
+      transform 180ms cubic-bezier(0.22, 1, 0.36, 1);
+  }
+  #mobileExpandedTabIndicator.is-liquid-moving > .rb-lens-glass {
+    background: rgba(255, 255, 255, var(--droplet-alpha, 0.45));
+    border-color: rgba(255, 255, 255, 0.95);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.95), 0 2px 8px rgba(15, 23, 42, 0.14);
+  }
+  #mobileExpandedTabIndicator.is-liquid-moving > .rb-lens-glass::before {
+    opacity: var(--droplet-halo, 1);
+    transform: scale(1);
+  }
+  .lg-ind-hit-half {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    width: 60px;
+    height: 36px;
+    background: transparent !important;
+    border: none !important;
+    box-shadow: none !important;
+    padding: 0;
+    margin: 0;
+    z-index: 3;
+    -webkit-tap-highlight-color: transparent;
+  }
+  #mobileExpandedTabListBtn { left: 0; }
+  #mobileExpandedTabDetailBtn { right: 0; }
+
+  /* 清單 ⇄ 詳情水平軌道（防閃爍合成層鐵律：永久維持 translate3d 與 will-change，絕不混掛 CSS transition: transform，內建 18px 頁間呼吸溝槽） */
+  #mobileSwipeViewport {
+    display: block;
+    width: 100%;
+    overflow: hidden;
+    position: relative;
+    flex-shrink: 0;
+  }
+  #spotListSection[data-detent="peek"] #mobileSwipeViewport {
+    pointer-events: none;
+  }
+  #mobileSwipeTrack {
+    display: flex;
+    flex-direction: row;
+    flex-wrap: nowrap;
+    align-items: flex-start;
+    gap: 18px;
+    width: 100%;
+    transform: translate3d(0px, 0, 0);
+    transition: none !important;
+    will-change: transform;
+  }
+  #mobilePaneList,
+  #mobilePaneDetail {
+    flex: 0 0 100%;
+    width: 100%;
+    min-width: 100%;
+    max-width: 100%;
+    box-sizing: border-box;
+    opacity: 1;
+    will-change: opacity;
+    transition: none !important;
+  }
+  #mobilePaneList.is-inactive-pane,
+  #mobilePaneDetail.is-inactive-pane {
+    height: 0 !important;
+    overflow: hidden !important;
+    pointer-events: none !important;
+  }
+
+  #mobileSheetExpandedBody {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    padding: 0 15px 8px;
+  }
+  #previewHeaderBlock {
+    padding: 4px 15px 14px !important;
+    gap: 10px !important;
+    border-bottom-color: rgba(15, 23, 42, 0.045) !important;
+  }
+  /* 底部兩排分段器：左右 100% 切齊上方卡片邊緣、軌道高度統一 36px（按鈕 30px），語意由圖示＋文字自明 */
+  #mobileTravelModeSegmented,
+  #mobileNavProviderSegmented {
+    width: 100%;
+    height: 36px;
+    min-height: 36px !important;
+  }
+  #mobileSheetFooterTools .mobile-mode-btn,
+  #mobileNavProviderSegmented > button {
+    height: 30px !important;
+    min-height: 30px !important;
+    border-radius: 11px !important;
+  }
+  #mobileNavProviderSegmented .mobile-nav-provider-btn {
+    display: inline-flex !important;
+    flex-direction: row !important;
+    align-items: center !important;
+    justify-content: center !important;
+    gap: 6px !important;
+    white-space: nowrap !important;
+    height: 30px !important;
+    padding: 0 12px !important;
+  }
+  /* 收合態（Peek）尚不可左右切頁：平滑隱藏分頁指示器，避免誤導（高度保留以維持 Peek 幾何不變） */
+  #mobileExpandedSegmentedNav {
+    transition: opacity 180ms var(--ease-ios-fluid);
+  }
+  #spotListSection[data-detent="peek"] #mobileExpandedSegmentedNav {
+    opacity: 0;
+    pointer-events: none;
+  }
+  /* 地圖最頂端安全區冷霧漸層：讓 #appHeader 浮動標題島自然懸浮在複雜街道標籤之上 */
+  #previewSection .rb-map-canvas-stage::after {
+    content: '';
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: 0;
+    height: 84px;
+    background: linear-gradient(180deg, rgba(233, 237, 242, 0.72) 0%, rgba(233, 237, 242, 0) 100%);
+    pointer-events: none;
+    z-index: 600;
+  }
+
+  /* 行動端底部彈窗（零全螢幕 blur、28px 同心圓角、防 iOS 16px 自動縮放） */
+  .rb-modal-backdrop {
+    align-items: flex-end !important;
+    padding: 0 !important;
+  }
+  .rb-modal-panel {
+    width: 100% !important;
+    max-width: 100% !important;
+    max-height: 88dvh !important;
+    border-radius: var(--radius-sheet) var(--radius-sheet) 0 0 !important;
+    padding-bottom: max(20px, env(safe-area-inset-bottom)) !important;
+    opacity: 1;
+    transform: translate3d(0, 100%, 0);
+  }
+  .rb-modal-backdrop.is-open .rb-modal-panel {
+    transform: translate3d(0, 0, 0);
+  }
+  #shareQuickImportModal.rb-modal-backdrop {
+    align-items: flex-end !important;
+    padding: 0 12px max(14px, env(safe-area-inset-bottom)) !important;
+  }
+  #shareQuickImportModal #shareQuickImportPanel.rb-quick-import-panel {
+    width: 100% !important;
+    max-width: 420px !important;
+    border-radius: 26px !important;
+    padding-bottom: 16px !important;
+    transition: none !important;
+  }
+  input:not([type="checkbox"]):not([type="radio"]),
+  select,
+  textarea,
+  .rb-input {
+    font-size: 16px !important;
+  }
+}
+
+/* ------------------------------------------------------------
+   原生 PWA share_target 極速匯入琉璃卡（珍珠霧灰光學浮島 ＋ 120Hz Snappy Spring）
+   ------------------------------------------------------------ */
+#shareQuickImportModal .hidden {
+  display: none !important;
+}
+#shareQuickImportPanel.rb-quick-import-panel {
+  background: linear-gradient(165deg, rgba(247, 250, 253, 0.96) 0%, rgba(235, 240, 246, 0.96) 100%);
+  border: 1px solid rgba(255, 255, 255, 0.96);
+  border-radius: 26px;
+  box-shadow:
+    inset 0 1.5px 0 rgba(255, 255, 255, 0.98),
+    0 24px 54px rgba(15, 23, 42, 0.20),
+    0 6px 18px rgba(15, 23, 42, 0.08);
+  padding: 16px 16px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  overflow: hidden;
+  /* JS Snappy Spring 全權驅動進退場 transform / opacity，嚴禁混掛 CSS transition: transform */
+  transition: none !important;
+  will-change: transform, opacity;
+  opacity: 0;
+  transform: translate3d(0, 48px, 0) scale(0.95);
+}
+.rb-qi-top-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 28px;
+}
+.rb-qi-eyebrow {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  color: var(--ink-l4);
+  line-height: 1;
+}
+.rb-qi-dup-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 24px;
+  padding: 0 10px;
+  border-radius: 999px;
+  font-size: 11.5px;
+  font-weight: 700;
+  line-height: 1;
+  white-space: nowrap;
+}
+.rb-qi-close-btn {
+  position: relative;
+  width: 30px;
+  height: 30px;
+  border-radius: 999px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--glass-island-bg);
+  border: 1px solid var(--glass-island-border);
+  box-shadow: var(--glass-island-shadow);
+  color: var(--ink-l3);
+  cursor: pointer;
+  flex-shrink: 0;
+}
+.rb-qi-close-btn::after {
+  content: '';
+  position: absolute;
+  inset: -7px;
+}
+
+/* 解析中流光骨架（純 GPU translate3d，零重排） */
+.rb-qi-skeleton {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 2px 0 4px;
+}
+.rb-qi-shimmer {
+  position: relative;
+  overflow: hidden;
+  border-radius: 999px;
+  background: rgba(148, 163, 184, 0.16);
+}
+.rb-qi-shimmer::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  transform: translate3d(-100%, 0, 0);
+  background: linear-gradient(90deg, transparent 0%, rgba(255, 255, 255, 0.72) 50%, transparent 100%);
+  animation: rbQiShimmerSweep 1.15s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+}
+@keyframes rbQiShimmerSweep {
+  0% { transform: translate3d(-100%, 0, 0); }
+  100% { transform: translate3d(100%, 0, 0); }
+}
+.rb-qi-sk-title { width: 68%; height: 24px; border-radius: 10px; }
+.rb-qi-sk-meta-row { display: flex; align-items: center; gap: 8px; }
+.rb-qi-sk-pill-sm { width: 76px; height: 18px; }
+.rb-qi-sk-pill-md { width: 112px; height: 18px; }
+.rb-qi-sk-hours { width: 56%; height: 22px; }
+.rb-qi-sk-chips-row { display: flex; align-items: center; gap: 8px; padding-top: 4px; }
+.rb-qi-sk-chip { width: 74px; height: 32px; flex-shrink: 0; }
+
+/* 資料落地 Staggered Reveal（30ms 錯相微位移淡入） */
+.rb-qi-content {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+#shareQuickImportPanel [data-qi-stagger] {
+  opacity: 0;
+  transform: translate3d(0, 8px, 0);
+  transition:
+    opacity 240ms var(--ease-ios-fluid),
+    transform 280ms var(--ease-snappy);
+}
+#shareQuickImportPanel [data-qi-stagger="1"] {
+  transition-delay: 30ms;
+}
+#shareQuickImportPanel [data-qi-stagger="2"] {
+  transition-delay: 60ms;
+}
+#shareQuickImportPanel.is-content-revealed [data-qi-stagger] {
+  opacity: 1;
+  transform: translate3d(0, 0, 0);
+}
+
+.rb-qi-info-block {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  min-width: 0;
+}
+.rb-qi-title {
+  font-size: 20px;
+  font-weight: 800;
+  letter-spacing: -0.025em;
+  line-height: 1.24;
+  color: var(--ink-l1);
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  margin: 0;
+}
+.rb-qi-rating-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px 10px;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--ink-l3);
+  line-height: 1.3;
+}
+.rb-qi-star-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--ink-l1);
+  font-weight: 700;
+}
+.rb-qi-star-icon {
+  color: #D97706;
+}
+.rb-qi-district-text {
+  color: var(--ink-l4);
+  font-weight: 500;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 210px;
+}
+.rb-qi-hours-row {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  align-self: flex-start;
+  max-width: 100%;
+  padding: 5px 11px;
+  border-radius: 999px;
+  background: var(--trough-bg);
+  box-shadow: var(--trough-shadow);
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--ink-l3);
+  line-height: 1.25;
+}
+.rb-qi-hours-text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.rb-qi-hours-row.is-closed .rb-qi-hours-text {
+  color: #B91C1C;
+  font-weight: 700;
+}
+.rb-qi-error-trough {
+  margin: 0;
+  padding: 8px 12px;
+  border-radius: 12px;
+  background: var(--trough-bg);
+  box-shadow: var(--trough-shadow);
+  font-size: 11.5px;
+  font-weight: 500;
+  color: var(--ink-l3);
+  line-height: 1.4;
+}
+
+/* 中段水平滑動薄切染色琉璃分類膠囊 */
+.rb-qi-cat-section {
+  margin: 2px -16px 0;
+}
+.rb-qi-cat-strip {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  overflow-x: auto;
+  overflow-y: hidden;
+  padding: 4px 16px 6px;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior-x: contain;
+}
+.rb-qi-cat-chip {
+  height: 34px;
+  padding: 0 13px;
+  border-radius: 999px;
+  flex-shrink: 0;
+  white-space: nowrap;
+  font-size: 12.5px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  color: var(--ink-l3);
+  background: var(--tint-slate-bg);
+  border: 1px solid var(--tint-slate-border);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.9), 0 2px 6px rgba(15, 23, 42, 0.04);
+  cursor: pointer;
+  transition: transform 140ms var(--ease-snappy), background-color 180ms ease-out, border-color 180ms ease-out, color 180ms ease-out;
+}
+.rb-qi-cat-chip:active {
+  transform: scale(0.95);
+}
+.rb-qi-cat-chip.is-selected {
+  color: var(--tint-coral-ink);
+  background: var(--tint-coral-bg);
+  border-color: var(--tint-coral-border);
+  font-weight: 700;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.94), 0 4px 12px rgba(224, 72, 88, 0.14);
+}
+
+/* 底部行動列：左側薄切琉璃取消 ｜ 右側寶石級珊瑚紅主鈕 */
+.rb-qi-footer {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding-top: 4px;
+}
+.rb-qi-cancel-btn {
+  height: 46px;
+  min-width: 82px;
+  padding: 0 18px;
+  border-radius: 999px;
+  background: var(--glass-island-bg);
+  border: 1px solid var(--glass-island-border);
+  box-shadow: var(--glass-island-shadow);
+  color: var(--ink-l2);
+  font-size: 13.5px;
+  font-weight: 600;
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+.rb-qi-confirm-btn {
+  flex: 1 1 auto;
+  min-width: 0;
+  height: 46px;
+  padding: 0 18px;
+  border-radius: 999px;
+  font-size: 14px;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.rb-qi-confirm-btn:disabled {
+  opacity: 0.62;
+  cursor: wait;
+}
+.rb-qi-cancel-btn:active,
+.rb-qi-confirm-btn:active:not(:disabled) {
+  transform: scale(0.96);
+  transition: transform 88ms ease-out;
+}
+
+/* VRR 過載／發熱 60fps 節能模式（簡化次要微動畫） */
+html.vrr-eco-60 .rb-spot-card:hover {
+  transform: none;
+}
+
+/* ============================================================
+   Round 3B 基礎樣式擴充（僅局部新增，不更動既定凍結 Token 與 Round 3A 樣式）
+   1. 內凹落點槽（.lg-trough.rb-sort-trough / .rb-sort-trough）
+   2. 排序模式緊湊單行玻璃條、浮空卡景深（無紅框）、靜止卡退遠與候選區柔暗
+   3. 雙模懸浮選單（.lg-scrub-popover）與內部無 Blur 水晶游標（.lg-scrub-pill）
+   4. 純 CSS Grid 絲滑手風琴（.lg-accordion-body / .lg-accordion-clip / .lg-accordion-inner）
+   ============================================================ */
+
+/* 1. 內凹落點槽（等高圓角凹槽，無紅線、無文字） */
+.lg-trough.rb-sort-trough,
+.rb-sort-trough {
+  height: var(--rb-sort-row-h, 48px);
+  min-height: var(--rb-sort-row-h, 48px);
+  border-radius: 16px;
+  background: var(--lg-trough-bg);
+  border: 1px solid var(--lg-trough-border);
+  box-shadow: var(--lg-trough-shadow);
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  pointer-events: none;
+  color: transparent;
+  font-size: 0;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+/* 2. 排序模式：緊湊單行玻璃條（48px-50px）、浮空卡景深（scale 1.03、純白頂緣高光、擴散軟影，嚴禁紅框）、靜止卡退遠與候選區柔暗 */
+#spotList.rb-sort-mode {
+  gap: 8px !important;
+  user-select: none;
+  -webkit-user-select: none;
+}
+#spotList.rb-sort-mode [data-spot-section="included"] .rb-spot-card,
+.rb-sort-row-compact {
+  height: 48px !important;
+  min-height: 48px !important;
+  max-height: 48px !important;
+  padding: 0 12px !important;
+  border-radius: 16px !important;
+  display: flex !important;
+  align-items: center !important;
+  overflow: hidden !important;
+}
+#spotList.rb-sort-mode [data-spot-section="included"] .rb-spot-card,
+.rb-sort-receded {
+  scale: 0.98;
+  opacity: 1;
+  background: #FFFFFF;
+  transition:
+    scale 200ms cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 200ms cubic-bezier(0.22, 1, 0.36, 1),
+    box-shadow 200ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+.rb-sort-receded {
+  animation: none !important;
+}
+/* Jiggle 微抖動（±0.6deg 錯相微擺，純 GPU transform；退遠縮放改用獨立 scale 屬性，與 rotate 動畫可並存） */
+@keyframes rbSortJiggle {
+  0% { transform: rotate(-0.6deg); }
+  100% { transform: rotate(0.6deg); }
+}
+#spotList.rb-sort-mode [data-spot-section="included"]:not(.is-drag-floating) .rb-spot-card {
+  transform-origin: center center;
+  animation: rbSortJiggle 280ms ease-in-out infinite alternate;
+}
+#spotList.rb-sort-mode [data-spot-section="included"]:nth-child(2n) .rb-spot-card {
+  animation-delay: -90ms;
+}
+#spotList.rb-sort-mode [data-spot-section="included"]:nth-child(3n) .rb-spot-card {
+  animation-delay: -170ms;
+}
+#spotList.rb-sort-mode [data-spot-section="included"]:nth-child(5n) .rb-spot-card {
+  animation-delay: -45ms;
+}
+/* 被抓起的卡片（空位槽內原卡與浮起卡）維持平穩不抖 */
+#spotList.rb-sort-mode .rb-sort-trough .rb-spot-card,
+#spotList.rb-sort-mode [data-spot-id].is-drag-floating .rb-spot-card,
+.rb-sort-floating {
+  animation: none !important;
+}
+#spotList.rb-sort-mode [data-spot-id].is-drag-floating .rb-spot-card,
+.rb-sort-floating {
+  transform: scale(1.03) !important;
+  opacity: 1 !important;
+  background: rgba(255, 255, 255, 0.96) !important;
+  border: 1px solid rgba(255, 255, 255, 0.98) !important;
+  box-shadow:
+    inset 0 1.5px 1px rgba(255, 255, 255, 1),
+    0 0 0 0.5px rgba(15, 23, 42, 0.06),
+    0 18px 36px -8px rgba(15, 23, 42, 0.18),
+    0 4px 12px rgba(15, 23, 42, 0.08) !important;
+}
+/* 候選區與分隔標頭：靜態遠景真模糊（固定半徑 4px，一次性套用，不逐幀改寫）＋ 退入景深 */
+#spotList.rb-sort-mode [data-spot-section="candidate"],
+#spotList.rb-sort-mode #candidateSectionDivider,
+.rb-sort-candidate-dim {
+  filter: blur(2.5px) brightness(0.95);
+  scale: 0.97;
+  transform-origin: center top;
+  pointer-events: none !important;
+  transition: scale 200ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+/* 獨立浮起托盤：#spotList 保持扁平 DOM，托盤為絕對定位背板（z-index: 0，不攔截指標），已納入站點以 z-index: 2 浮於其上 */
+#spotList.rb-sort-mode {
+  position: relative;
+  padding-top: 40px;
+}
+#spotList.rb-sort-mode [data-spot-section="included"] {
+  position: relative;
+  z-index: 2;
+}
+#sortTrayBackdrop {
+  position: absolute;
+  left: -8px;
+  right: -8px;
+  top: 0;
+  z-index: 0;
+  pointer-events: none;
+  border-radius: 22px;
+  /* 冷石板珍珠微暗底：反轉明度襯托純白積木卡片 */
+  background: linear-gradient(180deg, rgba(226, 233, 242, 0.94) 0%, rgba(218, 226, 237, 0.90) 100%);
+  border: 1px solid rgba(255, 255, 255, 0.92);
+  box-shadow:
+    inset 0 1.5px 0 rgba(255, 255, 255, 0.95),
+    0 22px 48px -10px rgba(15, 23, 42, 0.24),
+    0 6px 16px rgba(15, 23, 42, 0.10);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  opacity: 0;
+  transition: opacity 180ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+#sortTrayBackdrop.is-visible {
+  opacity: 1;
+}
+#sortTrayBackdrop .rb-sort-tray-title {
+  position: absolute;
+  top: 12px;
+  left: 0;
+  right: 0;
+  text-align: center;
+  font-size: 11.5px;
+  font-weight: 600;
+  letter-spacing: 0.03em;
+  color: #64748B;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+/* 會說話的動態落點槽：內部居中顯示即時情境文案；跨站時槽緣浮現柔和珊瑚微光；近距磁吸時內圈微亮並微幅收束 */
+#spotList.rb-sort-mode .rb-sort-trough {
+  transition: box-shadow 160ms cubic-bezier(0.22, 1, 0.36, 1), scale 160ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+#spotList.rb-sort-mode .rb-sort-trough > .rb-sort-trough-label {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0 14px;
+  visibility: visible;
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0;
+  color: #94A3B8;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  pointer-events: none;
+}
+#spotList.rb-sort-mode .rb-sort-trough.is-moved {
+  box-shadow:
+    inset 0 1.5px 3px rgba(15, 23, 42, 0.08),
+    inset 0 0 0 1px rgba(230, 59, 87, 0.30);
+}
+#spotList.rb-sort-mode .rb-sort-trough.is-moved > .rb-sort-trough-label {
+  color: #BE123C;
+}
+#spotList.rb-sort-mode .rb-sort-trough.is-snap {
+  scale: 0.992;
+  box-shadow:
+    inset 0 1.5px 3px rgba(15, 23, 42, 0.08),
+    inset 0 0 0 1.5px rgba(230, 59, 87, 0.52),
+    inset 0 0 16px rgba(230, 59, 87, 0.18);
+}
+
+/* 3. 雙模懸浮選單（外殼單層 backdrop-filter）與內部無 Blur 水晶游標（Scrub Pill） */
+.lg-scrub-popover {
+  position: fixed;
+  z-index: 86;
+  min-width: 176px;
+  max-width: min(260px, calc(100vw - 24px));
+  max-height: min(300px, 46vh);
+  padding: 6px;
+  border-radius: 18px;
+  background: linear-gradient(165deg, rgba(252, 254, 255, 0.92) 0%, rgba(238, 244, 252, 0.88) 100%);
+  backdrop-filter: blur(22px) saturate(180%);
+  -webkit-backdrop-filter: blur(22px) saturate(180%);
+  border: 1px solid rgba(255, 255, 255, 0.95);
+  box-shadow:
+    inset 0 1.5px 1px rgba(255, 255, 255, 1),
+    0 16px 38px rgba(15, 23, 42, 0.16),
+    0 4px 12px rgba(15, 23, 42, 0.08);
+  overflow-y: auto;
+  overflow-x: hidden;
+  overscroll-behavior: contain;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+.lg-scrub-pill {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 0;
+  height: 38px;
+  border-radius: 12px;
+  background: var(--lg-light-primary-bg);
+  border: 1px solid rgba(255, 255, 255, 0.98);
+  box-shadow:
+    inset 0 1.5px 1px rgba(255, 255, 255, 1),
+    0 3px 10px rgba(15, 23, 42, 0.10);
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  pointer-events: none;
+  z-index: 0;
+  transform: translate3d(0, 0, 0) scale(1);
+  transform-origin: center center;
+  transition: transform 145ms cubic-bezier(0.22, 1, 0.36, 1), opacity 130ms ease-out;
+}
+.lg-scrub-popover .rb-lg-scrub-item,
+.lg-scrub-popover .rb-lg-picker-item {
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+
+/* 4. 「微調地址、營業時間與店家資訊」純 CSS Grid 絲滑手風琴 */
+.lg-accordion-body {
+  display: grid;
+  grid-template-rows: 0fr;
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transition:
+    grid-template-rows 300ms cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 240ms cubic-bezier(0.22, 1, 0.36, 1),
+    visibility 0s linear 300ms;
+}
+.lg-accordion-body.is-open {
+  grid-template-rows: 1fr;
+  opacity: 1;
+  visibility: visible;
+  pointer-events: auto;
+  transition:
+    grid-template-rows 300ms cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 240ms cubic-bezier(0.22, 1, 0.36, 1),
+    visibility 0s linear 0s;
+}
+.lg-accordion-clip {
+  min-height: 0;
+  overflow: hidden;
+}
+.lg-accordion-inner {
+  transform: translate3d(0, -8px, 0);
+  transition: transform 300ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+.lg-accordion-body.is-open .lg-accordion-inner {
+  transform: translate3d(0, 0, 0);
+}
+
+/* 尊重系統減少動態偏好（關閉縮放、抖動與大幅位移，降級為純 opacity 淡入淡出） */
+@media (prefers-reduced-motion: reduce) {
+  #lgScrubPickerPopover,
+  #lgScrubPickerPopover.is-open,
+  .lg-accordion-inner,
+  .lg-accordion-body.is-open .lg-accordion-inner {
+    transform: none !important;
+  }
+  html {
+    scroll-behavior: auto !important;
+  }
+  #spotList.rb-sort-mode [data-spot-section="included"] .rb-spot-card {
+    animation: none !important;
+  }
+  #spotList [data-spot-id].is-drag-arming .rb-spot-card {
+    transform: none !important;
+  }
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+/* === R2-DUAL-PILL-SWITCHER === */
+@media (max-width: 767px) {
+  #mobileExpandedSegmentedNav {
+    height: 34px;
+    margin: 6px 0 0;
+  }
+  #mobileExpandedSegmented.lg-dual-pill-hit {
+    position: relative;
+    isolation: isolate;
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    align-items: center;
+    width: 132px;
+    height: 28px;
+    padding: 3px;
+    box-sizing: border-box;
+    border-radius: 999px;
+    touch-action: pan-x;
+    user-select: none;
+    -webkit-user-select: none;
+  }
+  #mobileExpandedSegmented.lg-dual-pill-hit::after {
+    content: '';
+    position: absolute;
+    inset: -8px -12px;
+    pointer-events: none;
+  }
+  .lg-dual-pill-trough {
+    position: absolute;
+    inset: 0;
+    border-radius: 999px;
+    pointer-events: none;
+    overflow: hidden;
+  }
+  #mobileExpandedTabIndicator.lg-dual-pill-thumb {
+    position: absolute !important;
+    top: 3px !important;
+    left: 3px !important;
+    width: 63px !important;
+    height: 22px !important;
+    border-radius: 999px !important;
+    background: rgba(255, 255, 255, 0.96) !important;
+    box-shadow: 0 1px 4px rgba(15, 23, 42, 0.12), inset 0 1px 0 #FFFFFF !important;
+    pointer-events: none;
+    z-index: 1;
+    transform: translate3d(0px, 0, 0);
+    transition: none !important;
+    will-change: transform;
+  }
+  .lg-dual-pill-btn {
+    position: relative;
+    z-index: 2;
+    height: 22px;
+    border: none !important;
+    background: transparent !important;
+    box-shadow: none !important;
+    font-size: 11.5px;
+    font-weight: 600;
+    line-height: 1;
+    color: var(--ink-l3);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    transition: color 180ms var(--ease-ios-fluid);
+    -webkit-tap-highlight-color: transparent;
+  }
+  .lg-dual-pill-btn.is-active {
+    color: var(--ink-l1);
+    font-weight: 700;
+  }
+}
+
+/* === R3-CARD-CLEAN-AND-TOUCH-HOVER === */
+@media (hover: none), (pointer: coarse) {
+  .rb-spot-card:hover {
+    transform: none;
+  }
+  .rb-drag-handle:hover {
+    background: transparent;
+    color: var(--ink-muted);
+  }
+  .rb-ghost-icon-btn:hover:not(:disabled) {
+    background: transparent !important;
+    color: var(--ink-muted);
+  }
+}
+#modalDeleteSpotBtn.is-armed-danger {
+  background: #DC2626 !important;
+  color: #FFFFFF !important;
+  border-color: transparent !important;
+}
+
+/* === R4-DETAIL-TOGGLE-HIERARCHY === */
+.rb-route-switch-track {
+  position: relative;
+  width: 28px;
+  height: 16px;
+  border-radius: 999px;
+  background: rgba(15, 23, 42, 0.14);
+  flex-shrink: 0;
+  transition: background-color 220ms var(--ease-ios-fluid);
+}
+.rb-route-switch-knob {
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 12px;
+  height: 12px;
+  border-radius: 999px;
+  background: #FFFFFF;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.22);
+  transform: translate3d(0, 0, 0);
+  transition: transform 220ms var(--ease-snappy);
+}
+#menuCheckBtn[aria-pressed="true"] .rb-route-switch-track {
+  background: var(--lg-emerald);
+}
+#menuCheckBtn[aria-pressed="true"] .rb-route-switch-knob {
+  transform: translate3d(12px, 0, 0);
+}
+
+/* === R5-INSET-GROUPED-POPOVER === */
+.rb-inset-group {
+  border-radius: 14px;
+  background: rgba(15, 23, 42, 0.035);
+  border: 1px solid rgba(15, 23, 42, 0.055);
+  overflow: hidden;
+}
+.rb-inset-group-row {
+  position: relative;
+  background: transparent;
+  border: none;
+  transition: background-color 140ms ease;
+}
+.rb-inset-group-row + .rb-inset-group-row::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 12px;
+  right: 12px;
+  height: 1px;
+  background: rgba(15, 23, 42, 0.065);
+  pointer-events: none;
+}
+.rb-inset-group-row:active {
+  background: rgba(15, 23, 42, 0.055);
+}
+
+/* === R6-SINGLE-BLUR-PORTAL-AND-NICKNAME === */
+#headerPopoverPortal {
+  position: fixed;
+  inset: 0;
+  z-index: 65;
+  pointer-events: none;
+}
+#headerPopoverPortal .rb-header-popover {
+  position: fixed !important;
+  top: 76px;
+  left: 50% !important;
+  right: auto !important;
+  background: rgba(255, 255, 255, 0.95) !important;
+  box-shadow: 0 18px 42px rgba(15, 23, 42, 0.18), inset 0 1px 0 #FFFFFF !important;
+}
+#headerPopoverPortal .rb-header-popover.is-open {
+  pointer-events: auto !important;
+}
+#headerPopoverBackdrop {
+  z-index: 62;
+  background: linear-gradient(180deg, rgba(15, 23, 42, 0.18) 0%, rgba(15, 23, 42, 0.30) 100%);
+}
+/* 嚴守 AGENTS.md 單層 Blur 預算：移除抽屜內部分段器與指示器的第二層 backdrop-filter */
+.rb-ios-thumb > .rb-lens-glass::before,
+#mobileExpandedTabIndicator > .rb-lens-glass::before {
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.88) 0%, rgba(238, 244, 252, 0.72) 100%) !important;
+}
+/* 長暱稱寬度保護與頂部房號收斂 */
+.rb-card-voter-name {
+  max-width: 5.5em;
+}
+#syncStatusPillBtn {
+  opacity: 0.86;
+}
+@media (max-width: 767px) {
+  #roleSwitcherPillBtn {
+    max-width: 112px !important;
+    padding: 0 9px !important;
+  }
+  #nicknameDisplay {
+    max-width: 74px !important;
+  }
+}
+
+/* === BATCH-1-POPOVER-AND-QI-POLISH === */
+/* 1. 頂部氣泡與導覽列層級修正：Backdrop(58) < Header(60) < Portal(65)，支援單次點擊在 4 顆氣泡間無縫切換 */
+#headerPopoverBackdrop {
+  z-index: 58 !important;
+}
+#appHeader.has-open-dropdown {
+  z-index: 60 !important;
+}
+#headerPopoverPortal {
+  z-index: 65 !important;
+}
+#headerPopoverPortal .rb-header-popover.is-open {
+  pointer-events: auto !important;
+}
+
+/* 2. 極速匯入琉璃卡：分類膠囊左右羽化遮罩（消除最右側硬截斷破版感） */
+.rb-qi-cat-section {
+  position: relative;
+  margin: 2px -16px 0;
+}
+.rb-qi-cat-strip {
+  gap: 7px;
+  padding: 4px 24px 6px 16px;
+  -webkit-mask-image: linear-gradient(to right, transparent 0%, #000 14px, #000 calc(100% - 26px), transparent 100%);
+  mask-image: linear-gradient(to right, transparent 0%, #000 14px, #000 calc(100% - 26px), transparent 100%);
+}
+.rb-qi-cat-chip {
+  padding: 0 12px;
+}
+
+/* 3. 極速匯入琉璃卡開啟期間：底層抽屜與地圖控制鈕純 GPU 退隱，徹底杜絕卡片底部邊緣露字 */
+#shareQuickImportModal.rb-modal-backdrop {
+  background: linear-gradient(180deg, rgba(15, 23, 42, 0.14) 0%, rgba(15, 23, 42, 0.34) 100%);
+}
+@media (max-width: 767px) {
+  body.is-quick-import-open #mobileSheetSurface {
+    opacity: 0 !important;
+    pointer-events: none !important;
+    transform: translate3d(0, 28px, 0) scale(0.96) !important;
+  }
+  body.is-quick-import-open #mobileMapFloatingTools {
+    opacity: 0 !important;
+    pointer-events: none !important;
+  }
+}
+
+/* === BATCH-2-HALF-SCROLL-AND-FOLD === */
+@media (max-width: 767px) {
+  /* 半開（Half）態依 --sheet-scroll-pad (= yHalf) 精準補足底部捲動餘裕，確保能滑到底部地圖鍵與留言區 */
+  #mobileSheetScrollBody,
+  .sheet-scroll-viewport {
+    padding-bottom: calc(var(--sheet-scroll-pad, 0px) + 28px + env(safe-area-inset-bottom, 0px));
+  }
+  /* 強化未摺疊時操作群組後方保護漸層，消除「清單｜詳情」背後透出捲動文字鬼影 */
+  #mobileSheetFloatHeader::before {
+    inset: 0 0 -14px 0;
+    background: linear-gradient(
+      180deg,
+      rgba(229, 235, 243, 0.98) 0%,
+      rgba(229, 235, 243, 0.96) 86%,
+      rgba(229, 235, 243, 0) 100%
+    );
+  }
+}
+
+/* === BATCH-3-ISLAND-UNDO-ACTION-MENU-AND-NAV-A === */
+/* 1. 黑曜石動態島底緣 2px 純 GPU 倒數進度線 */
+#statusMicroPill .lg-island-progress {
+  position: absolute;
+  left: 14px;
+  right: 14px;
+  bottom: 0;
+  height: 2px;
+  border-radius: 999px;
+  background: linear-gradient(90deg, rgba(248, 250, 252, 0.24) 0%, rgba(248, 250, 252, 0.72) 100%);
+  transform-origin: left center;
+  transform: scaleX(0);
+  opacity: 0;
+  pointer-events: none;
+  will-change: transform, opacity;
+}
+#statusMicroPill[data-tone="success"] .lg-island-progress {
+  background: linear-gradient(90deg, rgba(52, 211, 153, 0.32) 0%, rgba(52, 211, 153, 0.92) 100%);
+}
+
+/* 2. 獨立頂層「⋯」就地氣泡選單（單層 Blur 外殼 ＋ 無模糊內部按鈕） */
+#spotActionMenuBackdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 87;
+  background: transparent;
+  visibility: hidden;
+  pointer-events: none;
+}
+#spotActionMenuBackdrop.is-open {
+  visibility: visible;
+  pointer-events: auto;
+}
+#spotActionMenuPopover {
+  position: fixed;
+  z-index: 88;
+  width: 148px;
+  padding: 5px;
+  box-sizing: border-box;
+  border-radius: 16px;
+  background: rgba(255, 255, 255, 0.96);
+  backdrop-filter: blur(22px) saturate(180%);
+  -webkit-backdrop-filter: blur(22px) saturate(180%);
+  border: 1px solid rgba(255, 255, 255, 0.98);
+  box-shadow: inset 0 1.5px 0 #FFFFFF, 0 16px 36px rgba(15, 23, 42, 0.16), 0 3px 10px rgba(15, 23, 42, 0.08);
+  display: flex;
+  flex-direction: column;
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transform: scale(0.92) translate3d(0, 0, 0);
+  will-change: transform, opacity;
+  transition: opacity 150ms cubic-bezier(0.22, 1, 0.36, 1), transform 165ms var(--ease-snappy), visibility 0s linear 165ms;
+}
+#spotActionMenuPopover.is-open {
+  opacity: 1;
+  visibility: visible;
+  pointer-events: auto;
+  transform: scale(1) translate3d(0, 0, 0);
+  transition: opacity 150ms cubic-bezier(0.22, 1, 0.36, 1), transform 170ms var(--ease-snappy), visibility 0s linear 0s;
+}
+.rb-spot-action-item {
+  width: 100%;
+  height: 38px;
+  padding: 0 11px;
+  border-radius: 11px;
+  border: none;
+  background: transparent;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  color: var(--ink-l1);
+  font-size: 13px;
+  font-weight: 600;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+  text-align: left;
+  transition: background-color 140ms ease;
+}
+.rb-spot-action-item:active {
+  background: rgba(15, 23, 42, 0.06);
+}
+@media (hover: hover) and (pointer: fine) {
+  .rb-spot-action-item:hover {
+    background: rgba(15, 23, 42, 0.055);
+  }
+}
+.rb-spot-action-item.is-danger {
+  color: #DC2626;
+}
+.rb-spot-action-item.is-danger:active {
+  background: rgba(220, 38, 38, 0.08);
+}
+@media (hover: hover) and (pointer: fine) {
+  .rb-spot-action-item.is-danger:hover {
+    background: rgba(220, 38, 38, 0.08);
+  }
+}
+.rb-spot-action-sep {
+  height: 1px;
+  margin: 3px 8px;
+  background: rgba(15, 23, 42, 0.065);
+  pointer-events: none;
+}
+
+/* 3. 角色氣泡內「本機預設導航」雙選膠囊（零第二層 backdrop-filter） */
+.rb-role-nav-btn {
+  height: 30px;
+  border-radius: 9px;
+  border: 1px solid transparent;
+  background: transparent;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  color: var(--ink-l3);
+  font-size: 11.5px;
+  font-weight: 600;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background-color 180ms var(--ease-ios-fluid), color 180ms var(--ease-ios-fluid), box-shadow 180ms var(--ease-ios-fluid);
+}
+.rb-role-nav-btn.is-active {
+  background: #FFFFFF;
+  color: var(--ink-l1);
+  font-weight: 700;
+  border-color: rgba(255, 255, 255, 0.96);
+  box-shadow: inset 0 1px 0 #FFFFFF, 0 2px 6px rgba(15, 23, 42, 0.09);
+}
+
+/* 4. 首次導航選擇卡片微調 */
+#navProviderPromptModal.rb-modal-backdrop {
+  padding: 16px !important;
+  align-items: flex-end !important;
+}
+@media (min-width: 640px) {
+  #navProviderPromptModal.rb-modal-backdrop {
+    align-items: center !important;
+  }
+}
+#navProviderPromptPanel.rb-nav-prompt-panel {
+  border-radius: 24px !important;
+  padding-bottom: 20px !important;
+}
+
+/* === BATCH-4-SORT-WORKBENCH-AND-BOUNDS === */
+/* 1. 排序期間以純 GPU transform/opacity 暫隱頂部浮動操作列，避免覆蓋托盤頂部「完成」鍵 */
+body.is-sorting-spots #mobileSheetFloatHeader {
+  transform: translate3d(0, calc(-100% - 14px), 0) !important;
+  opacity: 0 !important;
+  filter: none !important;
+  pointer-events: none !important;
+}
+body.is-sorting-spots #mobileSheetTuckedRim {
+  opacity: 0 !important;
+}
+
+/* 2. 托盤頂部空間調整與標題列（左：調整順序 ｜ 右：高對比輕量「完成」膠囊） */
+#spotList.rb-sort-mode {
+  padding-top: 46px;
+}
+#sortTrayBackdrop {
+  z-index: 1;
+}
+#sortTrayBackdrop .rb-sort-tray-header {
+  position: relative;
+  z-index: 6;
+  height: 46px;
+  padding: 0 10px 0 14px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  pointer-events: auto;
+}
+#sortTrayBackdrop .rb-sort-tray-title {
+  position: static;
+  text-align: left;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  color: #475569;
+  transition: color 180ms ease;
+}
+#sortTrayBackdrop .rb-sort-tray-title.is-dirty {
+  color: var(--accent-primary);
+}
+#sortTrayDoneBtn.rb-sort-done-btn {
+  height: 28px;
+  padding: 0 13px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.24);
+  background: var(--lg-dark-bg);
+  color: #F8FAFC;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.01em;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.28), 0 4px 12px -4px rgba(15, 23, 42, 0.34);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  pointer-events: auto;
+  flex-shrink: 0;
+}
+#sortTrayDoneBtn.rb-sort-done-btn:active {
+  transform: translate3d(0, 1px, 0) scale(0.95);
+}
+
+/* 3. 連續排序停留期（.is-workbench-idle）：短清單整條 0ms 即拖，長清單保留垂直捲動僅把手 0ms 直拖 */
+#spotList.rb-sort-mode.is-workbench-idle [data-spot-section="included"] .rb-spot-card {
+  cursor: grab;
+  touch-action: none;
+}
+#spotList.rb-sort-mode.is-workbench-idle.is-workbench-scrollable [data-spot-section="included"] .rb-spot-card {
+  touch-action: pan-y;
+}
+#spotList.rb-sort-mode.is-workbench-idle.is-workbench-scrollable [data-spot-section="included"] .rb-drag-handle {
+  touch-action: none;
+}
+
+/* === BATCH-5-DEPTH-CHUBBY-DOCK-MEMORY-POLISH === */
+
+/* 1. 全開／收合態強制歸零半開底部補償距（杜絕任何手勢打斷殘留幽靈空白）＋ 摺疊態羽化收斂為 10px */
+@media (max-width: 767px) {
+  #mobileSheetSurface[data-detent="full"] #mobileSheetScrollBody,
+  #mobileSheetSurface[data-detent="full"] .sheet-scroll-viewport,
+  #mobileSheetSurface[data-detent="peek"] #mobileSheetScrollBody,
+  #mobileSheetSurface[data-detent="peek"] .sheet-scroll-viewport {
+    --sheet-scroll-pad: 0px !important;
+  }
+  #mobileSheetSurface.is-actions-tucked #mobileSheetScrollBody {
+    -webkit-mask-image: linear-gradient(to bottom, transparent 0px, #000 10px, #000 100%);
+    mask-image: linear-gradient(to bottom, transparent 0px, #000 10px, #000 100%);
+  }
+}
+
+/* 2. 底部（Peek）操作列厚重變胖（54px）並隨抽屜即時連續形變回 44px
+      — 變數直接宣告於 #mobileSheetActionRow，完整繼承父層或自身形變變數，絕不於拖曳期鎖死 */
+@media (max-width: 767px) {
+  #mobileSheetFloatHeader {
+    contain: layout style;
+  }
+  #mobileSheetActionRow {
+    --b5-peek-t: calc(1 - var(--drawer-p-low, 1));
+    --b5-dock-h: calc(44px + 10px * var(--b5-peek-t, 0));
+  }
+  #mobileSheetActionRow > button {
+    height: var(--b5-dock-h) !important;
+    min-height: var(--b5-dock-h) !important;
+    min-width: var(--b5-dock-h) !important;
+  }
+  /* 隨抽屜收至底部，圖示、導航字級、頂部玻璃反光邊與落地深影同步連續增厚 */
+  #mobileSheetActionRow > button svg {
+    transform: scale(calc(1 + 0.11 * var(--b5-peek-t, 0)));
+  }
+  #mobileSheetActionRow > button:last-child {
+    font-size: calc(13.5px + 1.5px * var(--b5-peek-t, 0)) !important;
+    box-shadow:
+      inset 0 1.5px 0 rgba(255, 255, 255, calc(0.22 + 0.14 * var(--b5-peek-t, 0))),
+      0 calc(6px + 6px * var(--b5-peek-t, 0)) calc(16px + 12px * var(--b5-peek-t, 0)) -4px rgba(15, 23, 42, calc(0.24 + 0.16 * var(--b5-peek-t, 0))) !important;
+  }
+}
+
+/* 3. 排序工作台：四層 Z 軸空間景深模式（零第二層模糊霧斑） */
+#sortStageAmbientVeil {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  border-radius: inherit;
+  background: radial-gradient(118% 82% at 50% 42%, rgba(15, 23, 42, 0.18) 0%, rgba(15, 23, 42, 0.38) 100%);
+  opacity: 0;
+  pointer-events: none;
+  will-change: opacity;
+  transition: opacity 240ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+#sortStageAmbientVeil.is-visible {
+  opacity: 1;
+}
+body.is-sorting-spots #sortDepthScrim {
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  background: rgba(15, 23, 42, 0.36) !important;
+}
+/* Z-1：退後隱去的頂欄與抽屜標題（徹底消除頂部尷尬白霧塊） */
+body.is-sorting-spots #mobileSheetHandle,
+body.is-sorting-spots #mobileSheetHandle > * {
+  filter: none !important;
+}
+body.is-sorting-spots #mobileSheetHandle {
+  opacity: 0 !important;
+  transform: translate3d(0, -14px, 0) scale(0.96) !important;
+  pointer-events: none !important;
+  transition: opacity 200ms ease, transform 240ms var(--ease-ios-fluid) !important;
+}
+body.is-sorting-spots #appHeader {
+  filter: none !important;
+  opacity: 0.42 !important;
+  transform: translate3d(0, -4px, 0) scale(0.965) !important;
+  pointer-events: none !important;
+  transition: opacity 220ms ease, transform 260ms var(--ease-ios-fluid) !important;
+}
+body.is-sorting-spots #mobileSheetScrollBody {
+  position: relative;
+  z-index: 1;
+  -webkit-mask-image: none !important;
+  mask-image: none !important;
+}
+/* Z-1：所有非排序清單兄弟元素（摘要列、候選區、頁尾）純 GPU 縮退降明度，絕不再加模糊 */
+body.is-sorting-spots #mobilePaneList > :not(#spotList),
+body.is-sorting-spots #mobileSheetFooterTools,
+#spotList.rb-sort-mode > :not(#sortTrayBackdrop):not([data-spot-section="included"]) {
+  filter: none !important;
+  opacity: 0.24 !important;
+  transform: scale(0.945) translate3d(0, 0, 0) !important;
+  pointer-events: none !important;
+  transition: transform 260ms var(--ease-ios-fluid), opacity 220ms ease !important;
+}
+/* Z0：聚焦高純度白瓷托盤前浮 ＋ 長距雙層立體陰影 */
+#sortTrayBackdrop {
+  border-radius: 22px !important;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.98) 0%, rgba(248, 250, 252, 0.96) 100%) !important;
+  border: 1px solid rgba(255, 255, 255, 0.98) !important;
+  box-shadow:
+    inset 0 1.5px 0 #FFFFFF,
+    0 30px 64px -12px rgba(15, 23, 42, 0.36),
+    0 12px 26px -6px rgba(15, 23, 42, 0.18) !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  transform: scale(0.965) translate3d(0, 8px, 0);
+  opacity: 0;
+  will-change: transform, opacity;
+  transition: transform 260ms var(--ease-ios-fluid), opacity 210ms ease !important;
+}
+#sortTrayBackdrop.is-visible {
+  transform: scale(1) translate3d(0, 0, 0);
+  opacity: 1;
+}
+#spotList.rb-sort-mode > [data-spot-section="included"] {
+  position: relative;
+  z-index: 2;
+}
+/* Z-0.2：內凹落點槽 */
+#spotList.rb-sort-mode > .rb-sort-trough {
+  background: rgba(226, 232, 240, 0.68) !important;
+  box-shadow:
+    inset 0 2px 6px rgba(15, 23, 42, 0.14),
+    inset 0 1px 2px rgba(15, 23, 42, 0.08) !important;
+}
+/* Z+1：指尖浮空卡（最高平面方向性深影） */
+.rb-sort-float-body {
+  background: #FFFFFF !important;
+  box-shadow:
+    inset 0 1.5px 0 #FFFFFF,
+    0 24px 48px -10px rgba(15, 23, 42, 0.34),
+    0 8px 18px -4px rgba(15, 23, 42, 0.18) !important;
+}
+
+/* 4. 回憶模式（>30 天）：暖香檳金色系全覆寫 ＋ 唯讀互動鎖定 */
+body.is-memory-mode {
+  --lg-bg-sheet-iso: rgba(251, 247, 240, 0.96);
+}
+body.is-memory-mode #mobileSheetSurface,
+body.is-memory-mode #mobileSheetHandle {
+  background: rgba(251, 247, 240, 0.96) !important;
+}
+body.is-memory-mode #mobileSheetFloatHeader::before {
+  background: linear-gradient(
+    180deg,
+    rgba(251, 247, 240, 0.98) 0%,
+    rgba(251, 247, 240, 0.96) 86%,
+    rgba(251, 247, 240, 0) 100%
+  ) !important;
+}
+body.is-memory-mode #mobileExpandedSegmented,
+body.is-memory-mode .rb-segmented.rb-ios-track {
+  background: rgba(217, 178, 120, 0.16) !important;
+}
+body.is-memory-mode .lg-btn-gem,
+body.is-memory-mode [onclick*="cloneTripAsNewRoom"] {
+  background: linear-gradient(180deg, #D9953B 0%, #B87324 100%) !important;
+  border-color: rgba(255, 248, 232, 0.65) !important;
+  box-shadow:
+    inset 0 1.5px 0 rgba(255, 250, 240, 0.55),
+    0 8px 20px -4px rgba(184, 115, 36, 0.36) !important;
+}
+body.is-memory-mode #spotList [data-spot-id] button[onclick*="toggleSpotVote"],
+body.is-memory-mode .rb-vote-pill {
+  background: rgba(217, 149, 59, 0.12) !important;
+  border-color: rgba(184, 115, 36, 0.22) !important;
+  color: #8C5514 !important;
+  pointer-events: none !important;
+  cursor: default !important;
+}
+body.is-memory-mode #spotList [data-spot-id] input[type="checkbox"],
+body.is-memory-mode #spotList [data-spot-id] .rb-checkbox-wrap,
+body.is-memory-mode #spotList [data-spot-id] [onclick*="toggleSpotCheck"] {
+  pointer-events: none !important;
+  cursor: default !important;
+}
+body.is-memory-mode #spotList [data-spot-id] .rb-checkbox-wrap,
+body.is-memory-mode #spotList [data-spot-id] [data-spot-check-btn] {
+  filter: sepia(0.75) hue-rotate(-14deg) saturate(1.25) brightness(0.96);
+  opacity: 0.88;
+}
+
+/* 5. 彈窗與文字細節淨化（健康時藏「後端正常」、清楚角色未選中邊框、店名防孤字換行） */
+.is-backend-healthy {
+  display: none !important;
+}
+#roleCardsGrid .rb-role-card {
+  background: rgba(248, 250, 252, 0.92);
+  border: 1.5px solid rgba(148, 163, 184, 0.34);
+  box-shadow: inset 0 1px 0 #FFFFFF, 0 2px 6px rgba(15, 23, 42, 0.04);
+}
+#spotList [data-spot-id] h3,
+.rb-card-title {
+  text-wrap: pretty;
+}

@@ -1,0 +1,87 @@
+# 約會地圖（Date Map）PWA — Agent 開發守則
+
+## 1. 專案定位與檔案分工
+Zero-Build 原生 HTML / CSS / ES Modules 行動端 PWA（雙人即時共編約會行程，支援 60Hz/120Hz）。**禁止引入打包工具（Vite/Webpack）或安裝 npm 依賴。**
+
+- `index.html`：主版面、抽屜、詳情頁、新增地點彈窗與極速匯入卡結構
+- `css/tokens.css`：四層空間光學材質唯一變數來源（必須最先載入）
+- `css/theme.css`：基礎色票、四階油墨字階與回憶模式（`body.is-memory-mode`）
+- `css/components.css`：元件排版與響應式規則
+- `js/app.js`：Firebase 同步、Worker `/resolve` 解析、地圖與詳情頁渲染
+- `js/sheet.js`：底部三段抽屜（Peek / Half / Full）與左右切頁
+- `js/carousel.js`：純 GPU 虛擬無限環形站點軌道
+- `js/vrr-physics.js`：Web VRR 解析解彈簧、WAAPI 微互動、FLIP 與震動引擎
+- `js/icons.js`：全站唯一 Inline SVG 圖示庫（禁止用 Emoji 或文字假圖示）
+- `js/pwa.js` / `sw.js`：房號無重整還原、PWA `share_target` 與靜態殼層快取
+
+> **條件讀取**：僅在修改 UI 材質、光影、手勢、震動或動畫物理時，先查閱 [`LIQUID_GLASS.md`](LIQUID_GLASS.md) 並優先複用 `css/tokens.css` 與 `js/icons.js`。若本檔「最新覆寫條款」與 `LIQUID_GLASS.md` 有異，以本檔與當前任務規格書為準。
+
+---
+
+## 2. 絕對效能與架構紅線（不可違反）
+1. **Blur 預算**：僅直接懸浮於地圖上方的最外層外殼（頂欄、底部抽屜外殼、浮動控制島、Modal/Popover 外殼、黑曜石動態島）允許 `backdrop-filter`。**抽屜與彈窗內部的任何按鈕、卡片、資訊磚嚴禁疊加第二層 `backdrop-filter`**。
+2. **純 GPU 零重排**：拖曳、收合、切頁與排序動畫只准操作 `transform` / `opacity` / `clip-path`，嚴禁動畫 `height` / `max-height` / `margin` / `padding` / `top`；JS 彈簧運行期間禁止混掛 CSS `transition: transform`。
+3. **禁用清單**：
+   - 嚴禁 SVG `feDisplacementMap` 濾鏡、View Transitions API、CSS `animation-timeline: scroll()`。
+   - 嚴禁純黑陰影 `rgba(0, 0, 0, ...)`（一律使用冷石板 `rgba(15, 23, 42, ...)` 或語意色暈）。
+   - 嚴禁原生 `<select>`（一律用雙模光學滑選器 `#lgScrubPickerPopover`）。
+   - 嚴禁清單卡片 `Swipe-to-Action`（水平滑動專屬於 `sheet.js` 切換清單 ↔ 詳情），亦不可將 `carousel.js` 改回原生 `scroll-snap`。
+4. **原地 DOM 補丁與同步鎖**：
+   - 投票、納入、切站等狀態更新須原地修補 DOM，禁止重寫按鈕 `innerHTML` 斬斷動畫。
+   - 嚴守 `isMotionBusy` 鎖：動畫或拖曳期間 Firebase 遠端快照先入佇列，靜止後才套用。
+5. **最新覆寫條款（Post-R3 / R4）**：
+   - 投票與納入開關（`.rb-toggle-btn`）不套用 CSS `:active` 縮放，改由 `pointerdown` 輕壓接單段 WAAPI 釋放，且 `:hover` 限縮於 `@media (hover: hover) and (pointer: fine)`，避免行動端兩段回彈與黏滯態。
+   - 詳情頁輪播僅保留單層 `.detail-carousel-card.is-active`，停用重疊的 `.detail-carousel-hero-frame`。
+   - 詳情頁店家資訊磚採動態隱藏：無價位或無上一站距離時隱藏該磚，所在區域副標顯示真實街路地址。
+   - **全開態操作列（覆寫 `LIQUID_GLASS.md` 第三章第 4 節的 1:1 `effectivePush`）**：`#mobileSheetSurface.is-actions-tucked` 單一狀態 class 驅動 `#mobileSheetFloatHeader` 的 CSS `transform` 過渡，捲動期不得逐幀寫入 inline transform。僅 `detent === 'full'` 且向下累計捲動 `>= 18px`（`scrollTop > 28`）收起；離開 FULL、`scrollTop <= 12`、有效區間內向上累計 `>= 20px`、輕點 `#mobileSheetHandle` 展開。FULL 態嚴禁由內容區上滑拉動抽屜，僅 `scrollTop <= 0` 且明確下拉 `dy > 6` 才可接管回 HALF。收起時以 `#mobileSheetTuckedRim`（夾層微光縫，零 `backdrop-filter`）提示。
+   - **排序模式（`.rb-sort-mode`）**：允許對「靜止遠景」進入時一次性套用**固定半徑** `filter`，嚴禁逐幀改寫半徑、嚴禁僅以低 `opacity` 洗白遠景；分區為遠景 `#mobileSheetHandle > *`、`#mobileSheetFooterTools` → `blur(6px) brightness(0.90)`，鄰近 `#mobileSheetFloatHeader`、`#routeDistanceSummaryBar`、候選區 → `blur(2.5px) brightness(0.95)`，並搭配 `#sortDepthScrim` 漸變冷暗幕（近處 `0.14` → 頂底 `0.30`）。已納入站點浮於絕對定位、冷石板微暗底的 `#sortTrayBackdrop` 托盤上（不搬移 DOM、不破壞 FLIP），落點槽 `.lg-trough` 顯示即時情境文案，拖曳具 `±1.2deg` 速度微傾、`< 22px` 近距磁吸、鬆手卡榫沉降與上下鄰居 `±2.5px` 微震。把手 `≡` 採 180ms 蓄力（位移 `> 6px` 或提早放開即取消），平時 `touch-action: pan-y`，進入排序後 `none`。
+   - **詳情頁 R5 幾何與資訊架構**：`想去／已納入` 為 `44px × 14px` 圓角、`Google／Apple 地圖` 為 `44px × 15px` 圓角（同心圓角方塊，頂部全域三顆主鈕維持 `999px` 膠囊）；`#menuCheckBtn` 不加裝飾性小圓點。店家資訊為 Apple Maps 固定 3 欄指標橫帶（星等｜價位｜動線，無資料以 `—` 佔位、結構恆定）＋ 完整地址列（`台／臺` 正規化比對清洗）＋ 電話列；同步狀態燈在星等／地址／電話任一缺漏時不得顯示「已完整同步」。右抽屜輪播 `.detail-carousel-card` 鎖死等寬 `min(64vw, 236px)`，僅輪播膠囊內套用短名清洗（剝除 `-`、`｜`、`|`、`（`、`(` 之後副標）。
+   - **清單選中態與資訊列**：`.rb-spot-card.is-selected` 禁用紅框與紅暈，改純白＋柔影＋左側 `3px` 珊瑚標條；卡片資訊列以每項前置分隔點（`.rb-meta-item::before`）搭配容器 `overflow` 裁切，禁止行尾懸空 `·`。
+
+---
+
+## 3. 資料契約與防退化清單
+- **唯一 5 大標準分類（對齊 Cloudflare Worker）**：`咖啡甜點`、`美食餐廳`、`逛街散步`、`景點玩樂`、`其他地點`。
+- **不可退化功能**：
+  - Worker `/resolve`、`/expand`、`/hours` 解析與 5 分類回填。
+  - `sw.js` 外部網域直通放行與 `navigate` 請求 `{ ignoreSearch: true }`（保護 `share_target`）。
+  - 雙平台震動（iOS Safari `label.click()` 僅限同步手勢事件內呼叫）、固定雙角色（`p1`/`p2`）、雙頁獨立捲動記憶。
+- **收尾必做**：凡修改 HTML / CSS / JS，必須將 `sw.js` 的 `CACHE_NAME` 版本號遞增 `+1`，確保手機 PWA 立即更新快取。
+
+<!-- R1-R7-UX-AUDIT-OVERRIDES -->
+- **UX 審視修復條款（R1–R7）**：
+  - **極速匯入琉璃卡（`#shareQuickImportModal`）**：`quickImportSpring.start()` 必須使用 `onHighFreq` / `onSettle`，嚴禁誤寫 `onUpdate` / `onComplete`；琉璃卡顯示與確認加入期間靜音動態島，手動新增彈窗解析僅於 `error` / `warning` 觸發動態島。
+  - **清單 ⇄ 詳情 ⇄ 大頭針導覽閉環**：行動端點擊清單卡片或地圖大頭針一律優雅停靠 `half` 並滑進 `detail` 頁（行動端停用原生 `InfoWindow` / Popup）；頁碼切換器採輕量雙字膠囊（`清單｜詳情`），全開收合鈕文案為「回地圖」。
+  - **清單卡片減法與誤觸防護**：清單卡片不放 `Google ↗ / Apple ↗` 雙鈕與直接刪除鍵，底列採 `pl-[28px]` 對齊標題垂直掃描線；刪除操作收進編輯彈窗底部並須兩段確認；`≡` 把手蓄力為 `110ms`。
+  - **詳情頁與彈窗一致化**：移除營業時間旁重複 `#retryHoursBtn`；`#menuCheckBtn` 附帶路線開關軌道以區隔投票鍵；營業彈窗採 Inset Grouped 並提供多時段「含午休」琥珀預警；四個頂部氣泡一律置於 `#headerPopoverPortal`（脫離 `#appHeader` 防雙層 Blur 與透字），抽屜內滑塊嚴禁任何 `backdrop-filter`。
+
+<!-- BATCH-1-HOTFIX-OVERRIDES -->
+- **Batch 1 修正條款**：
+  - **頂部氣泡層級**：`.rb-header-popover` 不得宣告 `top: calc(100% + 8px) !important`，以免覆寫 `#headerPopoverPortal` 動態計算的 `menu.style.top`；層級鎖定為 `#headerPopoverBackdrop (58) < #appHeader.has-open-dropdown (60) < #headerPopoverPortal (65)`。
+  - **極速匯入琉璃卡（`#shareQuickImportModal`）**：底部保留「取消」與「加入」雙鍵；確認加入預設 `checked: true` 直接排入路線；開啟期間掛載 `body.is-quick-import-open` 使底層抽屜純 GPU 退隱防漏字；`parseShareIntentFromSearch` 與 `captureInitialShareIntent` 須經 `normalizeDuplicateQuerySearch` 處理雙 `?` 容錯；`.rb-qi-cat-strip` 維持左右羽化遮罩。
+  - **清單卡片**：底列移除多餘向右箭頭 `>`。
+
+<!-- BATCH-2-HALF-SCROLL-AND-GUIDE-OVERRIDES -->
+- **Batch 2 修正條款（半開完整捲動 ＋ 操作列摺疊指引）**：
+  - **半開底部補償距**：`#mobileSheetScrollBody` 於 `detent === 'half'` 必須動態套用 `--sheet-scroll-pad: yHalf`（`padding-bottom: calc(var(--sheet-scroll-pad, 0px) + 28px + env(safe-area-inset-bottom, 0px))`），確保半開態清單與詳情頁皆可完整捲到底部（含地圖按鈕與雙人留言），進入 `full` 或 `peek` 時歸零並即時同步收折態。
+  - **全／半開雙態操作列摺疊**：`#mobileSheetSurface.is-actions-tucked` 同步支援 `half` 與 `full`（僅 `peek` 態強制展開）；點卡片或地圖大頭針切入詳情頁時，一律保留操作列不硬藏，於切頁落地後以 120Hz `guideDetailToInfoCard()` 平順捲動對準 `#storeInfoMicroCard`（保留 `22px` 避開頂部 `24px` 羽化遮罩）並自然觸發摺疊動畫與微光縫；橫滑中途或捲動期間遇觸控 0ms 打斷；自留言區回對齊資訊卡不誤彈操作列；手動左右滑動切頁保留原捲動位置。
+  - **資訊卡脈絡**：`#microCardTitle` 動態顯示當前站點短名，避免捲過輪播或連續點圖釘時遺失店名脈絡。
+
+<!-- BATCH-3-UNDO-ISLAND-MORE-MENU-NAV-A -->
+- **Batch 3 修正條款（動態島復原中樞 ＋ `⋯` 原地選單 ＋ 導航偏好方案 A）**：
+  - **動態島統一復原中樞**：`#statusMicroPill` 支援 `tag` 識別（`dismissStatusMicroPillByTag` 防誤殺其他提示）與底緣 `2px` 純 GPU WAAPI 倒數細線（`scaleX(1 -> 0)`）。順路排程 10 秒復原與刪除站點 5 秒復原一律走動態島，禁止恢復 DOM 復原橫幅或 `setInterval` 跳秒。
+  - **`⋯` 原地選單與刪除復原**：清單卡片右下角與詳情頁右上角統一使用 `⋯` 開啟頂層 `#spotActionMenuPopover`（編輯地點 / 刪除地點，嚴禁置於抽屜內疊加 Blur）；刪除採單擊即刪＋動態島 5 秒 FLIP 一鍵復原（`undoDeleteSpot`），不跳編輯彈窗二次確認。
+  - **導航偏好方案 A**：清單頁尾移除 `#mobileNavProviderSegmented`，僅留交通方式滑塊；未曾自選前主導航鈕顯示「開始導航」，首次點導航於 `#navProviderPromptModal` 選一次並同步觸發導航（防行動瀏覽器攔截彈窗），之後統一於右上角 `#roleSwitcherPopover` 內「本機預設導航」修改。
+
+<!-- BATCH-4-SORT-WORKBENCH-BOUNDS -->
+- **Batch 4 修正條款（排序托盤物理界線 ＋ 方案 A 連續排序工作台）**：
+  - **雙重物理界線防破圖**：排序浮空卡活動範圍鎖定於托盤首末站 `[minSlotCenter, maxSlotCenter]`（並夾限於可視軌道），越界採 `applyRubberBand` 限幅 `±12px`；邊緣自動捲動僅在首／末站確實超出可視軌道時觸發；短清單進場自動框景使整塊托盤完整落於安全區，`#mobileSheetFloatHeader` 以純 GPU `transform/opacity` 暫隱避免遮擋托盤頂部。
+  - **方案 A 連續排序工作台**：維持「長按 `≡` 把手（175ms 蓄力）」為唯一入口杜絕邊緣誤觸；放手落槽後停留於托盤（`phase = 'workbench'`），短清單整條 `0ms` 即觸即拖、長清單把手 `0ms` 即拖且左側保留垂直捲動；托盤頂部採「左側狀態（調整順序／已變更）＋ 右側『完成』膠囊」，支援點「完成」、點托盤外暗幕（捕獲攔截防誤觸底層）或按 `Esc` 退出並一次性寫入 Firebase。
+
+<!-- BATCH-5-DEPTH-DOCK-MEMORY-POLISH -->
+- **Batch 5 修正條款（全開防空白 ＋ 54px 厚重連續形變 ＋ Z 軸排序景深 ＋ 回憶暖金統一）**：
+  - **減法紅線**：詳情頁捲動維持原頂欄結構，嚴禁為了引導而新增「< 清單」或動態置換抽屜頂欄標題；尊重使用者透過探索習得的左右切頁與輕點標題展開手勢。
+  - **全開防幽靈空白**：`snapToDetent()` 離開 `half` 瞬間即刻清除 `--sheet-scroll-pad`（配合 `[data-detent="full"|"peek"]` CSS 歸零鎖）；摺疊態捲動頂部羽化收斂為 `10px`。
+  - **底部厚重操作列**：`peek` 態操作列按鈕高度為 `54px`（圓潤厚實底緣投影），於 `#mobileSheetActionRow` 隨抽屜形變進度連續過渡至 `44px`（絕不於拖曳期以 `data-detent` 鎖死），`#mobileSheetFloatHeader` 採 `contain: layout style` 鎖定隔離不影響清單排版。
+  - **排序 Z 軸空間景深**：排序期間禁止對 `#mobileSheetHandle` 與背景疊加第二層模糊；採四層 Z 軸透視（Z-1 環境無模糊縮退 `scale(0.945)` ＋ 純 GPU 壓光幕 `#sortStageAmbientVeil` → Z0 白瓷托盤前浮長距立體投影 → Z-0.2 內凹卡槽 → Z+1 指尖浮空卡）。
+  - **回憶模式與彈窗淨化**：`body.is-memory-mode` 全套覆寫暖香檳金頂欄／漸層／凹槽／暖琥珀主鈕與唯讀鎖定；行程櫃健康時隱藏「後端正常」並以垃圾桶圖示區隔移出紀錄與關閉彈窗；店名套用 `text-wrap: pretty`。
