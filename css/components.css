@@ -3834,22 +3834,27 @@ html.is-lg-scrubbing #spotModalScrollBody {
     scale 200ms cubic-bezier(0.22, 1, 0.36, 1),
     opacity 200ms cubic-bezier(0.22, 1, 0.36, 1);
 }
-/* 排序工作台進場一次性甦醒微震（350ms 輕晃一下即停穩清晰閱讀，取代無限循環抖動） */
-@keyframes rbSortWakeupWobble {
-  0% { transform: rotate(0deg); }
-  28% { transform: rotate(0.8deg); }
-  64% { transform: rotate(-0.5deg); }
-  100% { transform: rotate(0deg); }
+/* 排序工作台方案 B：極輕微低頻微呼吸（±0.35deg / 420ms），拖曳任一張卡片時自動暫停其餘卡片保持落點視線穩定 */
+@keyframes rbSortBreathWobble {
+  0% { transform: rotate(-0.35deg); }
+  100% { transform: rotate(0.35deg); }
 }
 #spotList.rb-sort-mode [data-spot-section="included"]:not(.is-drag-floating) .rb-spot-card {
   transform-origin: center center;
-  animation: rbSortWakeupWobble 350ms cubic-bezier(0.23, 1, 0.32, 1) 1 both;
+  animation: rbSortBreathWobble 420ms ease-in-out infinite alternate;
 }
 #spotList.rb-sort-mode [data-spot-section="included"]:nth-child(2n) .rb-spot-card {
-  animation-delay: 24ms;
+  animation-delay: -110ms;
 }
 #spotList.rb-sort-mode [data-spot-section="included"]:nth-child(3n) .rb-spot-card {
-  animation-delay: 48ms;
+  animation-delay: -210ms;
+}
+#spotList.rb-sort-mode [data-spot-section="included"]:nth-child(5n) .rb-spot-card {
+  animation-delay: -60ms;
+}
+/* 拖曳進行中（存在落點槽 .rb-sort-trough）暫停其餘卡片微呼吸，放手後自然恢復 */
+#spotList.rb-sort-mode:has(.rb-sort-trough) [data-spot-section="included"] .rb-spot-card {
+  animation-play-state: paused;
 }
 /* 被抓起的卡片（空位槽內原卡與浮起卡）維持平穩不晃 */
 #spotList.rb-sort-mode .rb-sort-trough .rb-spot-card {
@@ -4673,22 +4678,31 @@ body.is-sorting-spots #mobileSheetTuckedRim {
 
   #spotListSection[data-detent="half"] #mobileSheetActionRow > button.rb-action-pill,
   #spotListSection[data-detent="full"] #mobileSheetActionRow > button.rb-action-pill {
-    height: 44px !important;
-    min-height: 44px !important;
+    position: relative;
+    height: 38px !important;
+    min-height: 38px !important;
     border-radius: 999px !important;
+    font-size: 13px !important;
+  }
+  /* 視覺瘦身至 38px，但透過透明 ::after 維持 44px 原生觸控熱區 */
+  #spotListSection[data-detent="half"] #mobileSheetActionRow > button.rb-action-pill::after,
+  #spotListSection[data-detent="full"] #mobileSheetActionRow > button.rb-action-pill::after {
+    content: '';
+    position: absolute;
+    inset: -3px 0;
   }
   #spotListSection[data-detent="half"] #mobileSheetActionRow #mobilePrimaryAddSpotBtn,
   #spotListSection[data-detent="full"] #mobileSheetActionRow #mobilePrimaryAddSpotBtn {
     flex: 1.2 1 0% !important;
     min-width: 0 !important;
-    padding: 0 14px !important;
-    gap: 6px !important;
+    padding: 0 13px !important;
+    gap: 5px !important;
     background: var(--lg-gem-bg) !important;
     color: #FFFFFF !important;
     border: 1px solid var(--lg-gem-border) !important;
     box-shadow:
-      inset 0 1px 0 rgba(255, 255, 255, 0.34),
-      0 4px 12px -4px rgba(224, 72, 88, 0.32) !important;
+      inset 0 1px 0 rgba(255, 255, 255, 0.30),
+      0 3px 10px -4px rgba(224, 72, 88, 0.26) !important;
   }
   #spotListSection[data-detent="half"] #mobileSheetActionRow #mobilePrimaryAddSpotBtn::before,
   #spotListSection[data-detent="full"] #mobileSheetActionRow #mobilePrimaryAddSpotBtn::before {
@@ -4698,8 +4712,11 @@ body.is-sorting-spots #mobileSheetTuckedRim {
   #spotListSection[data-detent="full"] #mobileSheetActionRow #mobileOptimizeRouteBtn {
     flex: 1 1 0% !important;
     min-width: 0 !important;
-    padding: 0 12px !important;
+    padding: 0 11px !important;
     gap: 5px !important;
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 0.92),
+      0 2px 8px -3px rgba(15, 23, 42, 0.10) !important;
   }
   #spotListSection[data-detent="half"] #mobileSheetActionRow #mobilePrimaryAddSpotBtn .morph-label,
   #spotListSection[data-detent="full"] #mobileSheetActionRow #mobilePrimaryAddSpotBtn .morph-label,
@@ -4712,11 +4729,14 @@ body.is-sorting-spots #mobileSheetTuckedRim {
   }
   #spotListSection[data-detent="half"] #mobileSheetActionRow #mobilePrimaryNavBtn,
   #spotListSection[data-detent="full"] #mobileSheetActionRow #mobilePrimaryNavBtn {
-    flex: 0 0 44px !important;
-    width: 44px !important;
-    min-width: 44px !important;
+    flex: 0 0 38px !important;
+    width: 38px !important;
+    min-width: 38px !important;
     padding: 0 !important;
     gap: 0 !important;
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 0.16),
+      0 3px 10px -3px rgba(15, 23, 42, 0.22) !important;
   }
   #spotListSection[data-detent="half"] #mobileSheetActionRow #mobilePrimaryNavBtn .morph-label,
   #spotListSection[data-detent="full"] #mobileSheetActionRow #mobilePrimaryNavBtn .morph-label {
@@ -5757,6 +5777,29 @@ body.is-sorting-spots .route-connector-slot,
   transform: none !important;
   border-radius: 999px !important;
   background: #F43F5E !important;
+}
+body.is-memory-mode .rb-spot-card.is-selected::before {
+  background: #C47F35 !important;
+}
+body.is-memory-mode #mobileSheetHandle .rb-summary-pin-icon {
+  color: #C47F35 !important;
+}
+#microCardPrecisionBadge {
+  box-shadow: none !important;
+}
+#roleNavTrack {
+  position: relative;
+}
+#roleNavTrack:not(:has([aria-pressed="true"]))::after {
+  content: '';
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 1px;
+  height: 14px;
+  transform: translate(-50%, -50%);
+  background: rgba(15, 23, 42, 0.12);
+  pointer-events: none;
 }
 #spotList.rb-sort-mode .rb-spot-card.is-selected::before {
   display: none !important;

@@ -420,6 +420,7 @@ function updateMobileSheetSummary() {
     }
 
     function setQuickPlannedDate(type) {
+      triggerHaptic('tick');
       closeAllCustomDropdowns();
       setPlannedDate(getQuickPlannedDateString(type));
     }
@@ -1968,6 +1969,7 @@ function updateMobileSheetSummary() {
 
     // 未選偏好時攔截首次點擊：先詢問一次，選完於同一個使用者手勢內開啟外部地圖（防行動瀏覽器攔截彈窗）
     function handleDetailPrimaryMapClick(e) {
+      triggerHaptic('tap');
       if (hasChosenNavProvider()) return;
       if (e) e.preventDefault();
       openNavProviderPrompt(() => {
@@ -4532,6 +4534,7 @@ function updateMobileSheetSummary() {
         return;
       }
       previewWeeklyDrawerOpen = !previewWeeklyDrawerOpen;
+      triggerHaptic('tick');
       renderPreviewWeeklyDrawer(spot);
     }
 
@@ -6381,6 +6384,7 @@ function updateMobileSheetSummary() {
     }
 
     function openSpotModal(spotId) {
+      triggerHaptic('tap');
       const modal = document.getElementById('spotModal');
       const titleEl = document.getElementById('spotModalTitle');
       const submitBtn = document.getElementById('saveSpotSubmitBtn');
@@ -6530,6 +6534,7 @@ function updateMobileSheetSummary() {
         }
         lastPastedNormalizedKey = cleaned;
         input.value = cleaned;
+        triggerHaptic('tick');
         const inputWrap = input.closest('.rb-modal-input-flex');
         if (inputWrap) {
           inputWrap.classList.add('is-paste-flash');
@@ -7290,6 +7295,21 @@ function updateMobileSheetSummary() {
                   : '';
                 badge = `<span class="inline-flex items-center gap-1.5 shrink-0">${breakPill}<span class="text-[10.5px] ${isBreak ? 'text-amber-700' : 'text-[var(--status-ok)]'} font-semibold tabular-nums">${escapeHtml(h.text)}</span></span>`;
               }
+              if (h && !h.isClosed && (isBreak || String(h.text || '').length > 13)) {
+                const breakPill = isBreak
+                  ? '<span class="px-1.5 py-0.5 rounded-md bg-amber-50 text-amber-700 text-[9.5px] font-bold shrink-0">含午休</span>'
+                  : '';
+                return `
+                  <button type="button" onclick="selectSpot('${spot.id}', true); closeAllCustomDropdowns();"
+                    class="rb-inset-group-row w-full text-left px-3 py-2 flex flex-col gap-0.5 cursor-pointer">
+                    <div class="w-full flex items-center justify-between gap-2 min-w-0">
+                      <span class="text-[11.5px] font-semibold text-[var(--ink-primary)] truncate">${idx + 1}. ${escapeHtml(spot.name)}</span>
+                      ${breakPill}
+                    </div>
+                    <span class="text-[10.5px] ${isBreak ? 'text-amber-700' : 'text-[var(--status-ok)]'} font-semibold tabular-nums pl-3.5">${escapeHtml(h.text)}</span>
+                  </button>
+                `;
+              }
               return `
                 <button type="button" onclick="selectSpot('${spot.id}', true); closeAllCustomDropdowns();"
                   class="rb-inset-group-row w-full text-left px-3 py-2 flex items-center justify-between gap-2 cursor-pointer">
@@ -8004,6 +8024,7 @@ function updateMobileSheetSummary() {
         return;
       }
       if (copyTextToClipboard(spot.phone)) {
+        triggerHaptic('tick');
         showStatusPill(`已複製電話：${spot.phone}`);
       } else {
         showStatusPill('無法自動複製電話');
@@ -9690,6 +9711,7 @@ function updateMobileSheetSummary() {
         time: timeStr
       });
       input.value = '';
+      triggerHaptic('tap');
       saveState();
       renderSpotList();
       renderPreview();
@@ -9727,6 +9749,7 @@ function updateMobileSheetSummary() {
 
     function setTravelMode(mode) {
       if (!['transit', 'walking', 'driving'].includes(mode)) return;
+      if (state.travelMode !== mode) triggerHaptic('tick');
       state.travelMode = mode;
       saveState();
       renderAll();
@@ -9757,9 +9780,11 @@ function updateMobileSheetSummary() {
     function openChainedRoute() {
       const checked = state.spots.filter(s => s.checked);
       if (checked.length === 0) {
+        triggerHaptic('warning');
         showStatusPill('請先勾選至少 1 個約會地點再開始導航喔！');
         return;
       }
+      triggerHaptic('tap');
       if (!hasChosenNavProvider()) {
         openNavProviderPrompt(() => openChainedRoute());
         return;
@@ -9829,6 +9854,7 @@ function updateMobileSheetSummary() {
       lines.push(`🔗 雙人共編連結：${window.location.href}`);
 
       if (copyTextToClipboard(lines.join('\n'))) {
+        triggerHaptic('tick');
         showStatusPill('已複製完整約會行程文字', 1800, 'success');
       } else {
         showStatusPill('無法自動複製，請手動複製行程', 2200, 'warning');
@@ -10659,17 +10685,42 @@ function updateMobileSheetSummary() {
       };
       const scrollerTopOf = (sc) => (sc.isDoc ? 0 : sc.el.getBoundingClientRect().top);
 
-      // Y 軌道安全邊界：標題列下緣 +10px 至可視底界 -10px
+      // Y 軌道安全邊界：嚴格避讓抽屜頂部（把手／浮動操作列／托盤標題列）與底部安全區，徹底杜絕頂底遮擋破圖
       const computeTrack = (sc) => {
         const r = sc.isDoc ? { top: 0, bottom: window.innerHeight } : sc.el.getBoundingClientRect();
         let top = r.top;
+        let bottom = Math.min(r.bottom, window.innerHeight);
         if (isMobileSheetViewport()) {
           const hdl = document.getElementById('mobileSheetHandle');
           if (hdl) top = Math.max(top, hdl.getBoundingClientRect().bottom);
+          const floatHdr = document.getElementById('mobileSheetFloatHeader');
+          if (floatHdr && !floatHdr.classList.contains('is-tucked')) {
+            const fhRect = floatHdr.getBoundingClientRect();
+            if (fhRect.height > 4 && fhRect.bottom > top && fhRect.bottom < window.innerHeight * 0.65) {
+              top = Math.max(top, fhRect.bottom);
+            }
+          }
+          const surface = document.getElementById('mobileSheetSurface');
+          if (surface) {
+            const sRect = surface.getBoundingClientRect();
+            if (sRect.top > 0) top = Math.max(top, sRect.top + 8);
+            if (sRect.bottom > 0) bottom = Math.min(bottom, sRect.bottom);
+          }
+          const safeBottom = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--safe-bottom')) || 12;
+          bottom = Math.min(bottom, window.innerHeight - Math.max(12, safeBottom));
         }
+        const trayEl = document.getElementById('sortTrayBackdrop');
+        if (trayEl && trayEl.isConnected) {
+          const tRect = trayEl.getBoundingClientRect();
+          if (tRect.height > TRAY_HEADER_H) {
+            top = Math.max(top, tRect.top + TRAY_HEADER_H - 4);
+          }
+        }
+        const safeTop = top + TRACK_PAD_PX;
+        const safeBot = Math.max(safeTop + 72, bottom - TRACK_PAD_PX);
         return {
-          top: top + TRACK_PAD_PX,
-          bottom: Math.min(r.bottom, window.innerHeight) - TRACK_PAD_PX
+          top: safeTop,
+          bottom: safeBot
         };
       };
 
@@ -10758,6 +10809,10 @@ function updateMobileSheetSummary() {
         layer.className = 'rb-sort-float-layer';
         layer.setAttribute('aria-hidden', 'true');
         layer.innerHTML = `<div class="rb-sort-float-card"><div class="rb-sort-float-body"><span class="rb-sort-float-badge">#${s.curIdx + 1}</span><span class="rb-sort-float-title">${escapeHtml(titleText)}</span><span class="rb-sort-float-grip">${renderIcon('grip', 'w-4 h-4 shrink-0')}</span><span class="rb-sort-float-sweep"></span></div></div>`;
+        // 以抽屜可視軌道上下緣裁切浮空層，避免拖到頂底邊緣時陰影或卡面蓋到抽屜把手／底緣破圖
+        const clipTop = Math.max(0, Math.floor(s.trackTop - 12));
+        const clipBot = Math.max(0, Math.floor(window.innerHeight - s.trackBottom - 12));
+        layer.style.clipPath = `inset(${clipTop}px 0px ${clipBot}px 0px)`;
         document.body.appendChild(layer);
         floatLayer = layer;
         floatCard = layer.firstElementChild;
@@ -11805,11 +11860,11 @@ function updateMobileSheetSummary() {
         const isWeekend = dow === 0 || dow === 6;
         const hasClosedSpot = closedWeekdays.has(dow);
 
-        let cls = 'rb-btn relative h-7 rounded-[6px] text-[11px] font-bold flex flex-col items-center justify-center cursor-pointer tabular-nums ';
+        let cls = 'rb-btn relative h-8 rounded-[7px] text-[11.5px] font-bold flex flex-col items-center justify-center cursor-pointer tabular-nums ';
         if (isSelected) {
           cls += 'rb-btn-ink text-white';
         } else if (!inMonth) {
-          cls += 'text-[var(--ink-muted)]/55 hover:bg-[var(--bg-hover)] hover:text-[var(--ink-primary)]';
+          cls += 'text-[var(--ink-muted)] opacity-35 hover:bg-[var(--bg-hover)] hover:opacity-80';
         } else if (isToday) {
           cls += 'bg-[var(--accent-soft-bg)] text-[var(--accent-primary)] border border-[var(--accent-soft-border)]';
         } else if (isWeekend) {
@@ -11819,17 +11874,18 @@ function updateMobileSheetSummary() {
         }
 
         const dots = [];
-        if (isToday) dots.push(`<span class="w-1 h-1 rounded-full ${isSelected ? 'bg-white' : 'bg-roseTea'}"></span>`);
+        if (isToday) dots.push(`<span class="w-1 h-1 rounded-full ${isSelected ? 'bg-white/95' : 'bg-roseTea'}"></span>`);
         if (hasClosedSpot && inMonth) dots.push(`<span class="w-1 h-1 rounded-full ${isSelected ? 'bg-amber-200' : 'bg-amber-500'}"></span>`);
         const dotRow = dots.length > 0
-          ? `<span class="absolute bottom-1 flex items-center gap-0.5">${dots.join('')}</span>`
+          ? `<span class="absolute bottom-[3px] flex items-center gap-0.5 pointer-events-none">${dots.join('')}</span>`
           : '';
+        const numShiftCls = dots.length > 0 ? '-translate-y-[2.5px] leading-none' : 'leading-none';
 
         return `
           <button type="button" onclick="pickCalendarDate('${dateStr}')"
             aria-label="${dateStr}${isToday ? '（今天）' : ''}${hasClosedSpot ? '（當日有已勾選站點公休）' : ''}"
             class="${cls}">
-            <span>${dayNum}</span>
+            <span class="${numShiftCls}">${dayNum}</span>
             ${dotRow}
           </button>
         `;
@@ -11909,6 +11965,7 @@ function updateMobileSheetSummary() {
       btn.setAttribute('aria-expanded', 'true');
       menu.style.transform = '';
       menu.classList.add('is-open');
+      triggerHaptic('tick');
       syncHeaderDropdownElevation();
     }
 
@@ -12456,6 +12513,7 @@ function updateMobileSheetSummary() {
 
     function selectQuickImportCategory(cat) {
       if (!QUICK_IMPORT_CATEGORIES.includes(cat)) return;
+      if (quickImportState.selectedCategory !== cat) triggerHaptic('tick');
       quickImportState.selectedCategory = cat;
       updateQuickImportCategoryUI();
     }
@@ -13007,6 +13065,7 @@ function updateMobileSheetSummary() {
           }
         },
         onBeforeSheetDragStart() {
+          closeAllCustomDropdowns();
           if (typeof window.finishSortExitAnimations === 'function') {
             window.finishSortExitAnimations();
           }
@@ -13029,6 +13088,7 @@ function updateMobileSheetSummary() {
           }
         },
         onPaneChanged(pane) {
+          closeAllCustomDropdowns();
           closeSpotActionMenu();
           if (pane === 'detail' && detailCarousel) {
             detailCarousel.refreshMetrics();

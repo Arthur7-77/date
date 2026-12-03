@@ -313,9 +313,9 @@ export function createBottomSheetController(deps) {
   function renderDockBatonFrame(actionRow, c, g) {
     if (!actionRow || !g) return;
     const sc = smoothstep(c);
-    const h = 54 - 10 * c;
+    const h = 54 - 16 * c;
     const vClip = (54 - h) * 0.5;
-    const rad = 18 + 4 * c;
+    const rad = 18 + 3 * c;
     const gap = 8;
 
     const btn0 = g.btn0;
@@ -355,11 +355,11 @@ export function createBottomSheetController(deps) {
     }
 
     if (btn2) {
-      const w2 = g.w2Peek + (44 - g.w2Peek) * c;
+      const w2 = g.w2Peek + (38 - g.w2Peek) * c;
       const leftClip2 = Math.max(0, g.w2Peek - w2);
       btn2.style.clipPath = `inset(${vClip.toFixed(2)}px 0px ${vClip.toFixed(2)}px ${leftClip2.toFixed(2)}px round ${rad.toFixed(2)}px)`;
       const tx2Start = Math.max(10, (g.w2Peek - 2 - (16 + 7 + g.lbl2W)) * 0.5);
-      const tx2End = g.w2Peek - 31;
+      const tx2End = g.w2Peek - 27;
       const tx2 = tx2Start + (tx2End - tx2Start) * sc;
       const op2 = clamp01((0.28 - c) / 0.26);
       if (g.icon2) g.icon2.style.transform = `translate3d(${tx2.toFixed(2)}px, 0, 0) scale(${(1 + 0.1 * (1 - c)).toFixed(4)})`;
@@ -402,15 +402,10 @@ export function createBottomSheetController(deps) {
 
       const W = Math.max(280, cachedViewportW - 32);
       const gap = 8;
-      const avail = Math.max(120, W - 44 - gap * 2);
+      const avail = Math.max(120, W - 38 - gap * 2);
       const w0Exp = Math.round(avail * (1.2 / 2.2));
       const w1Exp = avail - w0Exp;
       const w2Peek = Math.max(88, W - 54 * 2 - gap * 2);
-
-      actionRow.style.setProperty('--dock-w0', `${w0Exp}px`);
-      actionRow.style.setProperty('--dock-w1', `${w1Exp}px`);
-      actionRow.style.setProperty('--dock-w2', `${w2Peek}px`);
-      actionRow.classList.add('is-dock-morphing');
 
       const icon0 = btn0.querySelector('svg');
       const icon1 = btn1.querySelector('svg');
@@ -419,6 +414,7 @@ export function createBottomSheetController(deps) {
       const lbl1 = btn1.querySelector('.morph-label');
       const lbl2 = btn2.querySelector('.morph-label');
 
+      // 嚴格「先讀後寫」：在修改 --dock-w* 與加入 .is-dock-morphing 前先讀取快取／標籤寬度，杜絕冷啟動強制同步重排
       const navText = lbl2 ? lbl2.textContent : '';
       if (!cachedDockLbls || cachedDockLbls.navText !== navText || cachedDockLbls.viewportW !== cachedViewportW) {
         cachedDockLbls = {
@@ -429,6 +425,11 @@ export function createBottomSheetController(deps) {
           w2: (lbl2 && lbl2.offsetWidth) ? lbl2.offsetWidth : 78
         };
       }
+
+      actionRow.style.setProperty('--dock-w0', `${w0Exp}px`);
+      actionRow.style.setProperty('--dock-w1', `${w1Exp}px`);
+      actionRow.style.setProperty('--dock-w2', `${w2Peek}px`);
+      actionRow.classList.add('is-dock-morphing');
 
       dockMorphGeom = {
         btn0, btn1, btn2,
@@ -1123,7 +1124,10 @@ export function createBottomSheetController(deps) {
         guideToInfoCard: Boolean(opts.guideToInfoCard)
       });
     } else if (nextDetent !== 'peek') {
-      setExpandedPane(expandedPane, true);
+      const targetP = expandedPane === 'detail' ? 1 : 0;
+      if (Math.abs(paneProgress - targetP) >= 0.002) {
+        setExpandedPane(expandedPane, true);
+      }
     }
 
     const onSettle = () => {
@@ -1798,6 +1802,34 @@ export function createBottomSheetController(deps) {
       if (paneDetail) paneDetail.classList.toggle('is-inactive-pane', expandedPane !== 'detail');
       refreshMetrics();
       snapToDetent('peek', 0, { immediate: true, recenterMap: false });
+
+      // 冷啟動閒置預熱：提前量測並快取三鍵文字寬度與水平分頁軌道尺寸，消滅第一次展開抽屜時的強制同步重排
+      const warmColdGeometry = () => {
+        if (!isMobileViewport()) return;
+        const btn0 = document.getElementById('mobilePrimaryAddSpotBtn');
+        const btn1 = document.getElementById('mobileOptimizeRouteBtn');
+        const btn2 = document.getElementById('mobilePrimaryNavBtn');
+        const lbl0 = btn0 ? btn0.querySelector('.morph-label') : null;
+        const lbl1 = btn1 ? btn1.querySelector('.morph-label') : null;
+        const lbl2 = btn2 ? btn2.querySelector('.morph-label') : null;
+        cachedDockLbls = {
+          navText: lbl2 ? lbl2.textContent : '',
+          viewportW: cachedViewportW,
+          w0: (lbl0 && lbl0.offsetWidth) ? lbl0.offsetWidth : 54,
+          w1: (lbl1 && lbl1.offsetWidth) ? lbl1.offsetWidth : 54,
+          w2: (lbl2 && lbl2.offsetWidth) ? lbl2.offsetWidth : 78
+        };
+        const viewport = document.getElementById('mobileSwipeViewport');
+        if (viewport && viewport.clientWidth > 0) {
+          cachedSwipeStepPx = Math.max(240, viewport.clientWidth) + SHEET_PHYSICS.paneGutterPx;
+        }
+        measureSegmentedTravelPx();
+      };
+      if (typeof requestIdleCallback === 'function') {
+        requestIdleCallback(warmColdGeometry, { timeout: 320 });
+      } else {
+        setTimeout(warmColdGeometry, 120);
+      }
     }
   }
 

@@ -653,13 +653,13 @@ export function runFlipTransition(rowMap, firstTopMap, options) {
 // Android 線性馬達克制脈衝 ＋ iOS 17.4+ 原生 <input switch> 同步手勢 Taptic
 // ============================================================
 const HAPTIC_PATTERNS = Object.freeze({
-  tick: [6],
+  tick: [5],
   tap: [8],
   damped: [8],
-  snap: [10],
-  longPress: [10],
-  confirm: [10, 26, 14],
-  warning: [10, 24, 10]
+  snap: [12],
+  longPress: [12],
+  confirm: [10, 28, 16],
+  warning: [12, 24, 12]
 });
 
 const IS_IOS_DEVICE = typeof navigator !== 'undefined' && /iPhone|iPad|iPod/i.test(navigator.userAgent || '');
