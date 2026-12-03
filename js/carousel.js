@@ -323,13 +323,17 @@ export function createVirtualRingCarousel(options) {
     if (!stageEl || stageEl.dataset.carouselBound === '1') return;
     stageEl.dataset.carouselBound = '1';
 
+    let wasMidFlight = false;
+
     const onStart = (clientX, clientY) => {
       if (items.length === 0) return;
       // 0ms 可打斷物理：手指觸碰瞬間立刻煞停飛行中彈簧並無縫鎖定當前座標
+      if (spring.isActive()) wasMidFlight = true;
       spring.stop();
       if (dragRafId) {
         cancelAnimationFrame(dragRafId);
         dragRafId = 0;
+        renderFrame();
       }
       pointerActive = true;
       axisLock = null;
@@ -399,12 +403,20 @@ export function createVirtualRingCarousel(options) {
       if (dragRafId) {
         cancelAnimationFrame(dragRafId);
         dragRafId = 0;
+        renderFrame();
       }
       setMotionBusy('carousel-drag', false);
       if (axisLock !== 'horizontal') {
         axisLock = null;
+        // 0ms 可中斷契約：空中輕點或改縱捲時補吸附回最近站點，禁止停在半路小數座標
+        const needsSettle = wasMidFlight || Math.abs(virtualIndex - Math.round(virtualIndex)) > 0.01;
+        wasMidFlight = false;
+        if (needsSettle && items.length > 0) {
+          animateToVirtualIndex(Math.round(virtualIndex), 0, 0, false);
+        }
         return;
       }
+      wasMidFlight = false;
       axisLock = null;
       suppressClick = Math.abs(lastDx) > 8;
       setTimeout(() => { suppressClick = false; }, 120);
@@ -437,6 +449,7 @@ export function createVirtualRingCarousel(options) {
 
     stageEl.addEventListener('pointerdown', () => {
       // 桌機與觸控皆保障 0ms 打斷飛行中的彈簧
+      if (spring.isActive()) wasMidFlight = true;
       spring.stop();
     }, { passive: true });
 

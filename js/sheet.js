@@ -1282,6 +1282,7 @@ export function createBottomSheetController(deps) {
       const now = performance.now();
       swipeVelTracker.reset(startX, now);
       startTime = Date.now();
+      if (paneSpring.isActive()) wasPaneMidFlight = true;
     };
 
     const handleTouchMove = (e) => {
@@ -1337,7 +1338,17 @@ export function createBottomSheetController(deps) {
     const handleTouchEnd = () => {
       if (!active) return;
       active = false;
-      if (!swiping) { axisLock = null; return; }
+      if (!swiping) {
+        axisLock = null;
+        const needsSnap = wasPaneMidFlight || (paneProgress > 0.005 && paneProgress < 0.995);
+        wasPaneMidFlight = false;
+        if (needsSnap) {
+          const nearestPane = paneProgress >= 0.5 ? 'detail' : 'list';
+          setExpandedPane(nearestPane, false, { fromSwipe: true, fromUserGesture: false });
+        }
+        return;
+      }
+      wasPaneMidFlight = false;
       setMotionBusy('pane-swipe', false);
 
       const dx = lastX - startX;
@@ -1369,7 +1380,9 @@ export function createBottomSheetController(deps) {
       axisLock = null;
     };
 
+    let wasPaneMidFlight = false;
     viewport.addEventListener('pointerdown', () => {
+      if (paneSpring.isActive()) wasPaneMidFlight = true;
       paneSpring.stop();
     }, { passive: true });
     viewport.addEventListener('touchstart', (e) => handleTouchStart(e, false), { passive: true });
@@ -1427,6 +1440,23 @@ export function createBottomSheetController(deps) {
       }
     }, true);
 
+    let lastYTs = 0;
+    let wasSheetMidFlight = false;
+
+    const findNearestDetent = (y, m) => {
+      const candidates = ['peek', 'half', 'full'];
+      let best = detent;
+      let bestDist = Infinity;
+      for (const d of candidates) {
+        const dist = Math.abs(y - detentY(d, m));
+        if (dist < bestDist) {
+          bestDist = dist;
+          best = d;
+        }
+      }
+      return best;
+    };
+
     const enterSheetDrag = (curY, now) => {
       spring.stop();
       cancelScrollToTop();
@@ -1435,7 +1465,13 @@ export function createBottomSheetController(deps) {
       dragOriginY = curY;
       dragStartSheetY = currentY;
       pendingY = dragStartSheetY;
-      velTracker.reset(curY, now);
+      // 保留捲動→拖曳邊界交接初速，避免臨界上／下拉時速度歸零回彈
+      if (lastY !== curY && lastYTs > 0 && (now - lastYTs) < 60) {
+        velTracker.reset(lastY, lastYTs);
+        velTracker.push(curY, now);
+      } else {
+        velTracker.reset(curY, now);
+      }
       movedSheet = true;
       setMotionBusy('sheet-drag', true);
       if (n.sheet) n.sheet.classList.add('is-dragging');
@@ -1446,6 +1482,7 @@ export function createBottomSheetController(deps) {
     // 0ms 可打斷物理：手指觸碰瞬間立刻停止飛行中的抽屜彈簧與回頂動畫，並讓排序退場動畫優先讓道
     el.addEventListener('pointerdown', () => {
       if (!isReorderLocked()) callHook('onBeforeSheetDragStart');
+      if (spring.isActive()) wasSheetMidFlight = true;
       spring.stop();
       cancelScrollToTop();
     }, { passive: true });
@@ -1464,6 +1501,7 @@ export function createBottomSheetController(deps) {
         }
         startedInHorizontalZone = Boolean(targetEl.closest(`${CAROUSEL_ZONE_SELECTOR}, #mobileExpandedSegmented`));
       }
+      if (spring.isActive()) wasSheetMidFlight = true;
       spring.stop();
       cancelScrollToTop();
       if (dragRafId) { cancelAnimationFrame(dragRafId); dragRafId = 0; }
@@ -1475,9 +1513,11 @@ export function createBottomSheetController(deps) {
       startX = e.touches[0].clientX;
       startY = e.touches[0].clientY;
       lastY = startY;
-      startDetent = detent;
+      lastYTs = performance.now();
       cachedMetrics = getDetentMetrics();
-      velTracker.reset(startY, performance.now());
+      // 空中攔截飛行中抽屜時，以目前實際位置最近錨點為起點，避免誤用舊目標 detent
+      startDetent = wasSheetMidFlight ? findNearestDetent(currentY, cachedMetrics) : detent;
+      velTracker.reset(startY, lastYTs);
     }, { passive: true });
 
     el.addEventListener('touchmove', (e) => {
@@ -1561,6 +1601,7 @@ export function createBottomSheetController(deps) {
             n.scrollBody.scrollTop = Math.max(0, n.scrollBody.scrollTop - stepDy);
             syncScrollHairline();
             lastY = curY;
+            lastYTs = now;
             return;
           }
         } else if (detent === 'full') {
@@ -1569,6 +1610,7 @@ export function createBottomSheetController(deps) {
             enterSheetDrag(curY, now);
           } else {
             lastY = curY;
+            lastYTs = now;
             return;
           }
         } else if (scrollPaneEl && scrollPaneEl.scrollTop <= 0 && stepDy > 0) {
@@ -1577,6 +1619,7 @@ export function createBottomSheetController(deps) {
           enterSheetDrag(curY, now);
         } else {
           lastY = curY;
+          lastYTs = now;
           return;
         }
       }
@@ -1602,12 +1645,21 @@ export function createBottomSheetController(deps) {
     const finishDrag = (e) => {
       if (!tracking) return;
       tracking = false;
-      if (dragRafId) { cancelAnimationFrame(dragRafId); dragRafId = 0; }
+      const m = cachedMetrics || getDetentMetrics();
+      if (dragRafId) {
+        cancelAnimationFrame(dragRafId);
+        dragRafId = 0;
+        // 放手前先 flush 最後一幀座標，防止高速甩動時從舊 currentY 回跳
+        if (mode === 'sheet-drag') {
+          renderHighFreqFrame(pendingY, m, false);
+        }
+      }
       if (movedBeyondTap || movedSheet) {
         armLocalClickShield();
       }
       if (floatHorizSwiping) {
         floatHorizSwiping = false;
+        wasSheetMidFlight = false;
         setMotionBusy('pane-swipe', false);
         const endX = (e && e.changedTouches && e.changedTouches[0]) ? e.changedTouches[0].clientX : startX;
         const dx = endX - startX;
@@ -1628,7 +1680,18 @@ export function createBottomSheetController(deps) {
         mode = 'undecided';
         return;
       }
-      if (mode !== 'sheet-drag') { mode = 'undecided'; return; }
+      if (mode !== 'sheet-drag') {
+        mode = 'undecided';
+        // 0ms 可中斷契約：空中輕點攔截抽屜彈簧後放手，自動補吸附至最近錨點禁止懸空凍結
+        const needsSnap = wasSheetMidFlight || Math.abs(currentY - detentY(detent, m)) > 2;
+        wasSheetMidFlight = false;
+        if (needsSnap) {
+          const nearest = findNearestDetent(currentY, m);
+          snapToDetent(nearest, 0, { metrics: m, recenterMap: nearest !== 'full', fromUserGesture: false });
+        }
+        return;
+      }
+      wasSheetMidFlight = false;
       mode = 'undecided';
       setMotionBusy('sheet-drag', false);
       if (n.sheet) n.sheet.classList.remove('is-dragging');
@@ -1636,7 +1699,6 @@ export function createBottomSheetController(deps) {
         suppressNextClick = true;
         setTimeout(() => { suppressNextClick = false; }, 160);
       }
-      const m = cachedMetrics || getDetentMetrics();
       const vy = velTracker.getVelocity(performance.now());
       const target = resolveTargetSheetDetent(currentY, vy, startDetent, m, dragStartSheetY);
       snapToDetent(target, vy, { metrics: m, recenterMap: target !== 'full', fromUserGesture: true });

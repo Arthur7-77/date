@@ -35,23 +35,6 @@
   transform: none !important;
 }
 
-/* 指尖徑向光暈（Touch Glow：pointerdown 時寫入 --glow-x/--glow-y 與 .is-touch-glow） */
-.rb-btn.is-touch-glow::after,
-.rb-spot-card.is-touch-glow::after {
-  content: '';
-  position: absolute;
-  inset: 0;
-  border-radius: inherit;
-  pointer-events: none;
-  background: radial-gradient(
-    circle 72px at var(--glow-x, 50%) var(--glow-y, 50%),
-    rgba(255, 255, 255, 0.38) 0%,
-    rgba(255, 255, 255, 0) 72%
-  );
-  opacity: 1;
-  transition: opacity 220ms ease-out;
-}
-
 /* Tier 1 — 寶石濃色／深色主鈕（消費 css/tokens.css） */
 .rb-btn-primary {
   background: var(--lg-gem-bg);
@@ -199,21 +182,6 @@
     box-shadow 240ms cubic-bezier(0.22, 1, 0.36, 1),
     color 220ms cubic-bezier(0.22, 1, 0.36, 1),
     transform 240ms var(--ease-snappy);
-}
-.rb-toggle-btn.is-specular-sweeping::after {
-  content: '';
-  position: absolute;
-  inset: 0;
-  border-radius: inherit;
-  pointer-events: none;
-  background: linear-gradient(110deg, transparent 15%, rgba(255, 255, 255, 0.72) 50%, transparent 85%);
-  transform: translate3d(-115%, 0, 0);
-  animation: rbSpecularSweep 420ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
-  z-index: 2;
-}
-@keyframes rbSpecularSweep {
-  0% { transform: translate3d(-115%, 0, 0); opacity: 0.9; }
-  100% { transform: translate3d(115%, 0, 0); opacity: 0; }
 }
 .rb-toggle-off,
 .rb-vote-pill-idle {
@@ -664,10 +632,9 @@
   pointer-events: none;
   z-index: 0;
   opacity: 0;
-  will-change: transform, width;
+  will-change: transform;
   transition:
     transform 240ms var(--ease-snappy),
-    width 240ms var(--ease-ios-fluid),
     opacity var(--dur-fast) var(--ease-standard);
 }
 .rb-segmented-pill.is-liquid-moving {
@@ -705,10 +672,10 @@
   position: absolute;
   inset: -1px;
   border-radius: inherit;
-  background: var(--liquid-glass-bg);
-  backdrop-filter: blur(4px) saturate(190%) brightness(1.08);
-  -webkit-backdrop-filter: blur(4px) saturate(190%) brightness(1.08);
-  border: 1px solid rgba(255, 255, 255, 0.90);
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.96) 0%, rgba(248, 250, 252, 0.92) 100%);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  border: 1px solid rgba(255, 255, 255, 0.94);
   box-shadow:
     inset 0 1.5px 1px rgba(255, 255, 255, 0.95),
     inset 0 -1.5px 2px rgba(255, 255, 255, 0.45),
@@ -913,11 +880,11 @@ body.is-sorting-spots #spotList > [data-spot-id] {
   color: var(--accent-primary);
 }
 
-/* 180ms 長按蓄力回饋：輕微下壓 scale(0.985) */
+/* 175ms 長按蓄力回饋：線性誠實呈現進度，放手由卡片 ease-out 迅速回彈 */
 #spotList [data-spot-id].is-drag-arming .rb-spot-card {
   transform: scale(0.985) !important;
   border-color: var(--accent-soft-border) !important;
-  transition: transform 140ms ease-out !important;
+  transition: transform 175ms linear !important;
 }
 
 /* 排序模式（#spotList.rb-sort-mode）：已納入站點收摺為 48px 單行玻璃條、暫收 44px 步行時間槽；景深與浮空卡見 Round 3B 區塊 */
@@ -1027,7 +994,7 @@ body.is-sorting-spots #spotList > [data-spot-id] {
 }
 /* 清單底部暫補 50vh 留白，讓末段站點可被捲動貼合手指 Y（放手展開後移除） */
 body.is-sorting-spots #mobileSheetScrollBody {
-  padding-bottom: calc(50vh + env(safe-area-inset-bottom)) !important;
+  padding-bottom: calc(50dvh + env(safe-area-inset-bottom, 0px)) !important;
 }
 @media (min-width: 768px) {
   body.is-sorting-spots #spotList {
@@ -1133,7 +1100,7 @@ body.is-sorting-spots #mobileSheetScrollBody {
   width: 100%;
   height: 62px;
   overflow: hidden;
-  touch-action: pan-x;
+  touch-action: pan-y;
   overscroll-behavior-x: contain;
   user-select: none;
   -webkit-user-select: none;
@@ -1228,7 +1195,6 @@ body.is-sorting-spots #mobileSheetScrollBody {
 #previewDetailAnimBody {
   transform: translate3d(0, 0, 0) scale(1);
   transform-origin: center top;
-  will-change: transform, opacity;
   transition: none;
 }
 
@@ -1481,23 +1447,13 @@ body.is-sorting-spots #mobileSheetScrollBody {
   stroke-dashoffset: 24;
   animation: lgIslandCheckDraw 260ms cubic-bezier(0.22, 1, 0.36, 1) 50ms forwards;
 }
-/* 背景收店喚醒：清單新卡片微幅高光掃描淡入 */
+/* 背景收店喚醒：清單新卡片單段克制浮現（無多餘二段掃光） */
 @keyframes lgWakeupCardReveal {
-  0% { opacity: 0.25; transform: translate3d(0, 8px, 0) scale(0.98); }
-  55% { opacity: 1; transform: translate3d(0, 0, 0) scale(1.012); }
-  100% { opacity: 1; transform: translate3d(0, 0, 0) scale(1); }
+  0% { opacity: 0.25; transform: translate3d(0, 6px, 0); }
+  100% { opacity: 1; transform: translate3d(0, 0, 0); }
 }
 .rb-spot-card.is-wakeup-highlight {
-  animation: lgWakeupCardReveal 480ms cubic-bezier(0.22, 1, 0.36, 1) both;
-}
-.rb-spot-card.is-wakeup-highlight::after {
-  content: '';
-  position: absolute;
-  inset: 0;
-  border-radius: inherit;
-  pointer-events: none;
-  background: linear-gradient(110deg, transparent 15%, rgba(16, 185, 129, 0.22) 50%, transparent 85%);
-  animation: rbSpecularSweep 620ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+  animation: lgWakeupCardReveal 280ms cubic-bezier(0.23, 1, 0.32, 1) both;
 }
 /* iPhone 15 Pro Standalone 動態島液態吐出（嚴禁左右擴張撞擊 Live Activities，僅自島後純向下膨脹滑出） */
 html.is-dynamic-island #statusMicroPill {
@@ -1586,16 +1542,19 @@ html.is-dynamic-island #statusMicroPill .rb-pill-action-btn {
   -webkit-backdrop-filter: blur(22px) saturate(180%);
   border: 1px solid #FFFFFF;
   border-radius: 18px;
-  box-shadow: 0 14px 34px rgba(15, 23, 42, 0.13), inset 0 1px 0 #FFFFFF;
+  box-shadow:
+    0 14px 34px rgba(15, 23, 42, 0.13),
+    0 0 0 0.5px rgba(15, 23, 42, 0.08),
+    inset 0 1px 0 #FFFFFF;
   opacity: 0;
   transform: translate3d(0, -6px, 0) scale(0.96);
   transform-origin: top center;
   pointer-events: none;
   visibility: hidden;
   transition:
-    opacity 240ms var(--ease-ios-fluid),
-    transform 280ms var(--ease-ios-fluid),
-    visibility 0s linear 280ms;
+    opacity 150ms var(--ease-out),
+    transform 170ms var(--ease-out),
+    visibility 0s linear 170ms;
 }
 .rb-dropdown-panel.is-open {
   opacity: 1;
@@ -1603,8 +1562,8 @@ html.is-dynamic-island #statusMicroPill .rb-pill-action-btn {
   pointer-events: auto;
   visibility: visible;
   transition:
-    opacity 220ms var(--ease-ios-fluid),
-    transform 300ms var(--ease-ios-spring),
+    opacity 180ms var(--ease-out),
+    transform 220ms var(--ease-out),
     visibility 0s linear 0s;
 }
 /* 頂部懸浮欄專屬置中防切邊氣泡（停靠頂欄下方 8px，左右保底 >= 16px 安全邊距） */
@@ -1619,6 +1578,9 @@ html.is-dynamic-island #statusMicroPill .rb-pill-action-btn {
   box-sizing: border-box;
   z-index: 65;
   transform: translate3d(-50%, -6px, 0) scale(0.96);
+}
+.rb-dropdown-panel.is-swiping {
+  transition: none !important;
 }
 .rb-header-popover.is-open {
   transform: translate3d(-50%, 0, 0) scale(1);
@@ -1992,6 +1954,7 @@ body:not(.is-memory-mode) #headerMemoryBadge {
   border-bottom: 1px solid var(--border-hairline);
 }
 .rb-spot-modal-close {
+  position: relative;
   width: 32px;
   height: 32px;
   border-radius: 999px;
@@ -2000,6 +1963,15 @@ body:not(.is-memory-mode) #headerMemoryBadge {
   align-items: center;
   justify-content: center;
   cursor: pointer;
+  transition: transform 140ms var(--ease-out), background-color 140ms ease, color 140ms ease;
+}
+.rb-spot-modal-close::before {
+  content: '';
+  position: absolute;
+  inset: -6px;
+}
+.rb-spot-modal-close:active:not(:disabled) {
+  transform: scale(0.94);
 }
 @media (hover: hover) and (pointer: fine) {
   .rb-spot-modal-close:hover {
@@ -2193,7 +2165,8 @@ body:not(.is-memory-mode) #headerMemoryBadge {
   box-shadow:
     inset 0 1.5px 1px rgba(255, 255, 255, 1),
     0 16px 38px rgba(15, 23, 42, 0.18),
-    0 4px 12px rgba(15, 23, 42, 0.08);
+    0 4px 12px rgba(15, 23, 42, 0.08),
+    0 0 0 0.5px rgba(15, 23, 42, 0.08);
   overflow-y: auto;
   overflow-x: hidden;
   touch-action: none;
@@ -2202,12 +2175,12 @@ body:not(.is-memory-mode) #headerMemoryBadge {
   visibility: hidden;
   opacity: 0;
   pointer-events: none;
-  transform: scale(0.84) translate3d(0, 0, 0);
+  transform: scale(0.93) translate3d(0, 0, 0);
   will-change: transform, opacity;
   transition:
-    opacity 190ms cubic-bezier(0.22, 1, 0.36, 1),
-    transform 250ms var(--ease-snappy),
-    visibility 0s linear 250ms;
+    opacity 140ms var(--ease-out),
+    transform 170ms var(--ease-out),
+    visibility 0s linear 170ms;
 }
 #lgScrubPickerPopover.is-open {
   visibility: visible;
@@ -2215,8 +2188,8 @@ body:not(.is-memory-mode) #headerMemoryBadge {
   pointer-events: auto;
   transform: scale(1) translate3d(0, 0, 0);
   transition:
-    opacity 180ms cubic-bezier(0.22, 1, 0.36, 1),
-    transform 260ms var(--ease-snappy),
+    opacity 170ms var(--ease-out),
+    transform 210ms var(--ease-out),
     visibility 0s linear 0s;
 }
 /* 輕點展開（tapOpen）：允許原生垂直捲動長清單；Scrub 期間維持 touch-action: none */
@@ -2826,7 +2799,6 @@ html.is-lg-scrubbing #spotModalScrollBody {
     background: rgba(15, 23, 42, 1);
     opacity: 0;
     pointer-events: none;
-    will-change: opacity;
   }
 
   /* 抽屜定位外框（嚴禁 CSS transition: transform，全由 VRR 解析解彈簧驅動＋64px 防漏縫裙擺） */
@@ -3297,7 +3269,7 @@ html.is-lg-scrubbing #spotModalScrollBody {
     background: transparent !important;
     border: none !important;
     box-shadow: none !important;
-    touch-action: pan-x;
+    touch-action: none;
     user-select: none;
     -webkit-user-select: none;
     overflow: visible;
@@ -3395,7 +3367,6 @@ html.is-lg-scrubbing #spotModalScrollBody {
     max-width: 100%;
     box-sizing: border-box;
     opacity: 1;
-    will-change: opacity;
     transition: none !important;
   }
   #mobilePaneList.is-inactive-pane,
@@ -3478,12 +3449,31 @@ html.is-lg-scrubbing #spotModalScrollBody {
     padding-bottom: 16px !important;
     transition: none !important;
   }
+}
+
+/* 防 iOS 輸入框自動縮放：綁定 pointer: coarse 涵蓋手機橫向與平板 */
+@media (pointer: coarse) {
   input:not([type="checkbox"]):not([type="radio"]),
   select,
   textarea,
   .rb-input {
     font-size: 16px !important;
   }
+}
+
+/* 內層捲動容器防止捲動鏈外溢 + 零 CLS 穩態尺寸 */
+#dateHoursPopoverList,
+#commentList,
+#candidatePickerList,
+#multiStopPreviewList {
+  overscroll-behavior: contain;
+}
+.rb-qi-skeleton,
+.rb-qi-content {
+  min-height: 156px;
+}
+#dateHoursStatusBtn {
+  min-width: 68px;
 }
 
 /* ------------------------------------------------------------
@@ -3844,25 +3834,24 @@ html.is-lg-scrubbing #spotModalScrollBody {
     scale 200ms cubic-bezier(0.22, 1, 0.36, 1),
     opacity 200ms cubic-bezier(0.22, 1, 0.36, 1);
 }
-/* Jiggle 微抖動（±0.6deg 錯相微擺，純 GPU transform；退遠縮放改用獨立 scale 屬性，與 rotate 動畫可並存） */
-@keyframes rbSortJiggle {
-  0% { transform: rotate(-0.6deg); }
-  100% { transform: rotate(0.6deg); }
+/* 排序工作台進場一次性甦醒微震（350ms 輕晃一下即停穩清晰閱讀，取代無限循環抖動） */
+@keyframes rbSortWakeupWobble {
+  0% { transform: rotate(0deg); }
+  28% { transform: rotate(0.8deg); }
+  64% { transform: rotate(-0.5deg); }
+  100% { transform: rotate(0deg); }
 }
 #spotList.rb-sort-mode [data-spot-section="included"]:not(.is-drag-floating) .rb-spot-card {
   transform-origin: center center;
-  animation: rbSortJiggle 280ms ease-in-out infinite alternate;
+  animation: rbSortWakeupWobble 350ms cubic-bezier(0.23, 1, 0.32, 1) 1 both;
 }
 #spotList.rb-sort-mode [data-spot-section="included"]:nth-child(2n) .rb-spot-card {
-  animation-delay: -90ms;
+  animation-delay: 24ms;
 }
 #spotList.rb-sort-mode [data-spot-section="included"]:nth-child(3n) .rb-spot-card {
-  animation-delay: -170ms;
+  animation-delay: 48ms;
 }
-#spotList.rb-sort-mode [data-spot-section="included"]:nth-child(5n) .rb-spot-card {
-  animation-delay: -45ms;
-}
-/* 被抓起的卡片（空位槽內原卡與浮起卡）維持平穩不抖 */
+/* 被抓起的卡片（空位槽內原卡與浮起卡）維持平穩不晃 */
 #spotList.rb-sort-mode .rb-sort-trough .rb-spot-card {
   animation: none !important;
 }
@@ -4040,27 +4029,78 @@ html.is-lg-scrubbing #spotModalScrollBody {
   transform: translate3d(0, 0, 0);
 }
 
-/* 尊重系統減少動態偏好（關閉縮放、抖動與大幅位移，降級為純 opacity 淡入淡出） */
+/* 尊重系統減少動態偏好（剝除位移／縮放與裝飾性 keyframes，保留 150–160ms 溫和 opacity 淡入淡出） */
 @media (prefers-reduced-motion: reduce) {
-  #lgScrubPickerPopover,
-  #lgScrubPickerPopover.is-open,
-  .lg-accordion-inner,
-  .lg-accordion-body.is-open .lg-accordion-inner {
-    transform: none !important;
-  }
   html {
     scroll-behavior: auto !important;
   }
-  #spotList.rb-sort-mode [data-spot-section="included"] .rb-spot-card {
-    animation: none !important;
-  }
+  .rb-dropdown-panel,
+  .rb-dropdown-panel.is-open,
+  .rb-modal-panel,
+  .rb-modal-backdrop.is-open .rb-modal-panel,
+  #spotActionMenuPopover,
+  #spotActionMenuPopover.is-open,
+  #lgScrubPickerPopover,
+  #lgScrubPickerPopover.is-open,
+  #sortTrayBackdrop,
+  .lg-accordion-inner,
+  .lg-accordion-body.is-open .lg-accordion-inner,
   #spotList [data-spot-id].is-drag-arming .rb-spot-card {
     transform: none !important;
   }
-  *, *::before, *::after {
-    animation-duration: 0.01ms !important;
-    animation-iteration-count: 1 !important;
-    transition-duration: 0.01ms !important;
+  .rb-dropdown-panel,
+  .rb-modal-backdrop,
+  .rb-modal-panel,
+  #spotActionMenuPopover,
+  #lgScrubPickerPopover,
+  .lg-accordion-body,
+  .lg-accordion-inner {
+    transition-property: opacity, background-color, color !important;
+    transition-duration: 160ms !important;
+    transition-timing-function: ease !important;
+  }
+  #spotList.rb-sort-mode [data-spot-section="included"] .rb-spot-card,
+  .rb-spot-card.is-wakeup-highlight,
+  .animate-pulse {
+    animation: none !important;
+  }
+  .lg-icon-spin {
+    animation-duration: 1.4s !important;
+  }
+}
+
+/* 系統降低透明度偏好：外殼改近實心瓷底並關閉 backdrop-filter */
+@media (prefers-reduced-transparency: reduce) {
+  #appHeader,
+  #mobileSheetSurface,
+  .rb-dropdown-panel,
+  .rb-modal-panel,
+  #spotActionMenuPopover,
+  #lgScrubPickerPopover,
+  .rb-qi-card {
+    background: rgba(244, 247, 251, 0.98) !important;
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+  }
+  #statusMicroPill {
+    background: #16181D !important;
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+  }
+}
+
+/* 系統高對比偏好：強化髮絲框線與次級文字對比 */
+@media (prefers-contrast: more) {
+  :root {
+    --border-hairline: rgba(15, 23, 42, 0.24);
+    --ink-l3: #334155;
+    --ink-l4: #475569;
+  }
+  #headerDateModule,
+  #roleSwitcherPillBtn,
+  #headerShareBtn,
+  .rb-spot-card {
+    border: 1px solid rgba(15, 23, 42, 0.22) !important;
   }
 }
 
@@ -4081,7 +4121,7 @@ html.is-lg-scrubbing #spotModalScrollBody {
     padding: 3px;
     box-sizing: border-box;
     border-radius: 999px;
-    touch-action: pan-x;
+    touch-action: none;
     user-select: none;
     -webkit-user-select: none;
   }
@@ -4137,26 +4177,6 @@ html.is-lg-scrubbing #spotModalScrollBody {
   }
 }
 
-/* === R3-CARD-CLEAN-AND-TOUCH-HOVER === */
-@media (hover: none), (pointer: coarse) {
-  @media (hover: hover) and (pointer: fine) {
-    .rb-spot-card:hover {
-      transform: none;
-    }
-  }
-  @media (hover: hover) and (pointer: fine) {
-    .rb-drag-handle:hover {
-      background: transparent;
-      color: var(--ink-muted);
-    }
-  }
-  @media (hover: hover) and (pointer: fine) {
-    .rb-ghost-icon-btn:hover:not(:disabled) {
-      background: transparent !important;
-      color: var(--ink-muted);
-    }
-  }
-}
 /* === R4-DETAIL-TOGGLE-HIERARCHY === */
 .rb-route-switch-track {
   position: relative;
@@ -4228,7 +4248,10 @@ html.is-lg-scrubbing #spotModalScrollBody {
   background: rgba(255, 255, 255, 0.95) !important;
   box-shadow: 0 18px 42px rgba(15, 23, 42, 0.18), inset 0 1px 0 #FFFFFF !important;
 }
-#headerPopoverPortal .rb-header-popover.is-open {
+#headerPopoverPortal .rb-dropdown-panel.is-swiping {
+  transition: none !important;
+}
+.rb-header-popover.is-open {
   pointer-events: auto !important;
 }
 #headerPopoverBackdrop {
@@ -4270,7 +4293,10 @@ html.is-lg-scrubbing #spotModalScrollBody {
 #headerPopoverPortal {
   z-index: 65 !important;
 }
-#headerPopoverPortal .rb-header-popover.is-open {
+#headerPopoverPortal .rb-dropdown-panel.is-swiping {
+  transition: none !important;
+}
+.rb-header-popover.is-open {
   pointer-events: auto !important;
 }
 
@@ -4368,7 +4394,11 @@ html.is-lg-scrubbing #spotModalScrollBody {
   backdrop-filter: blur(22px) saturate(180%);
   -webkit-backdrop-filter: blur(22px) saturate(180%);
   border: 1px solid rgba(255, 255, 255, 0.98);
-  box-shadow: inset 0 1.5px 0 #FFFFFF, 0 16px 36px rgba(15, 23, 42, 0.16), 0 3px 10px rgba(15, 23, 42, 0.08);
+  box-shadow:
+    inset 0 1.5px 0 #FFFFFF,
+    0 16px 36px rgba(15, 23, 42, 0.16),
+    0 3px 10px rgba(15, 23, 42, 0.08),
+    0 0 0 0.5px rgba(15, 23, 42, 0.08);
   display: flex;
   flex-direction: column;
   opacity: 0;
@@ -4402,10 +4432,40 @@ html.is-lg-scrubbing #spotModalScrollBody {
   gap: 8px;
   cursor: pointer;
   text-align: left;
-  transition: background-color 140ms ease;
+  transition: background-color 140ms ease, transform 140ms var(--ease-out);
 }
 .rb-spot-action-item:active {
   background: rgba(15, 23, 42, 0.06);
+  transform: scale(0.97);
+}
+
+/* 細節工藝拋光：44px 透明觸控熱區、微字字距與平衡換行 */
+#microCardDialBtn,
+#microCardCopyPhoneBtn {
+  position: relative;
+}
+#microCardDialBtn::before,
+#microCardCopyPhoneBtn::before {
+  content: '';
+  position: absolute;
+  inset: -6px;
+}
+.rb-metric-sub {
+  letter-spacing: 0.015em;
+}
+#spotModalTitle,
+#navPromptTitle,
+#qiSpotTitle,
+#emptySpotHint p,
+#previewEmpty p {
+  text-wrap: balance;
+}
+#microCardAddressText,
+#previewNote {
+  text-wrap: pretty;
+}
+#previewWeeklyHoursDrawer.lg-accordion-body.is-open {
+  margin-top: 8px;
 }
 @media (hover: hover) and (pointer: fine) {
   .rb-spot-action-item:hover {
@@ -5271,7 +5331,7 @@ body.is-memory-mode #appHeader #dateHoursStatusBtn[aria-expanded="true"] {
     height: 54px !important;
     min-height: 54px !important;
     width: 100% !important;
-    filter: drop-shadow(0 6px 12px rgba(15, 23, 42, 0.14));
+    filter: none !important;
   }
   #spotListSection[data-detent] #mobileSheetActionRow.is-dock-morphing > button.rb-action-pill {
     position: absolute !important;
@@ -5797,12 +5857,12 @@ body.is-sorting-spots .route-connector-slot,
   height: 6.5px !important;
   box-shadow: none !important;
 }
-#dateHoursStatusDot.bg-[var(--status-warn)],
-#dateHoursStatusDot.bg-[var(--status-warn-dot)] {
+#dateHoursStatusDot.bg-\[var\(--status-warn\)\],
+#dateHoursStatusDot.bg-\[var\(--status-warn-dot\)\] {
   background-color: #D97706 !important;
 }
-#dateHoursStatusDot.bg-[var(--status-ok)],
-#dateHoursStatusDot.bg-[var(--status-ok-dot)] {
+#dateHoursStatusDot.bg-\[var\(--status-ok\)\],
+#dateHoursStatusDot.bg-\[var\(--status-ok-dot\)\] {
   background-color: #10B981 !important;
 }
 #dateHoursStatusShortLabel {

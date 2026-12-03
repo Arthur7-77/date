@@ -2,7 +2,7 @@
 <html lang="zh-Hant">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content" />
   <link rel="preconnect" href="https://late-bread-e8d2.h3577668.workers.dev" crossorigin />
   <link rel="preconnect" href="https://maps.googleapis.com" crossorigin />
   <link rel="preconnect" href="https://maps.gstatic.com" crossorigin />
@@ -12,6 +12,7 @@
   <title>約會地圖 Date Planner</title>
   <meta name="description" content="雙人即時共編約會行程地圖與路線串聯規劃" />
   <meta name="theme-color" content="#E9EDF2" />
+  <meta name="color-scheme" content="light" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="apple-mobile-web-app-title" content="約會地圖" />
@@ -24,8 +25,12 @@
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="anonymous" referrerpolicy="no-referrer" />
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
   <script src="https://cdn.tailwindcss.com"></script>
+  <style>.hidden{display:none}</style>
   <script>
     tailwind.config = {
+      future: {
+        hoverOnlyWhenSupported: true
+      },
       theme: {
         extend: {
           colors: {
@@ -156,7 +161,7 @@
       <!-- 原地展開「加入房間」輸入列（支援 6 碼房號自動轉大寫或貼上完整分享連結） -->
       <form id="joinRoomInlineBox" onsubmit="handleJoinRoomSubmit(event)" class="hidden pt-1 space-y-1.5">
         <div class="flex items-center gap-1.5">
-          <input id="joinRoomInput" type="text" maxlength="240" autocomplete="off"
+          <input id="joinRoomInput" type="text" maxlength="240" autocomplete="off" autocapitalize="characters" autocorrect="off" spellcheck="false" enterkeyhint="go"
             placeholder="輸入 6 碼房號或貼上分享連結..."
             class="rb-input flex-1 h-9 px-2.5 rounded-[10px] text-xs font-mono" />
           <button type="submit"
@@ -199,12 +204,12 @@
         <div class="flex items-center gap-1">
           <button type="button" onclick="shiftCalendarMonth(-1)" aria-label="上個月"
             class="rb-btn rb-btn-secondary w-7 h-7 rounded-[8px] text-cocoa font-bold text-xs flex items-center justify-center cursor-pointer">
-            ‹
+            <svg class="w-3.5 h-3.5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 18-6-6 6-6" /></svg>
           </button>
           <span id="calendarMonthLabel" class="inline-block font-bold text-xs text-cocoa tracking-tight whitespace-nowrap px-1.5">2026 年 11 月</span>
           <button type="button" onclick="shiftCalendarMonth(1)" aria-label="下個月"
             class="rb-btn rb-btn-secondary w-7 h-7 rounded-[8px] text-cocoa font-bold text-xs flex items-center justify-center cursor-pointer">
-            ›
+            <svg class="w-3.5 h-3.5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 18 6-6-6-6" /></svg>
           </button>
         </div>
         <button type="button" onclick="closeAllCustomDropdowns()" aria-label="關閉日曆"
@@ -309,7 +314,7 @@
       <button type="button" id="mobileTabListBtn" onclick="setMobileTab('list')"
         class="rb-btn h-9 rounded-full text-xs font-semibold text-[var(--ink-primary)] flex items-center justify-center gap-2 cursor-pointer">
         <span>站點清單</span>
-        <span id="mobileSpotCountBadge" class="px-1.5 py-0.5 rounded-full bg-[var(--accent-soft-bg)] text-[var(--accent-primary)] text-[11px] font-bold leading-none">0</span>
+        <span id="mobileSpotCountBadge" class="min-w-[22px] text-center px-1.5 py-0.5 rounded-full bg-[var(--accent-soft-bg)] text-[var(--accent-primary)] text-[11px] font-bold leading-none">0</span>
       </button>
       <button type="button" id="mobileTabMapBtn" onclick="setMobileTab('map')"
         class="rb-btn h-9 rounded-full text-xs font-medium text-[var(--ink-secondary)] flex items-center justify-center gap-2 cursor-pointer">
@@ -479,7 +484,7 @@
               </svg>
               <span>約會站點清單</span>
             </h2>
-            <span id="spotCount" class="px-2 py-0.5 rounded-full text-roseDeep text-xs font-bold border border-roseTea/20">0</span>
+            <span id="spotCount" class="min-w-[22px] text-center px-2 py-0.5 rounded-full text-roseDeep text-xs font-bold border border-roseTea/20">0</span>
           </div>
           <div class="flex items-center gap-2">
             <button type="button" id="optimizeRouteBtn" onclick="optimizeRouteOrder()" title="鎖定第 1 個勾選站點為起點，自動排列最順路動線"
@@ -562,8 +567,9 @@
                 <p class="text-sm font-bold text-cocoa">尚未選擇約會站點</p>
                 <p class="text-xs text-latte leading-relaxed">向右滑回「站點清單」新增或點選站點，即可檢視店家詳情與雙人留言。</p>
                 <button type="button" onclick="setMobileExpandedPane('list')"
-                  class="rb-btn rb-btn-secondary h-10 px-5 rounded-full text-xs font-bold text-roseDeep cursor-pointer">
-                  ← 回到站點清單
+                  class="rb-btn rb-btn-secondary h-10 px-5 rounded-full text-xs font-bold text-roseDeep inline-flex items-center justify-center gap-1.5 cursor-pointer">
+                  <svg class="w-3.5 h-3.5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m12 19-7-7 7-7" /><path d="M19 12H5" /></svg>
+                  <span>回到站點清單</span>
                 </button>
               </div>
             </div><!-- /#mobilePaneDetail -->
@@ -673,8 +679,12 @@
             </div>
           </div>
 
-          <!-- 可展開的一週營業時間抽屜（跨全寬顯示） -->
-          <div id="previewWeeklyHoursDrawer" class="hidden rb-drawer rb-card-surface p-3.5 rounded-[12px] text-xs text-cocoa"></div>
+          <!-- 可展開的一週營業時間抽屜（.lg-accordion-body 平順展開，零瞬移） -->
+          <div id="previewWeeklyHoursDrawer" class="lg-accordion-body">
+            <div class="lg-accordion-clip">
+              <div id="previewWeeklyHoursInner" class="lg-accordion-inner rb-drawer rb-card-surface p-3.5 rounded-[12px] text-xs text-cocoa"></div>
+            </div>
+          </div>
 
           <!-- 投票與決策列上移（設計即引導：投票者直接整合進想去大按鈕，固定高度零跳位） -->
           <div class="flex flex-col gap-2.5 pt-2.5">
@@ -803,8 +813,8 @@
               </a>
             </div>
 
-            <!-- 店家資訊同步與補齊列（去灰底條，極簡無框狀態提示＋Tier 3 輕量水晶刷新鈕） -->
-            <div id="microCardFooterRow" class="flex items-center justify-between gap-2 px-0.5 pt-1 text-[11px] text-[var(--ink-secondary)]">
+            <!-- 店家資訊同步與補齊列（預設 hidden 避免初載跳動，僅於讀取中或資料缺漏時顯示） -->
+            <div id="microCardFooterRow" class="hidden flex items-center justify-between gap-2 px-0.5 pt-1 text-[11px] text-[var(--ink-secondary)]">
               <div class="flex items-center gap-2 min-w-0">
                 <span id="microCardStatusDot" class="w-2 h-2 rounded-full bg-amber-400 shrink-0"></span>
                 <span id="microCardHintText" class="truncate">尚有店家資訊未補齊</span>
@@ -832,7 +842,7 @@
           <div id="commentList" class="flex-1 max-h-40 sm:max-h-36 overflow-y-auto space-y-2 mb-4 pr-1 text-xs"></div>
 
           <form onsubmit="addComment(event)" class="rb-comment-form">
-            <input id="commentInput" type="text" maxlength="150" placeholder="輸入給另一半的備註留言..." required
+            <input id="commentInput" type="text" maxlength="150" enterkeyhint="send" placeholder="輸入給另一半的備註留言..." required
               class="rb-comment-input" />
             <button type="submit" aria-label="送出留言" title="送出留言"
               class="rb-btn rb-btn-ink rb-comment-send-btn cursor-pointer">
@@ -943,7 +953,7 @@
           <div>
             <label for="inputSmartLocation" class="rb-modal-label">地點連結或店名</label>
             <div class="rb-modal-input-flex lg-trough">
-              <input id="inputSmartLocation" type="text" required oninput="handleSmartLocationInput(this.value)" onpaste="handleSmartLocationPaste(event)"
+              <input id="inputSmartLocation" type="text" required autocapitalize="none" autocorrect="off" enterkeyhint="search" oninput="handleSmartLocationInput(this.value)" onpaste="handleSmartLocationPaste(event)"
                 placeholder="貼上 Google / Apple 地圖連結，或輸入店名"
                 class="rb-input-inline" />
               <button type="button" id="modalPasteInlineBtn"
@@ -1009,7 +1019,7 @@
                 data-lg-picker="category" aria-haspopup="listbox" aria-expanded="false"
                 class="rb-btn rb-lg-picker-trigger lg-btn-light-subtle">
                 <span class="inline-flex items-center gap-1.5 min-w-0 truncate">
-                  <span id="categoryPickerIcon" class="inline-flex items-center justify-center shrink-0 text-[var(--accent-primary)]"></span>
+                  <span id="categoryPickerIcon" class="inline-flex items-center justify-center w-3.5 h-3.5 shrink-0 text-[var(--accent-primary)]"></span>
                   <span id="categoryPickerLabel" class="truncate">景點玩樂</span>
                 </span>
                 <svg class="rb-picker-chevron w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6" /></svg>
@@ -1117,7 +1127,7 @@
                     <div>
                       <label for="inputRating" class="block text-[11.5px] font-semibold text-latte mb-1">Google 星等</label>
                       <div class="rb-modal-input-box">
-                        <input id="inputRating" type="text" maxlength="10" oninput="renderModalResolvedPreview()"
+                        <input id="inputRating" type="text" inputmode="decimal" maxlength="10" oninput="renderModalResolvedPreview()"
                           placeholder="例：4.6"
                           class="rb-input w-full h-9 px-3 text-xs text-cocoa" />
                       </div>
@@ -1125,7 +1135,7 @@
                     <div>
                       <label for="inputReviewCount" class="block text-[11.5px] font-semibold text-latte mb-1">評論數</label>
                       <div class="rb-modal-input-box">
-                        <input id="inputReviewCount" type="text" maxlength="15" placeholder="例：1,280"
+                        <input id="inputReviewCount" type="text" inputmode="numeric" maxlength="15" placeholder="例：1,280"
                           class="rb-input w-full h-9 px-3 text-xs text-cocoa" />
                       </div>
                     </div>

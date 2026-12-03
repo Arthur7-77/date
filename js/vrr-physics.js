@@ -456,7 +456,8 @@ export function createSpringDriver(defaults) {
 
   return {
     start,
-    stop
+    stop,
+    isActive: () => active
   };
 }
 
@@ -493,9 +494,9 @@ export function playMicroMotion(kind, target, opts) {
     const startY = dir < 0 ? 7 : -7;
     cancelAnims(target);
     target.animate([
-      { opacity: 0, transform: `translate3d(0, ${startY}px, 0) scale(0.92)` },
+      { opacity: 0, transform: `translate3d(0, ${startY}px, 0) scale(0.94)` },
       { opacity: 1, transform: 'translate3d(0, 0, 0) scale(1)' }
-    ], { duration: 360, easing: 'cubic-bezier(0.26, 1.16, 0.42, 1)', fill: 'none' });
+    ], { duration: 220, easing: 'cubic-bezier(0.23, 1, 0.32, 1)', fill: 'none' });
     return;
   }
 
@@ -504,9 +505,8 @@ export function playMicroMotion(kind, target, opts) {
     cancelAnims(target);
     target.animate([
       { transform: 'scale(0.96)' },
-      { transform: 'scale(1.02)' },
       { transform: 'scale(1)' }
-    ], { duration: 280, easing: 'cubic-bezier(0.26, 1.16, 0.42, 1)', fill: 'none' });
+    ], { duration: 180, easing: 'cubic-bezier(0.23, 1, 0.32, 1)', fill: 'none' });
     return;
   }
 
@@ -525,14 +525,14 @@ export function playMicroMotion(kind, target, opts) {
 
     if (isOn) {
       if (iconEl && typeof iconEl.animate === 'function') {
-        // 內核圖示保留清脆 12ms 微延遲彈性回饋
+        // 內核圖示與震動同幀啟動（delay: 0），消除觸覺與視覺時間差
         if (checkPathEl) {
           // 已納入圓形打勾彈性變形（scale: 0.6 -> 1.2 -> 1）
           iconEl.animate([
             { transform: 'scale(0.6)', offset: 0, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' },
             { transform: 'scale(1.2)', offset: 0.45, easing: 'cubic-bezier(0.33, 0, 0.2, 1)' },
             { transform: 'scale(1)', offset: 1 }
-          ], { duration: 280, delay: 12, fill: 'backwards' });
+          ], { duration: 260, delay: 0, fill: 'backwards' });
         } else {
           // 想去愛心 Spring 彈跳（scale: 1 -> 0.72 -> 1.28 -> 0.96 -> 1）
           iconEl.animate([
@@ -541,7 +541,7 @@ export function playMicroMotion(kind, target, opts) {
             { transform: 'scale(1.28)', offset: 0.52, easing: 'cubic-bezier(0.33, 0, 0.2, 1)' },
             { transform: 'scale(0.96)', offset: 0.78, easing: 'cubic-bezier(0.25, 1, 0.5, 1)' },
             { transform: 'scale(1)', offset: 1 }
-          ], { duration: 380, delay: 12, fill: 'backwards' });
+          ], { duration: 300, delay: 0, fill: 'backwards' });
         }
       }
       if (btnEl && typeof btnEl.animate === 'function') {
@@ -601,15 +601,22 @@ export function runFlipTransition(rowMap, firstTopMap, options) {
   const opts = options || {};
   const primaryId = opts.primaryId || null;
   const direction = Number(opts.direction) || 0;
-  let animatedCount = 0;
 
+  // 第一階段：批次讀取所有最終位置，避免讀寫交錯造成 N 次強制重排
+  const pendingMoves = [];
   rowMap.forEach((rowEl, id) => {
     const oldTop = firstTopMap.get(id);
     if (!rowEl || typeof oldTop !== 'number' || typeof rowEl.animate !== 'function') return;
     const newTop = rowEl.getBoundingClientRect().top;
     const dy = oldTop - newTop;
     if (Math.abs(dy) <= 0.5) return;
+    pendingMoves.push({ rowEl, id, dy });
+  });
 
+  if (pendingMoves.length === 0) return 0;
+
+  // 第二階段：批次寫入樣式並啟動純 GPU WAAPI 位移
+  pendingMoves.forEach(({ rowEl, id, dy }) => {
     if (typeof rowEl.getAnimations === 'function') {
       rowEl.getAnimations().forEach((a) => a.cancel());
     }
@@ -627,7 +634,7 @@ export function runFlipTransition(rowMap, firstTopMap, options) {
     const anim = rowEl.animate([
       { transform: `translate3d(0, ${dy.toFixed(1)}px, 0)` },
       { transform: 'translate3d(0, 0, 0)' }
-    ], { duration: 380, easing: 'cubic-bezier(0.22, 1, 0.36, 1)', fill: 'none' });
+    ], { duration: 300, easing: 'cubic-bezier(0.23, 1, 0.32, 1)', fill: 'none' });
 
     const cleanup = () => {
       rowEl.style.position = '';
@@ -636,23 +643,26 @@ export function runFlipTransition(rowMap, firstTopMap, options) {
     };
     anim.onfinish = cleanup;
     anim.oncancel = cleanup;
-    animatedCount++;
   });
 
-  return animatedCount;
+  return pendingMoves.length;
 }
 
 // ============================================================
 // 統一雙平台克制分級震動引擎（LIQUID_GLASS.md 鐵律四）
-// Android 克制衰減微脈衝 ＋ iOS 17.4+ 原生 <input switch> 同步手勢 Taptic
+// Android 線性馬達克制脈衝 ＋ iOS 17.4+ 原生 <input switch> 同步手勢 Taptic
 // ============================================================
 const HAPTIC_PATTERNS = Object.freeze({
   tick: [6],
+  tap: [8],
+  damped: [8],
   snap: [10],
-  damped: [9, 24, 5],
-  confirm: [12, 28, 15],
-  longPress: [10]
+  longPress: [10],
+  confirm: [10, 26, 14],
+  warning: [10, 24, 10]
 });
+
+const IS_IOS_DEVICE = typeof navigator !== 'undefined' && /iPhone|iPad|iPod/i.test(navigator.userAgent || '');
 
 let iosHapticLabelEl = null;
 let lastHapticTs = 0;
@@ -666,6 +676,10 @@ function ensureIosHapticBridge() {
     wrap.id = '__iosTapticBridge';
     wrap.setAttribute('aria-hidden', 'true');
     wrap.style.cssText = 'position:fixed;top:-9999px;left:-9999px;width:1px;height:1px;opacity:0;overflow:hidden;pointer-events:none;z-index:-1;';
+    // 阻斷合成 click 冒泡至 document（不 preventDefault，確保 iOS Taptic 正常觸發且不誤關氣泡／彈窗）
+    wrap.addEventListener('click', (e) => {
+      e.stopPropagation();
+    });
     const inp = document.createElement('input');
     inp.type = 'checkbox';
     inp.id = 'haptic-switch';
@@ -685,16 +699,16 @@ function ensureIosHapticBridge() {
 }
 
 export function triggerHaptic(pattern = 'tick', options = null) {
+  if (typeof document !== 'undefined' && document.hidden) return false;
   const key = Object.prototype.hasOwnProperty.call(HAPTIC_PATTERNS, pattern) ? pattern : 'tick';
   const syncGesture = !options || options.syncGesture !== false;
   const now = typeof performance !== 'undefined' ? performance.now() : Date.now();
-  const minGap = key === 'tick' ? 16 : 24;
+  // iOS 連續刻度略放寬間距（30ms）保持錶冠顆粒感不糊成一團；Android 維持 16ms
+  const minGap = key === 'tick' ? (IS_IOS_DEVICE ? 30 : 16) : 24;
   if (now - lastHapticTs < minGap) return false;
   lastHapticTs = now;
 
-  const ua = (typeof navigator !== 'undefined' && navigator.userAgent) || '';
-  const isIOS = /iPhone|iPad|iPod/i.test(ua);
-  if (!isIOS && typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
+  if (!IS_IOS_DEVICE && typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
     try {
       navigator.vibrate(HAPTIC_PATTERNS[key]);
       return true;
@@ -703,7 +717,7 @@ export function triggerHaptic(pattern = 'tick', options = null) {
 
   // iOS Safari / iPhone 15 Pro 原生 Taptic Engine 輕震橋接：
   // 嚴格限定於同步手勢事件內（pointerdown / pointermove / pointerup / click）呼叫，禁止於 setTimeout 內觸發
-  if (isIOS && syncGesture) {
+  if (IS_IOS_DEVICE && syncGesture) {
     const lbl = ensureIosHapticBridge();
     if (lbl && typeof lbl.click === 'function') {
       try {

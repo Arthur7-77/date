@@ -234,21 +234,58 @@ body.is-memory-mode {
   --shadow-accent: inset 0 1.2px 0 rgba(255, 255, 255, 0.42), 0 6px 18px rgba(196, 127, 53, 0.26);
 }
 
+/* Plus Jakarta Sans 度量對齊 Fallback，降低慢速網路字體切換 CLS */
+@font-face {
+  font-family: 'Plus Jakarta Sans Fallback';
+  src: local('-apple-system'), local('BlinkMacSystemFont'), local('Segoe UI'), local('Roboto'), local('Arial');
+  size-adjust: 103%;
+  ascent-override: 96%;
+  descent-override: 24%;
+  line-gap-override: 0%;
+}
+
 /* 全域基礎設定 */
 html {
-  overscroll-behavior-y: contain;
+  overscroll-behavior: none;
+  -webkit-text-size-adjust: 100%;
+  -webkit-tap-highlight-color: transparent;
 }
 
 body {
   min-height: 100vh;
-  font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, 'PingFang TC', 'Noto Sans TC', sans-serif;
+  min-height: 100dvh;
+  font-family: 'Plus Jakarta Sans', 'Plus Jakarta Sans Fallback', -apple-system, BlinkMacSystemFont, 'PingFang TC', 'Noto Sans TC', sans-serif;
+  font-optical-sizing: auto;
   font-variant-numeric: tabular-nums;
   background-color: var(--bg-canvas);
   color: var(--ink-primary);
-  overscroll-behavior-y: contain;
+  overscroll-behavior: none;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
   -webkit-tap-highlight-color: transparent;
+}
+
+/* 行動端原生觸控基礎契約：消除雙擊縮放延遲與長按預覽誤觸（內文／地址仍保持可選取） */
+button,
+a,
+[role="button"],
+.rb-btn {
+  touch-action: manipulation;
+}
+button,
+[role="button"],
+.rb-btn {
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
+
+/* 全站統一鍵盤焦點指示（僅鍵盤／輔助裝置顯示，不干擾滑鼠與觸控點擊） */
+:where(button, a, [role="button"], [tabindex="0"], input, textarea):focus-visible {
+  outline: 2px solid var(--accent-primary);
+  outline-offset: 2px;
+}
+body.is-memory-mode :where(button, a, [role="button"], [tabindex="0"], input, textarea):focus-visible {
+  outline-color: #C47F35;
 }
 
 /* 精簡捲軸 */

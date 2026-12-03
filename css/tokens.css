@@ -28,6 +28,11 @@
   --lg-coral-end: #E63B57;
   --lg-obsidian-start: rgba(38, 45, 58, 0.88);
   --lg-obsidian-end: rgba(20, 25, 36, 0.92);
+
+  /* 統一動效曲線基準（Emil Design Eng / Apple Fluid） */
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  --ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
+  --ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);
   --lg-emerald: #10B981;
   --lg-amber: #F59E0B;
 

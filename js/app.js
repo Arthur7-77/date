@@ -96,23 +96,9 @@ function handleMobileSheetScrimClick() {
 function handleMobileTabButtonClick(pane) {
   if (sheetController) sheetController.handleTabClick(pane);
 }
-function playCardTapFeedback(spotId) {
-  const cardEl = document.querySelector(`#spotList [data-spot-id="${spotId}"] .rb-spot-card`);
-  if (!cardEl || typeof cardEl.animate !== 'function') return;
-  cardEl.getAnimations().forEach(a => a.cancel());
-  cardEl.animate(
-    [
-      { transform: 'scale(1)' },
-      { transform: 'scale(0.98)', offset: 0.42 },
-      { transform: 'scale(1)' }
-    ],
-    { duration: 180, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' }
-  );
-}
 
 function openSpotDetailFromList(spotId) {
   if (!state.spots.some(s => s.id === spotId)) return;
-  playCardTapFeedback(spotId);
   if (state.selectedId !== spotId) previewWeeklyDrawerOpen = false;
   state.selectedId = spotId;
   renderSpotList();
@@ -4551,14 +4537,15 @@ function updateMobileSheetSummary() {
 
     function renderPreviewWeeklyDrawer(spot) {
       const drawer = document.getElementById('previewWeeklyHoursDrawer');
-      if (!drawer) return;
+      const inner = document.getElementById('previewWeeklyHoursInner') || drawer;
+      if (!drawer || !inner) return;
       const hasWeekly = spot && spot.weeklyHours && hasWeeklyHoursData(spot.weeklyHours);
       if (!previewWeeklyDrawerOpen || !hasWeekly) {
-        drawer.classList.add('hidden');
-        drawer.replaceChildren();
+        drawer.classList.remove('is-open');
+        drawer.setAttribute('aria-hidden', 'true');
         return;
       }
-      drawer.innerHTML = `
+      inner.innerHTML = `
         <div class="flex items-center justify-between mb-1.5">
           <span class="text-[11px] font-semibold text-[var(--ink-secondary)]">一週完整營業時間</span>
           <button type="button" onclick="togglePreviewWeeklyHours()" class="text-[11px] text-[var(--accent-primary)] font-semibold cursor-pointer inline-flex items-center gap-0.5">
@@ -4567,7 +4554,8 @@ function updateMobileSheetSummary() {
         </div>
         <div class="grid grid-cols-1 sm:grid-cols-2 gap-x-3 gap-y-0.5">${buildWeeklyHoursRowsHtml(spot.weeklyHours)}</div>
       `;
-      drawer.classList.remove('hidden');
+      drawer.setAttribute('aria-hidden', 'false');
+      drawer.classList.add('is-open');
     }
 
     function applyScheduleResultToModal(scheduleResult, forceOverwrite) {
@@ -7409,7 +7397,7 @@ function updateMobileSheetSummary() {
       if (optimizeBtn) {
         optimizeBtn.disabled = !canOptimize;
         optimizeBtn.className = !canOptimize
-          ? 'rb-btn h-9 px-3 rounded-full bg-[var(--bg-recessed)] text-[var(--ink-muted)] border border-transparent text-xs font-semibold cursor-not-allowed flex items-center gap-1.5 shrink-0'
+          ? 'rb-btn h-9 px-3.5 rounded-full bg-[var(--bg-recessed)] text-[var(--ink-muted)] border border-transparent text-xs font-semibold cursor-not-allowed flex items-center gap-1.5 shrink-0'
           : 'rb-btn rb-btn-secondary h-9 px-3.5 rounded-full text-[var(--ink-primary)] text-xs font-semibold cursor-pointer flex items-center gap-1.5 shrink-0';
       }
       if (mobileOptimizeBtn) {
@@ -8304,11 +8292,9 @@ function updateMobileSheetSummary() {
         } else {
           commentList.innerHTML = comments.map((c, cIdx) => {
             const isMine = c.author === state.nickname;
-            const shouldEnterComment = !sameSpotAsLast || cIdx >= prevCommentCount;
-            const enterCls = shouldEnterComment ? 'rb-card-enter' : '';
-            const staggerVal = !sameSpotAsLast ? Math.min(cIdx, 5) : 0;
+            const isNewlyAppended = sameSpotAsLast && cIdx >= prevCommentCount;
             return `
-              <div style="--stagger-index:${staggerVal}" class="${enterCls} flex flex-col ${isMine ? 'items-end' : 'items-start'}">
+              <div ${isNewlyAppended ? 'data-comment-new="1"' : ''} class="flex flex-col ${isMine ? 'items-end' : 'items-start'}">
                 <div class="max-w-[85%] rounded-2xl px-3.5 py-2 shadow-2xs ${
                   isMine
                     ? 'bg-gradient-to-br from-roseTea to-roseDeep text-white rounded-br-sm'
@@ -8323,6 +8309,21 @@ function updateMobileSheetSummary() {
               </div>
             `;
           }).join('');
+          if (sameSpotAsLast && comments.length > prevCommentCount) {
+            const reduced = prefersReducedMotion();
+            commentList.querySelectorAll('[data-comment-new="1"]').forEach((el) => {
+              if (typeof el.animate !== 'function') return;
+              el.animate(
+                reduced
+                  ? [{ opacity: 0 }, { opacity: 1 }]
+                  : [
+                      { opacity: 0, transform: 'translate3d(0, 8px, 0) scale(0.97)' },
+                      { opacity: 1, transform: 'translate3d(0, 0, 0) scale(1)' }
+                    ],
+                { duration: reduced ? 150 : 200, easing: 'cubic-bezier(0.23, 1, 0.32, 1)', fill: 'none' }
+              );
+            });
+          }
           commentList.scrollTop = commentList.scrollHeight;
         }
       }
@@ -8955,8 +8956,9 @@ function updateMobileSheetSummary() {
       container.addEventListener('wheel', cancelActiveMapCamera, { passive: true, capture: true });
     }
 
-    // 選中目標圖釘微彈呼應（scale 1.18 -> 1.32 -> 1.18）
+    // 選中目標圖釘微彈呼應（scale 1.18 -> 1.32 -> 1.18，尊重 prefersReducedMotion）
     function bounceSelectedMapPin() {
+      if (prefersReducedMotion()) return;
       const pin = document.querySelector('#interactiveMap .pin-badge.is-selected');
       if (!pin || typeof pin.animate !== 'function') return;
       pin.getAnimations().forEach(a => a.cancel());
@@ -8966,7 +8968,7 @@ function updateMobileSheetSummary() {
           { transform: 'scale(1.32)', offset: 0.42 },
           { transform: 'scale(1.18)' }
         ],
-        { duration: 360, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' }
+        { duration: 240, easing: 'cubic-bezier(0.23, 1, 0.32, 1)' }
       );
     }
 
@@ -9394,7 +9396,10 @@ function updateMobileSheetSummary() {
     }
 
     function toggleSpotCheck(id) {
-      if (isMemoryReadOnly()) return;
+      if (isMemoryReadOnly()) {
+        triggerHaptic('warning');
+        return;
+      }
       const spot = state.spots.find(s => s.id === id);
       if (!spot) return;
       captureReorderFlip(id, 0);
@@ -9432,20 +9437,11 @@ function updateMobileSheetSummary() {
       );
     }
 
-    function triggerVoteSpecularSweep(btnEl) {
-      if (!btnEl || prefersReducedMotion()) return;
-      btnEl.classList.remove('is-specular-sweeping');
-      void btnEl.offsetWidth;
-      btnEl.classList.add('is-specular-sweeping');
-      if (btnEl.__specularSweepTimer) clearTimeout(btnEl.__specularSweepTimer);
-      btnEl.__specularSweepTimer = setTimeout(() => {
-        btnEl.classList.remove('is-specular-sweeping');
-        btnEl.__specularSweepTimer = null;
-      }, 460);
-    }
-
     function toggleVote(id) {
-      if (isMemoryReadOnly()) return;
+      if (isMemoryReadOnly()) {
+        triggerHaptic('warning');
+        return;
+      }
       const spot = state.spots.find(s => s.id === id);
       if (!spot) return;
 
@@ -9497,10 +9493,6 @@ function updateMobileSheetSummary() {
       const detailHeartSvg = detailVoteBtn ? document.getElementById('menuVoteSvg') : null;
       playMicroMotion('toggle', cardVoteBtn, { iconEl: cardHeartSvg, isOn: added, colorVar: 'var(--accent-primary)', checkPathEl: null });
       playMicroMotion('toggle', detailVoteBtn, { iconEl: detailHeartSvg, isOn: added, colorVar: 'var(--accent-primary)', checkPathEl: null });
-      if (added) {
-        triggerVoteSpecularSweep(detailVoteBtn);
-        triggerVoteSpecularSweep(cardVoteBtn);
-      }
       const detailVoteSlot = detailVoteBtn ? document.getElementById('menuVoteVotersInline') : null;
       if (detailVoteSlot) animateVoteCountOdometer(detailVoteSlot, added ? 1 : -1);
     }
@@ -10244,6 +10236,10 @@ function updateMobileSheetSummary() {
       const archived = isTripMemoryArchived(state.plannedDate);
       const readOnly = archived && !state.memoryEditUnlocked;
       document.body.classList.toggle('is-memory-mode', readOnly);
+      const themeMeta = document.querySelector('meta[name="theme-color"]');
+      if (themeMeta) {
+        themeMeta.setAttribute('content', readOnly ? '#F3ECE1' : '#E9EDF2');
+      }
 
       const unlockWrap = document.getElementById('memoryUnlockWrap');
       const unlockBtn = document.getElementById('memoryUnlockBtn');
@@ -11601,10 +11597,10 @@ function updateMobileSheetSummary() {
           from: s.floatCenter,
           to: target,
           velocity: vy,
-          onHighFreq: (v) => {
+          onHighFreq: (v, vel) => {
             if (session !== s) return;
             setFloatCenter(s, v);
-            if (!landed && Math.abs(v - target) < LAND_SNAP_PX) land();
+            if (!landed && Math.abs(v - target) < LAND_SNAP_PX && Math.abs(vel) < 120) land();
           },
           onSettle: land
         });
@@ -11904,6 +11900,11 @@ function updateMobileSheetSummary() {
       closeAllCustomDropdowns(key);
       const headerEl = document.getElementById('appHeader');
       const headerRect = headerEl ? headerEl.getBoundingClientRect() : null;
+      const btnRect = btn.getBoundingClientRect();
+      const menuW = Math.min(Math.max(200, window.innerWidth - 32), 304);
+      const menuLeft = (window.innerWidth - menuW) / 2;
+      const originX = Math.round(Math.max(18, Math.min(menuW - 18, (btnRect.left + btnRect.width / 2) - menuLeft)));
+      menu.style.transformOrigin = `${originX}px top`;
       menu.style.top = `${Math.round((headerRect && headerRect.bottom > 0 ? headerRect.bottom : 72) + 8)}px`;
       btn.setAttribute('aria-expanded', 'true');
       menu.style.transform = '';
@@ -13109,63 +13110,20 @@ function updateMobileSheetSummary() {
 
     function initUnifiedMotionEngine() {
       initPinchZoomGuard();
-      // 1. 桌機滑鼠微光追蹤（僅限 mouse 指標）
-      let spotlightRaf = 0;
-      document.addEventListener('pointermove', (e) => {
-        if (e.pointerType !== 'mouse') return;
-        const card = e.target && typeof e.target.closest === 'function' ? e.target.closest('.rb-spotlight') : null;
-        if (!card) return;
-        const clientX = e.clientX;
-        const clientY = e.clientY;
-        if (spotlightRaf) cancelAnimationFrame(spotlightRaf);
-        spotlightRaf = requestAnimationFrame(() => {
-          const rect = card.getBoundingClientRect();
-          card.style.setProperty('--spot-x', `${(clientX - rect.left).toFixed(1)}px`);
-          card.style.setProperty('--spot-y', `${(clientY - rect.top).toFixed(1)}px`);
-        });
-      }, { passive: true });
 
-      // 2. 指尖徑向光暈（Touch Glow：pointerdown 座標微弱光暈）＋ 光感按鈕微彈回饋
-      const touchGlowTimers = new WeakMap();
-      document.addEventListener('pointerdown', (e) => {
-        if (prefersReducedMotion()) return;
-        const el = e.target && typeof e.target.closest === 'function'
-          ? e.target.closest('.rb-btn:not(:disabled), .rb-spot-card')
-          : null;
-        if (!el) return;
-        const rect = el.getBoundingClientRect();
-        if (rect.width <= 0 || rect.height <= 0) return;
-        el.style.setProperty('--glow-x', `${(e.clientX - rect.left).toFixed(1)}px`);
-        el.style.setProperty('--glow-y', `${(e.clientY - rect.top).toFixed(1)}px`);
-        el.classList.add('is-touch-glow');
-        const oldT = touchGlowTimers.get(el);
-        if (oldT) clearTimeout(oldT);
-        const t = setTimeout(() => {
-          el.classList.remove('is-touch-glow');
-          touchGlowTimers.delete(el);
-        }, 260);
-        touchGlowTimers.set(el, t);
-      }, { passive: true });
-
-      document.addEventListener('pointerup', (e) => {
-        const btn = e.target && typeof e.target.closest === 'function'
-          ? e.target.closest('#microCardMapLinksRow > a, #microCardDialBtn')
-          : null;
-        if (!btn || btn.disabled) return;
-        playMicroMotion('optical-release', btn);
-      }, { passive: true });
-
-      // 3. 頂部氣泡四重收合引導之一：支援輕輕往上撥即彈性收回
+      // 3. 頂部氣泡四重收合引導之一：支援輕輕往上撥即彈性收回（拖曳期停用 CSS transition 確保 1:1 跟手＋支援速度門檻）
       Object.values(CUSTOM_DROPDOWNS).forEach((cfg) => {
         const menuEl = document.getElementById(cfg.menu);
         if (!menuEl) return;
         let popStartY = 0;
+        let popStartTs = 0;
         let popTracking = false;
         let popDy = 0;
         menuEl.addEventListener('touchstart', (e) => {
           if (!menuEl.classList.contains('is-open') || !e.touches || e.touches.length !== 1) return;
           if (e.target && typeof e.target.closest === 'function' && e.target.closest('input, textarea, select')) return;
           popStartY = e.touches[0].clientY;
+          popStartTs = performance.now();
           popDy = 0;
           popTracking = true;
         }, { passive: true });
@@ -13177,17 +13135,22 @@ function updateMobileSheetSummary() {
             const scroller = e.target && typeof e.target.closest === 'function' ? e.target.closest('.rb-cabinet-list, #dateHoursPopoverList') : null;
             if (scroller && scroller.scrollHeight > scroller.clientHeight + 2 && scroller.scrollTop + scroller.clientHeight < scroller.scrollHeight - 2) {
               popTracking = false;
+              menuEl.classList.remove('is-swiping');
               return;
             }
             popDy = dy;
+            menuEl.classList.add('is-swiping');
             menuEl.style.transform = `translate3d(-50%, ${Math.max(-28, dy * 0.45).toFixed(1)}px, 0) scale(0.99)`;
           }
         }, { passive: true });
         const finishPopSwipe = () => {
           if (!popTracking) return;
           popTracking = false;
+          const elapsed = Math.max(16, performance.now() - popStartTs);
+          const velocityUp = Math.abs(popDy) / elapsed;
+          menuEl.classList.remove('is-swiping');
           menuEl.style.transform = '';
-          if (popDy < -24) {
+          if (popDy < -24 || (popDy < -10 && velocityUp > 0.11)) {
             closeAllCustomDropdowns();
           }
           popDy = 0;
