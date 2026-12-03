@@ -148,10 +148,6 @@
             <span id="backendDot" class="w-1.5 h-1.5 rounded-full bg-[var(--status-ok-dot)] shrink-0"></span>
             <span id="backendBtnLabel">重新連線</span>
           </button>
-          <button type="button" onclick="closeAllCustomDropdowns()" aria-label="關閉行程櫃"
-            class="rb-btn rb-ghost-icon-btn w-7 h-7 shrink-0">
-            <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18" /><path d="m6 6 12 12" /></svg>
-          </button>
         </div>
       </div>
 
@@ -199,61 +195,56 @@
       </div>
     </div>
 
-    <!-- 氣泡 ②：約會日曆選擇器（操作型：不自動消失） -->
+    <!-- 氣泡 ②：約會日曆選擇器（對標 iOS 26 原生月曆：左標題右無框箭頭、智慧去重快捷列、40px 純圓觸控格） -->
     <div id="datePickerDropdownMenu" role="dialog" aria-label="選擇約會日曆"
-      class="rb-dropdown-panel rb-header-popover p-3 space-y-2 text-[var(--ink-primary)]">
-      <div class="flex items-center justify-between gap-1.5 pb-1 border-b border-[var(--border-hairline)]">
+      class="rb-dropdown-panel rb-header-popover p-3.5 space-y-2.5 text-[var(--ink-primary)]">
+      <div class="flex items-center justify-between gap-2">
+        <span id="calendarMonthLabel" class="inline-block font-bold text-[15px] text-[var(--ink-primary)] tracking-[-0.02em] whitespace-nowrap pl-1">2026 年 12 月</span>
         <div class="flex items-center gap-1">
           <button type="button" onclick="shiftCalendarMonth(-1)" aria-label="上個月"
-            class="rb-btn rb-btn-secondary w-7 h-7 rounded-[8px] text-cocoa font-bold text-xs flex items-center justify-center cursor-pointer">
-            <svg class="w-3.5 h-3.5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 18-6-6 6-6" /></svg>
+            class="rb-btn rb-ghost-icon-btn w-8 h-8 rounded-full text-[var(--ink-secondary)] flex items-center justify-center cursor-pointer">
+            <svg class="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 18-6-6 6-6" /></svg>
           </button>
-          <span id="calendarMonthLabel" class="inline-block font-bold text-xs text-cocoa tracking-tight whitespace-nowrap px-1.5">2026 年 11 月</span>
           <button type="button" onclick="shiftCalendarMonth(1)" aria-label="下個月"
-            class="rb-btn rb-btn-secondary w-7 h-7 rounded-[8px] text-cocoa font-bold text-xs flex items-center justify-center cursor-pointer">
-            <svg class="w-3.5 h-3.5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 18 6-6-6-6" /></svg>
+            class="rb-btn rb-ghost-icon-btn w-8 h-8 rounded-full text-[var(--ink-secondary)] flex items-center justify-center cursor-pointer">
+            <svg class="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 18 6-6-6-6" /></svg>
           </button>
         </div>
-        <button type="button" onclick="closeAllCustomDropdowns()" aria-label="關閉日曆"
-          class="rb-btn rb-ghost-icon-btn w-7 h-7 shrink-0">
-          <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18" /><path d="m6 6 12 12" /></svg>
-        </button>
       </div>
 
-      <div class="rb-date-quick-group grid grid-cols-4 gap-1">
+      <div class="rb-date-quick-group flex items-center gap-1.5">
         <button type="button" data-quick-date="today" onclick="setQuickPlannedDate('today'); closeAllCustomDropdowns();"
-          class="quick-date-btn rb-btn rb-btn-ghost h-6 px-1 rounded-[6px] text-[10px] font-semibold text-cocoa cursor-pointer text-center">
+          class="quick-date-btn flex-1 h-7 px-2 rounded-full text-[11.5px] font-semibold cursor-pointer text-center">
           今天
         </button>
         <button type="button" data-quick-date="tomorrow" onclick="setQuickPlannedDate('tomorrow'); closeAllCustomDropdowns();"
-          class="quick-date-btn rb-btn rb-btn-ghost h-6 px-1 rounded-[6px] text-[10px] font-semibold text-cocoa cursor-pointer text-center">
+          class="quick-date-btn flex-1 h-7 px-2 rounded-full text-[11.5px] font-semibold cursor-pointer text-center">
           明天
         </button>
         <button type="button" data-quick-date="sat" onclick="setQuickPlannedDate('sat'); closeAllCustomDropdowns();"
-          class="quick-date-btn rb-btn rb-btn-ghost h-6 px-1 rounded-[6px] text-[10px] font-semibold text-roseDeep cursor-pointer text-center">
+          class="quick-date-btn flex-1 h-7 px-2 rounded-full text-[11.5px] font-semibold cursor-pointer text-center">
           週六
         </button>
         <button type="button" data-quick-date="sun" onclick="setQuickPlannedDate('sun'); closeAllCustomDropdowns();"
-          class="quick-date-btn rb-btn rb-btn-ghost h-6 px-1 rounded-[6px] text-[10px] font-semibold text-roseDeep cursor-pointer text-center">
+          class="quick-date-btn flex-1 h-7 px-2 rounded-full text-[11.5px] font-semibold cursor-pointer text-center">
           週日
         </button>
       </div>
 
-      <div class="grid grid-cols-7 gap-0.5 text-center text-[10px] font-semibold">
-        <span class="text-roseDeep">日</span>
-        <span class="text-latte">一</span>
-        <span class="text-latte">二</span>
-        <span class="text-latte">三</span>
-        <span class="text-latte">四</span>
-        <span class="text-latte">五</span>
-        <span class="text-roseDeep">六</span>
+      <div class="grid grid-cols-7 gap-0.5 text-center text-[11px] font-semibold text-[var(--ink-l4)] pt-0.5">
+        <span>日</span>
+        <span>一</span>
+        <span>二</span>
+        <span>三</span>
+        <span>四</span>
+        <span>五</span>
+        <span>六</span>
       </div>
 
-      <div id="calendarDaysGrid" class="grid grid-cols-7 gap-0.5"></div>
+      <div id="calendarDaysGrid" class="grid grid-cols-7 gap-y-0.5"></div>
 
-      <div class="pt-2 border-t border-[var(--border-hairline)] flex items-center justify-start gap-3 text-[10.5px] text-[var(--ink-secondary)]">
-        <span class="inline-flex items-center gap-1"><span class="w-1.5 h-1.5 rounded-full bg-roseTea inline-block"></span>今日</span>
-        <span class="inline-flex items-center gap-1"><span class="w-1.5 h-1.5 rounded-full bg-amber-500 inline-block"></span>含公休</span>
+      <div id="calendarLegendRow" class="hidden pt-2 border-t border-[var(--border-hairline)] flex items-center justify-start gap-3 text-[11px] text-[var(--ink-secondary)]">
+        <span class="inline-flex items-center gap-1.5"><span class="w-1.5 h-1.5 rounded-full bg-amber-500 inline-block"></span>黃點代表當日有已勾選站點公休</span>
       </div>
     </div>
 
@@ -263,14 +254,10 @@
       <div class="flex items-center justify-between gap-2 pb-2 border-b border-[var(--border-hairline)]">
         <div class="flex items-center gap-2 min-w-0">
           <span id="dateHoursPopoverDot" class="w-2.5 h-2.5 rounded-full bg-[var(--status-ok-dot)] shrink-0"></span>
-          <span id="dateHoursPopoverTitle" class="text-xs sm:text-sm font-bold text-[var(--ink-primary)] tracking-tight truncate">當日營業狀態</span>
+          <span id="dateHoursPopoverTitle" class="text-[13px] font-bold text-[var(--ink-primary)] tracking-tight truncate">當日營業狀態</span>
         </div>
-        <button type="button" onclick="closeAllCustomDropdowns()" aria-label="關閉狀態視窗"
-          class="rb-btn rb-ghost-icon-btn w-7 h-7 shrink-0">
-          <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18" /><path d="m6 6 12 12" /></svg>
-        </button>
       </div>
-      <p id="dateHoursPopoverSummary" class="text-[11.5px] font-medium text-[var(--ink-secondary)] leading-relaxed px-0.5"></p>
+      <p id="dateHoursPopoverSummary" class="hidden text-[11.5px] font-medium text-[var(--ink-secondary)] leading-relaxed px-0.5"></p>
       <div id="dateHoursPopoverList" class="space-y-1.5 max-h-48 overflow-y-auto pr-0.5"></div>
     </div>
 
@@ -279,11 +266,7 @@
       class="rb-dropdown-panel rb-header-popover rb-role-popover-shell text-[var(--ink-primary)]">
       <div class="rb-role-popover-main">
         <div class="flex items-center justify-between gap-2 mb-2.5">
-          <p id="roleSwitcherHeading" class="text-xs font-bold text-[var(--ink-primary)] tracking-tight">切換共編角色</p>
-          <button type="button" onclick="closeAllCustomDropdowns()" aria-label="關閉角色切換"
-            class="rb-btn rb-ghost-icon-btn w-7 h-7 shrink-0">
-            <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18" /><path d="m6 6 12 12" /></svg>
-          </button>
+          <p id="roleSwitcherHeading" class="text-[13px] font-bold text-[var(--ink-primary)] tracking-tight">切換共編角色</p>
         </div>
         <div id="roleCardsGrid" class="rb-role-cards-grid"></div>
       </div>
@@ -913,6 +896,7 @@
   <!-- 新增 / 編輯地點彈窗（一屏三區 × 進階微調手風琴 × 固定黏底列，z-[60]） -->
   <div id="spotModal" class="rb-modal-backdrop fixed inset-0 items-center justify-center p-4 z-[60]" aria-hidden="true">
     <div class="rb-modal-panel rounded-[20px] max-w-md w-full">
+      <div class="rb-modal-grabber md:hidden" aria-hidden="true"></div>
       <!-- 固定頂部列（<= 48px，無 Emoji、無框圓形關閉鈕） -->
       <div class="rb-spot-modal-header">
         <h3 id="spotModalTitle" class="font-bold text-[15px] text-cocoa tracking-tight">新增地點</h3>

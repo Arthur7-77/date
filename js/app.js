@@ -15,6 +15,7 @@ import {
   createSpringDriver,
   createVelocityTracker,
   applyRubberBand,
+  projectMomentum,
   SNAPPY_SPRING,
   playMicroMotion,
   runFlipTransition,
@@ -5861,9 +5862,9 @@ function updateMobileSheetSummary() {
           : '點擊或按住滑動選取';
       }
 
-      // 智慧避讓與空間歸源：預設開於觸發鈕上方（底緣距鈕 8px），上方空間 < 選單高度 + 24px 則向下翻轉；
-      // transform-origin 對準觸發鈕中心，展開自鈕彈出、收合反向縮回原位
-      const GAP = 8;
+      // 智慧避讓與空間歸源：向上展開時保留 24px 間隙以完整避開觸發鈕上方的欄位標題文字（分類／插入順序）
+      const GAP_ABOVE = 24;
+      const GAP_BELOW = 8;
       const vw = window.innerWidth || 390;
       const vh = window.innerHeight || 844;
       const rect = triggerEl.getBoundingClientRect();
@@ -5878,14 +5879,15 @@ function updateMobileSheetSummary() {
 
       const spaceAbove = rect.top;
       const spaceBelow = vh - rect.bottom;
-      let openAbove = spaceAbove >= popH + 24;
+      let openAbove = spaceAbove >= popH + GAP_ABOVE + 16;
       if (!openAbove && spaceBelow < popH + 24 && spaceAbove > spaceBelow) openAbove = true;
-      const avail = (openAbove ? spaceAbove : spaceBelow) - GAP - 12;
+      const gap = openAbove ? GAP_ABOVE : GAP_BELOW;
+      const avail = (openAbove ? spaceAbove : spaceBelow) - gap - 12;
       if (popH > avail) {
         popover.style.maxHeight = `${Math.max(120, Math.floor(avail))}px`;
         popH = popover.offsetHeight;
       }
-      const top = openAbove ? rect.top - GAP - popH : rect.bottom + GAP;
+      const top = openAbove ? rect.top - gap - popH : rect.bottom + gap;
       const originX = rect.left + rect.width / 2 - left;
       const originY = rect.top + rect.height / 2 - top;
 
@@ -7190,15 +7192,22 @@ function updateMobileSheetSummary() {
       }
       if (weekdayBadge) weekdayBadge.textContent = `${info.weekdayLabel}・${info.relativeLabel}`;
 
-      // 同步快捷按鈕視覺高亮（內嵌日曆微膠囊精巧尺寸，採 Tier 2 深炭黑標記）
+      // 智慧去重快捷按鈕（例如週五時「明天」與「週六」為同一天，自動隱藏重複鍵）並採輕量柔底膠囊不與主月曆搶焦點
+      const seenQuickDates = new Set();
       document.querySelectorAll('.quick-date-btn').forEach((btn) => {
         const type = btn.getAttribute('data-quick-date');
-        const isMatch = type && getQuickPlannedDateString(type) === info.dateStr;
-        const isWeekendBtn = type === 'sat' || type === 'sun';
+        const targetStr = type ? getQuickPlannedDateString(type) : '';
+        if (!targetStr || seenQuickDates.has(targetStr)) {
+          btn.classList.add('hidden');
+          return;
+        }
+        seenQuickDates.add(targetStr);
+        btn.classList.remove('hidden');
+        const isMatch = targetStr === info.dateStr;
         if (isMatch) {
-          btn.className = 'quick-date-btn rb-btn rb-btn-ink h-6 px-1 rounded-[6px] text-[10px] font-bold cursor-pointer text-center';
+          btn.className = 'quick-date-btn rb-btn flex-1 h-7 px-2 rounded-full text-[11.5px] font-bold bg-[var(--accent-soft-bg)] text-[var(--accent-primary)] cursor-pointer text-center';
         } else {
-          btn.className = `quick-date-btn rb-btn rb-btn-ghost h-6 px-1 rounded-[6px] text-[10px] font-semibold ${isWeekendBtn ? 'text-[var(--accent-primary)]' : 'text-[var(--ink-primary)]'} cursor-pointer text-center`;
+          btn.className = 'quick-date-btn rb-btn flex-1 h-7 px-2 rounded-full text-[11.5px] font-semibold bg-[var(--lg-trough-bg)] text-[var(--ink-secondary)] cursor-pointer text-center';
         }
       });
 
@@ -7277,7 +7286,10 @@ function updateMobileSheetSummary() {
             : `${titleText}（點擊查看當日營業提示）`;
         }
         if (popTitle) popTitle.textContent = titleText;
-        if (popSummary) popSummary.textContent = summaryText;
+        if (popSummary) {
+          popSummary.textContent = summaryText;
+          popSummary.classList.toggle('hidden', checkedSpots.length > 0);
+        }
 
         if (popList) {
           if (checkedSpots.length === 0) {
@@ -7446,8 +7458,8 @@ function updateMobileSheetSummary() {
             ? `${Math.floor(totalMinutes / 60)} 小時 ${totalMinutes % 60} 分`
             : `${totalMinutes} 分鐘`;
           summaryBar.innerHTML = `
-            <span class="font-semibold text-[var(--ink-primary)] inline-flex items-center gap-1.5">${lucideIcon('route', 'w-3.5 h-3.5 shrink-0 text-[var(--accent-primary)]')}<span>${isMemoryReadOnly() ? `回憶紀錄 · 共 ${includedSpots.length} 站（${modeLabelMap[state.travelMode] || '大眾運輸'}）` : `已勾選 ${includedSpots.length} 站（${modeLabelMap[state.travelMode] || '大眾運輸'}）`}</span></span>
-            <span class="font-semibold text-[var(--ink-secondary)] tabular-nums">總距離約 ${totalKm.toFixed(1)} km · 移動約 ${totalTimeText}</span>
+            <span class="font-semibold text-[var(--ink-primary)] inline-flex items-center gap-1.5 whitespace-nowrap">${lucideIcon('route', 'w-3.5 h-3.5 shrink-0 text-[var(--accent-primary)]')}<span>${isMemoryReadOnly() ? `回憶 ${includedSpots.length} 站（${modeLabelMap[state.travelMode] || '大眾運輸'}）` : `已勾選 ${includedSpots.length} 站（${modeLabelMap[state.travelMode] || '大眾運輸'}）`}</span></span>
+            <span class="font-semibold text-[var(--ink-secondary)] tabular-nums whitespace-nowrap">約 ${totalKm.toFixed(1)} km · ${totalTimeText}</span>
           `;
           summaryBar.classList.remove('hidden');
         } else {
@@ -8285,12 +8297,16 @@ function updateMobileSheetSummary() {
           ? lucideIcon(previewWeeklyDrawerOpen ? 'chevron-up' : 'chevron-down', 'w-3 h-3 shrink-0 opacity-75')
           : '';
         if (dayHours) {
+          const isMiddayBreak = !formattedHours.isClosed && (String(formattedHours.text || '').match(/\d{1,2}:\d{2}\s*[-–—~～]\s*\d{1,2}:\d{2}/g) || []).length >= 2;
           if (formattedHours.isClosed) {
             hoursEl.innerHTML = `${lucideIcon('alert-triangle', 'w-3.5 h-3.5 shrink-0')}<span class="rb-hours-text-fade">${escapeHtml(formattedHours.text)}</span>${caretSvg}`;
             hoursEl.className = 'rb-btn rb-tint-coral px-2.5 py-1 rounded-full text-xs font-bold cursor-pointer text-left inline-flex items-center gap-1 min-w-0 max-w-full whitespace-nowrap tabular-nums';
-          } else {
+          } else if (isMiddayBreak) {
             hoursEl.innerHTML = `${lucideIcon('clock', 'w-3.5 h-3.5 shrink-0')}<span class="rb-hours-text-fade">${escapeHtml(formattedHours.text)}</span>${caretSvg}`;
             hoursEl.className = 'rb-btn rb-tint-amber px-2.5 py-1 rounded-full text-xs font-semibold cursor-pointer text-left inline-flex items-center gap-1 min-w-0 max-w-full whitespace-nowrap tabular-nums';
+          } else {
+            hoursEl.innerHTML = `${lucideIcon('clock', 'w-3.5 h-3.5 shrink-0 text-[var(--status-ok-dot)]')}<span class="rb-hours-text-fade">${escapeHtml(formattedHours.text)}</span>${caretSvg}`;
+            hoursEl.className = 'rb-btn rb-tint-hours-open px-2.5 py-1 rounded-full text-xs font-semibold cursor-pointer text-left inline-flex items-center gap-1 min-w-0 max-w-full whitespace-nowrap tabular-nums';
           }
         } else if (hoursFetchingInFlight.has(spot.id)) {
           hoursEl.innerHTML = `${lucideIcon('clock', 'w-3.5 h-3.5 shrink-0 text-[var(--ink-l3)]')}<span class="rb-hours-text-fade">營業時間讀取中...</span>`;
@@ -9509,7 +9525,8 @@ function updateMobileSheetSummary() {
         spot.lastVotedAt = 0;
       }
       delete spot.votedByMe;
-      triggerHaptic('damped');
+      const isMutualMatch = Boolean(added && spot.votes >= 2);
+      triggerHaptic(isMutualMatch ? 'confirm' : 'damped');
       renderAll();
       saveState();
       const escId = cssEscapeId(id);
@@ -9517,8 +9534,8 @@ function updateMobileSheetSummary() {
       const cardHeartSvg = cardVoteBtn ? cardVoteBtn.querySelector('.rb-toggle-svg') : null;
       const detailVoteBtn = state.selectedId === id ? document.getElementById('menuVoteBtn') : null;
       const detailHeartSvg = detailVoteBtn ? document.getElementById('menuVoteSvg') : null;
-      playMicroMotion('toggle', cardVoteBtn, { iconEl: cardHeartSvg, isOn: added, colorVar: 'var(--accent-primary)', checkPathEl: null });
-      playMicroMotion('toggle', detailVoteBtn, { iconEl: detailHeartSvg, isOn: added, colorVar: 'var(--accent-primary)', checkPathEl: null });
+      playMicroMotion('toggle', cardVoteBtn, { iconEl: cardHeartSvg, isOn: added, isMutualMatch, colorVar: 'var(--accent-primary)', checkPathEl: null });
+      playMicroMotion('toggle', detailVoteBtn, { iconEl: detailHeartSvg, isOn: added, isMutualMatch, colorVar: 'var(--accent-primary)', checkPathEl: null });
       const detailVoteSlot = detailVoteBtn ? document.getElementById('menuVoteVotersInline') : null;
       if (detailVoteSlot) animateVoteCountOdometer(detailVoteSlot, added ? 1 : -1);
     }
@@ -10382,7 +10399,7 @@ function updateMobileSheetSummary() {
             <div class="min-w-0 flex-1">
               <div class="flex items-center gap-1.5 min-w-0">
                 <span class="text-xs font-bold text-[var(--ink-primary)] truncate">${escapeHtml(rec.title || '約會行程')}</span>
-                <span class="text-[10px] font-mono font-semibold text-[var(--ink-muted)] shrink-0">#${escapeHtml(rec.roomId)}</span>
+                ${isCurrent ? '' : `<span class="text-[10px] font-mono font-semibold text-[var(--ink-muted)] shrink-0">#${escapeHtml(rec.roomId)}</span>`}
               </div>
               <div class="flex items-center gap-1.5 mt-0.5 text-[10.5px] text-[var(--ink-secondary)] tabular-nums">
                 <span>${escapeHtml(rec.date || '')}</span>
@@ -10408,7 +10425,7 @@ function updateMobileSheetSummary() {
         html += `
           <div data-cabinet-section="editable">
             <div class="rb-cabinet-section-label">
-              <span>編輯區</span>
+              <span>規劃中</span>
               <span>${editable.length} 筆</span>
             </div>
             <div class="rb-cabinet-list">${editable.map((r) => renderRow(r, false)).join('')}</div>
@@ -11817,21 +11834,20 @@ function updateMobileSheetSummary() {
       const prevMonthDays = new Date(calendarViewYear, calendarViewMonth, 0).getDate();
 
       const cells = [];
-      for (let i = startWeekday - 1; i >= 0; i--) {
-        const d = new Date(calendarViewYear, calendarViewMonth - 1, prevMonthDays - i);
-        cells.push({ dateObj: d, inMonth: false });
+      for (let i = 0; i < startWeekday; i++) {
+        cells.push({ empty: true });
       }
       for (let day = 1; day <= daysInMonth; day++) {
         const d = new Date(calendarViewYear, calendarViewMonth, day);
         cells.push({ dateObj: d, inMonth: true });
       }
-      const trailing = (7 - (cells.length % 7)) % 7;
-      for (let day = 1; day <= trailing; day++) {
-        const d = new Date(calendarViewYear, calendarViewMonth + 1, day);
-        cells.push({ dateObj: d, inMonth: false });
-      }
 
-      grid.innerHTML = cells.map(({ dateObj, inMonth }) => {
+      let monthHasAnyClosed = false;
+      grid.innerHTML = cells.map((cell) => {
+        if (cell.empty) {
+          return '<span class="h-10" aria-hidden="true"></span>';
+        }
+        const { dateObj } = cell;
         const dateStr = getLocalDateString(dateObj);
         const dayNum = dateObj.getDate();
         const dow = dateObj.getDay();
@@ -11839,37 +11855,40 @@ function updateMobileSheetSummary() {
         const isToday = dateStr === todayStr;
         const isWeekend = dow === 0 || dow === 6;
         const hasClosedSpot = closedWeekdays.has(dow);
+        if (hasClosedSpot) monthHasAnyClosed = true;
 
-        let cls = 'rb-btn relative h-8 rounded-[7px] text-[11.5px] font-bold flex flex-col items-center justify-center cursor-pointer tabular-nums ';
+        let pillCls = 'w-9 h-9 rounded-full flex flex-col items-center justify-center relative transition-colors ';
         if (isSelected) {
-          cls += 'rb-btn-ink text-white';
-        } else if (!inMonth) {
-          cls += 'text-[var(--ink-muted)] opacity-35 hover:bg-[var(--bg-hover)] hover:opacity-80';
+          pillCls += 'bg-[var(--ink-l1)] text-white font-bold';
         } else if (isToday) {
-          cls += 'bg-[var(--accent-soft-bg)] text-[var(--accent-primary)] border border-[var(--accent-soft-border)]';
+          pillCls += 'bg-[var(--accent-soft-bg)] text-[var(--accent-primary)] font-bold';
         } else if (isWeekend) {
-          cls += 'text-[var(--accent-primary)] hover:bg-[var(--bg-hover)]';
+          pillCls += 'text-[var(--ink-secondary)] font-semibold hover:bg-[var(--lg-trough-bg)]';
         } else {
-          cls += 'text-[var(--ink-primary)] hover:bg-[var(--bg-hover)]';
+          pillCls += 'text-[var(--ink-primary)] font-semibold hover:bg-[var(--lg-trough-bg)]';
         }
 
-        const dots = [];
-        if (isToday) dots.push(`<span class="w-1 h-1 rounded-full ${isSelected ? 'bg-white/95' : 'bg-roseTea'}"></span>`);
-        if (hasClosedSpot && inMonth) dots.push(`<span class="w-1 h-1 rounded-full ${isSelected ? 'bg-amber-200' : 'bg-amber-500'}"></span>`);
-        const dotRow = dots.length > 0
-          ? `<span class="absolute bottom-[3px] flex items-center gap-0.5 pointer-events-none">${dots.join('')}</span>`
+        const dotRow = hasClosedSpot
+          ? `<span class="absolute bottom-[3px] w-1 h-1 rounded-full pointer-events-none ${isSelected ? 'bg-amber-300' : 'bg-amber-500'}"></span>`
           : '';
-        const numShiftCls = dots.length > 0 ? '-translate-y-[2.5px] leading-none' : 'leading-none';
+        const numShiftCls = hasClosedSpot ? '-translate-y-[2px] leading-none' : 'leading-none';
 
         return `
           <button type="button" onclick="pickCalendarDate('${dateStr}')"
             aria-label="${dateStr}${isToday ? '（今天）' : ''}${hasClosedSpot ? '（當日有已勾選站點公休）' : ''}"
-            class="${cls}">
-            <span class="${numShiftCls}">${dayNum}</span>
-            ${dotRow}
+            class="rb-btn h-10 flex items-center justify-center cursor-pointer tabular-nums text-[13.5px]">
+            <span class="${pillCls}">
+              <span class="${numShiftCls}">${dayNum}</span>
+              ${dotRow}
+            </span>
           </button>
         `;
       }).join('');
+
+      const legendRow = document.getElementById('calendarLegendRow');
+      if (legendRow) {
+        legendRow.classList.toggle('hidden', !monthHasAnyClosed);
+      }
     }
 
     function toggleDatePickerPopover() {
@@ -11937,7 +11956,7 @@ function updateMobileSheetSummary() {
       const headerEl = document.getElementById('appHeader');
       const headerRect = headerEl ? headerEl.getBoundingClientRect() : null;
       const btnRect = btn.getBoundingClientRect();
-      const menuW = Math.min(Math.max(200, window.innerWidth - 32), 304);
+      const menuW = Math.min(Math.max(240, window.innerWidth - 24), 388);
       const menuLeft = (window.innerWidth - menuW) / 2;
       const originX = Math.round(Math.max(18, Math.min(menuW - 18, (btnRect.left + btnRect.width / 2) - menuLeft)));
       menu.style.transformOrigin = `${originX}px top`;
@@ -13159,12 +13178,14 @@ function updateMobileSheetSummary() {
         let popStartTs = 0;
         let popTracking = false;
         let popDy = 0;
+        let popCrossedDismiss = false;
         menuEl.addEventListener('touchstart', (e) => {
           if (!menuEl.classList.contains('is-open') || !e.touches || e.touches.length !== 1) return;
           if (e.target && typeof e.target.closest === 'function' && e.target.closest('input, textarea, select')) return;
           popStartY = e.touches[0].clientY;
           popStartTs = performance.now();
           popDy = 0;
+          popCrossedDismiss = false;
           popTracking = true;
         }, { passive: true });
         menuEl.addEventListener('touchmove', (e) => {
@@ -13173,12 +13194,16 @@ function updateMobileSheetSummary() {
           if (dy < 0) {
             // 若在內部可捲動清單且尚未捲到底，交給內部捲動不誤關
             const scroller = e.target && typeof e.target.closest === 'function' ? e.target.closest('.rb-cabinet-list, #dateHoursPopoverList') : null;
-            if (scroller && scroller.scrollHeight > scroller.clientHeight + 2 && scroller.scrollTop + scroller.clientHeight < scroller.scrollHeight - 2) {
+            if (scroller && scroller.scrollHeight > scroller.clientHeight + 2 && scroller.scrollTop + scroller.scrollHeight > scroller.clientHeight && scroller.scrollTop + scroller.clientHeight < scroller.scrollHeight - 2) {
               popTracking = false;
               menuEl.classList.remove('is-swiping');
               return;
             }
             popDy = dy;
+            if (!popCrossedDismiss && popDy < -24) {
+              popCrossedDismiss = true;
+              triggerHaptic('tick', { syncGesture: true });
+            }
             menuEl.classList.add('is-swiping');
             menuEl.style.transform = `translate3d(-50%, ${Math.max(-28, dy * 0.45).toFixed(1)}px, 0) scale(0.99)`;
           }
@@ -13194,10 +13219,85 @@ function updateMobileSheetSummary() {
             closeAllCustomDropdowns();
           }
           popDy = 0;
+          popCrossedDismiss = false;
         };
         menuEl.addEventListener('touchend', finishPopSwipe, { passive: true });
         menuEl.addEventListener('touchcancel', finishPopSwipe, { passive: true });
       });
+
+      // 3.5 新增／編輯地點底部彈窗 1:1 跟指下滑關閉（搭配 Apple 動量投射與越界 tick 預告）
+      (() => {
+        const modal = document.getElementById('spotModal');
+        const panel = modal ? modal.querySelector('.rb-modal-panel') : null;
+        const scroller = document.getElementById('spotModalScrollBody');
+        if (!modal || !panel) return;
+        const vel = createVelocityTracker({ maxSamples: 4, maxAgeMs: 50 });
+        let startY = 0;
+        let startX = 0;
+        let tracking = false;
+        let dragging = false;
+        let curDy = 0;
+        let crossedTick = false;
+
+        panel.addEventListener('touchstart', (e) => {
+          if (!modal.classList.contains('is-open') || !e.touches || e.touches.length !== 1) return;
+          if (e.target && typeof e.target.closest === 'function' && e.target.closest('input, textarea, select, button')) return;
+          const inHeader = Boolean(e.target && typeof e.target.closest === 'function' && e.target.closest('.rb-spot-modal-header, .rb-modal-grabber'));
+          if (!inHeader && scroller && scroller.scrollTop > 2) return;
+          startX = e.touches[0].clientX;
+          startY = e.touches[0].clientY;
+          curDy = 0;
+          crossedTick = false;
+          dragging = false;
+          tracking = true;
+          vel.reset(startY, performance.now());
+        }, { passive: true });
+
+        panel.addEventListener('touchmove', (e) => {
+          if (!tracking || !e.touches || e.touches.length !== 1) return;
+          const dx = e.touches[0].clientX - startX;
+          const dy = e.touches[0].clientY - startY;
+          if (!dragging) {
+            if (Math.hypot(dx, dy) < 7) return;
+            if (dy <= 0 || Math.abs(dx) > Math.abs(dy)) {
+              tracking = false;
+              return;
+            }
+            dragging = true;
+            panel.classList.add('is-dragging');
+          }
+          if (e.cancelable) e.preventDefault();
+          const now = performance.now();
+          vel.push(e.touches[0].clientY, now);
+          curDy = Math.max(0, dy);
+          if (!crossedTick && curDy >= 76) {
+            crossedTick = true;
+            triggerHaptic('tick', { syncGesture: true });
+          } else if (crossedTick && curDy < 56) {
+            crossedTick = false;
+          }
+          panel.style.transform = `translate3d(0, ${curDy.toFixed(1)}px, 0)`;
+        }, { passive: false });
+
+        const finishModalSwipe = () => {
+          if (!tracking) return;
+          tracking = false;
+          if (!dragging) return;
+          dragging = false;
+          const vyPxPerMs = Math.max(0, vel.getVelocity(performance.now()));
+          const projectedDy = curDy + projectMomentum(vyPxPerMs * 1000, 0.994);
+          panel.classList.remove('is-dragging');
+          panel.style.transform = '';
+          if (curDy > 88 || projectedDy > 118) {
+            triggerHaptic('snap', { syncGesture: true });
+            closeSpotModal();
+          }
+          curDy = 0;
+          crossedTick = false;
+        };
+        panel.addEventListener('touchend', finishModalSwipe, { passive: true });
+        panel.addEventListener('touchcancel', finishModalSwipe, { passive: true });
+      })();
 
       // 4. 初始化站點清單「一抓 ≡ 手風琴收摺靠向手指」排序引擎與雙模式 Liquid Glass 選擇器
       initAccordionDragReorder();

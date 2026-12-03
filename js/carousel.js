@@ -10,6 +10,7 @@ import {
   createSpringDriver,
   createVelocityTracker,
   applyRubberBand,
+  projectMomentum,
   triggerHaptic,
   setMotionBusy,
   prefersReducedMotion
@@ -428,20 +429,21 @@ export function createVirtualRingCarousel(options) {
 
       const vxPxPerMs = velocityTracker.getVelocity();
       const slotW = Math.max(120, cachedSlotWidth);
-      const dragSlots = Math.abs(lastDx) / slotW;
+      // Apple 指數衰減動量投射（d = 0.9935）：輕撥切 1 站、重甩自然滑過 2～3 站
+      const projectedDeltaPx = projectMomentum(vxPxPerMs * 1000, 0.9935);
+      const projectedIdx = virtualIndex - projectedDeltaPx / slotW;
+      const baseStart = Math.round(startVirtualIdx);
+      let targetIdx = Math.round(projectedIdx);
 
-      let targetIdx;
-      let dir = 0;
-      if (dragSlots < 0.9 && (Math.abs(lastDx) >= 26 || Math.abs(vxPxPerMs) >= 0.28)) {
-        dir = (lastDx < 0 || (Math.abs(lastDx) < 8 && vxPxPerMs < 0)) ? 1 : -1;
-        targetIdx = Math.round(startVirtualIdx) + dir;
-      } else if (dragSlots >= 0.9) {
-        const projected = virtualIndex - (vxPxPerMs * 130) / slotW;
-        targetIdx = Math.round(projected);
-        dir = targetIdx > Math.round(startVirtualIdx) ? 1 : (targetIdx < Math.round(startVirtualIdx) ? -1 : 0);
-      } else {
-        targetIdx = Math.round(startVirtualIdx);
+      // 輕輕短撥（位移 >= 26px 或初速 >= 0.28）保證至少切 1 站，避免短撥回彈
+      if (targetIdx === baseStart && (Math.abs(lastDx) >= 26 || Math.abs(vxPxPerMs) >= 0.28)) {
+        const nudgeDir = (lastDx < 0 || (Math.abs(lastDx) < 8 && vxPxPerMs < 0)) ? 1 : -1;
+        targetIdx = baseStart + nudgeDir;
       }
+      // 單次快甩最多跨 3 站，維持空間方向感
+      const maxJump = Math.min(3, Math.max(1, items.length - 1));
+      targetIdx = Math.max(baseStart - maxJump, Math.min(baseStart + maxJump, targetIdx));
+      const dir = targetIdx > baseStart ? 1 : (targetIdx < baseStart ? -1 : 0);
 
       const velSlotsPerSec = -(vxPxPerMs * 1000) / slotW;
       animateToVirtualIndex(targetIdx, velSlotsPerSec, dir, true);

@@ -11,6 +11,7 @@ import {
   HEAVY_SPRING,
   SNAPPY_SPRING,
   applyRubberBand,
+  projectMomentum,
   createSpringDriver,
   createLowFreqThrottle,
   createVelocityTracker,
@@ -61,7 +62,8 @@ function resolveTargetSheetDetent(currentY, vy, startDetent, metrics, startY) {
     ? startY
     : (startDetent === 'full' ? m.yFull : (startDetent === 'half' ? m.yHalf : m.yPeek));
   const dragDelta = currentY - originY;
-  const projectedY = currentY + v * SHEET_PHYSICS.momentumMs;
+  // Apple Designing Fluid Interfaces 原生指數衰減動量投射（d = 0.9945：輕撥穩停半開、用力猛甩直達頂/底）
+  const projectedY = currentY + projectMomentum(v * 1000, 0.9945);
 
   if (startDetent === 'peek') {
     if (dragDelta > -SHEET_PHYSICS.tinyDragPx && v > -SHEET_PHYSICS.tinyVyThreshold) return 'peek';
@@ -946,20 +948,11 @@ export function createBottomSheetController(deps) {
   }
 
   function playIndicatorMagneticCapture() {
-    if (prefersReducedMotion()) return;
+    // 單層滑塊隨 VRR 彈簧自然落定，不再於到位瞬間從 0.90 反向突縮（徹底消除到位閃爍）
     const lens = document.querySelector('#mobileExpandedTabIndicator > .rb-lens-glass');
-    if (!lens || typeof lens.animate !== 'function') return;
+    if (!lens) return;
     lens.style.transformOrigin = 'center center';
     lens.style.transform = 'scale3d(1, 1, 1)';
-    lens.getAnimations().forEach((a) => a.cancel());
-    lens.animate(
-      [
-        { transform: 'scale3d(0.90, 0.92, 1)', offset: 0 },
-        { transform: 'scale3d(1.02, 1.02, 1)', offset: 0.52 },
-        { transform: 'scale3d(1, 1, 1)', offset: 1 }
-      ],
-      { duration: 220, easing: 'cubic-bezier(0.22, 1, 0.36, 1)', fill: 'none' }
-    );
   }
 
   function setExpandedPane(pane, immediate, options) {

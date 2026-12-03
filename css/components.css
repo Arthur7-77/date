@@ -211,6 +211,12 @@
   box-shadow: var(--lg-tinted-emerald-shadow);
 }
 /* 薄切染色琉璃共用工具類（比照精準定位標竿：12%-18% 淡染色半透底＋極細內發光高光邊＋高飽和深色字） */
+.rb-tint-hours-open {
+  background: rgba(255, 255, 255, 0.90) !important;
+  color: var(--ink-l2) !important;
+  border: 0.5px solid rgba(15, 23, 42, 0.09) !important;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.95), 0 1px 2px rgba(15, 23, 42, 0.04) !important;
+}
 .rb-tint-amber {
   background: var(--tint-amber-bg) !important;
   color: var(--tint-amber-ink) !important;
@@ -239,7 +245,7 @@
   border-radius: 999px;
   flex-shrink: 0;
 }
-.rb-hours-dot.is-open { background: #16A34A; box-shadow: 0 0 0 2px rgba(22, 163, 74, 0.18); }
+.rb-hours-dot.is-open { background: var(--status-ok-dot); box-shadow: 0 0 0 2px var(--status-ok-bg); }
 .rb-hours-dot.is-closed { background: #DC2626; box-shadow: 0 0 0 2px rgba(220, 38, 38, 0.18); }
 .rb-hours-dot.is-unknown { background: #94A3B8; }
 
@@ -637,8 +643,9 @@
     transform 240ms var(--ease-snappy),
     opacity var(--dur-fast) var(--ease-standard);
 }
+/* 單層純淨白瓷滑塊（永久 z-index: 0 位於文字後方，去除雙層 ::before 切換與延遲硬切，徹底根治到位閃爍） */
 .rb-segmented-pill.is-liquid-moving {
-  z-index: 2;
+  z-index: 0;
 }
 .rb-ios-thumb {
   background: transparent !important;
@@ -646,7 +653,6 @@
   box-shadow: none !important;
   overflow: visible;
 }
-/* 靜止態光學替身 ＋ 固定模糊層 ::before（進退場 100% 對稱過渡，禁止透過 class 瞬間移除 backdrop-filter） */
 .rb-ios-thumb > .rb-lens-glass,
 #mobileExpandedTabIndicator > .rb-lens-glass {
   position: relative;
@@ -660,57 +666,15 @@
   transform-origin: center center;
   will-change: transform;
   pointer-events: none;
-  transition:
-    background-color 180ms var(--ease-out),
-    border-color 180ms var(--ease-out);
 }
 .rb-ios-thumb > .rb-lens-glass::before,
 #mobileExpandedTabIndicator > .rb-lens-glass::before {
-  content: '';
-  position: absolute;
-  inset: -1px;
-  border-radius: inherit;
-  background: linear-gradient(180deg, rgba(255, 255, 255, 0.96) 0%, rgba(248, 250, 252, 0.92) 100%);
-  backdrop-filter: none;
-  -webkit-backdrop-filter: none;
-  border: 1px solid rgba(255, 255, 255, 0.94);
-  box-shadow:
-    inset 0 1.5px 1px rgba(255, 255, 255, 0.95),
-    inset 0 -1.5px 2px rgba(255, 255, 255, 0.45),
-    0 8px 20px rgba(15, 23, 42, 0.12);
-  opacity: 0;
-  transform: scale(0.96);
-  transform-origin: center center;
-  pointer-events: none;
-  /* 基礎樣式固定雙向對稱過渡（純 GPU CSS 光學折射，嚴禁 SVG feDisplacementMap 濾鏡） */
-  transition:
-    opacity 260ms cubic-bezier(0.22, 1, 0.36, 1),
-    transform 260ms cubic-bezier(0.22, 1, 0.36, 1);
-  will-change: opacity, transform;
+  display: none !important;
 }
-/* 移動／拖曳／飛行態真 Liquid Glass：僅切換 opacity 與微縮放，維持完全對稱退場淡出 */
-.rb-ios-thumb.is-liquid-moving > .rb-lens-glass,
-#mobileExpandedTabIndicator.is-liquid-moving > .rb-lens-glass {
-  background: rgba(255, 255, 255, 0.08);
-  border-color: transparent;
-  box-shadow: none;
-}
-.rb-ios-thumb.is-liquid-moving > .rb-lens-glass::before,
-#mobileExpandedTabIndicator.is-liquid-moving > .rb-lens-glass::before {
-  opacity: 1;
-  transform: scale(1);
-}
-#mobileExpandedTabIndicator {
-  transition: z-index 0s linear 260ms !important;
-}
+#mobileExpandedTabIndicator,
 #mobileExpandedTabIndicator.is-liquid-moving {
-  z-index: 2 !important;
-  transition: z-index 0s linear 0s !important;
-}
-#mobileExpandedTabIndicator.is-swiping > .rb-lens-glass {
-  transition:
-    background-color 180ms var(--ease-out),
-    border-color 180ms var(--ease-out) !important;
+  z-index: 0 !important;
+  transition: none !important;
 }
 .rb-ios-track > button {
   position: relative;
@@ -1570,8 +1534,8 @@ html.is-dynamic-island #statusMicroPill .rb-pill-action-btn {
   left: 50% !important;
   right: auto !important;
   margin-top: 0 !important;
-  width: min(calc(100vw - 32px), 304px) !important;
-  max-width: calc(100vw - 32px) !important;
+  width: min(calc(100vw - 24px), 388px) !important;
+  max-width: calc(100vw - 24px) !important;
   box-sizing: border-box;
   z-index: 65;
   transform: translate3d(-50%, -6px, 0) scale(0.96);
@@ -1905,6 +1869,17 @@ body:not(.is-memory-mode) #headerMemoryBadge {
   transition:
     opacity 160ms var(--ease-out),
     transform 180ms var(--ease-out);
+}
+.rb-modal-panel.is-dragging {
+  transition: none !important;
+}
+.rb-modal-grabber {
+  width: 36px;
+  height: 4px;
+  margin: 8px auto 0;
+  border-radius: 999px;
+  background: rgba(15, 23, 42, 0.18);
+  flex-shrink: 0;
 }
 .rb-modal-backdrop.is-open .rb-modal-panel {
   opacity: 1;
@@ -3436,7 +3411,18 @@ html.is-lg-scrubbing #spotModalScrollBody {
     opacity: 1;
     transform: translate3d(0, 100%, 0);
   }
-  .rb-modal-backdrop.is-open .rb-modal-panel {
+  .rb-modal-panel.is-dragging {
+  transition: none !important;
+}
+.rb-modal-grabber {
+  width: 36px;
+  height: 4px;
+  margin: 8px auto 0;
+  border-radius: 999px;
+  background: rgba(15, 23, 42, 0.18);
+  flex-shrink: 0;
+}
+.rb-modal-backdrop.is-open .rb-modal-panel {
     transform: translate3d(0, 0, 0);
   }
   #shareQuickImportModal.rb-modal-backdrop {
@@ -4260,7 +4246,7 @@ html.is-lg-scrubbing #spotModalScrollBody {
 }
 #headerPopoverBackdrop {
   z-index: 62;
-  background: linear-gradient(180deg, rgba(15, 23, 42, 0.18) 0%, rgba(15, 23, 42, 0.30) 100%);
+  background: linear-gradient(180deg, rgba(15, 23, 42, 0.06) 0%, rgba(15, 23, 42, 0.14) 100%);
 }
 /* 嚴守 AGENTS.md 單層 Blur 預算：移除抽屜內部分段器與指示器的第二層 backdrop-filter */
 .rb-ios-thumb > .rb-lens-glass::before,
@@ -5453,12 +5439,16 @@ body.is-memory-mode #headerPopoverPortal #roleSwitcherPopover.rb-role-popover-sh
   -webkit-backdrop-filter: none !important;
 }
 #roleCardsGrid .rb-role-card.is-selected[data-role-id="p1"] {
-  border-color: rgba(224, 72, 88, 0.42) !important;
-  box-shadow: 0 0 0 3px rgba(224, 72, 88, 0.12), 0 8px 20px -6px rgba(224, 72, 88, 0.18) !important;
+  border-color: rgba(224, 72, 88, 0.45) !important;
+  box-shadow: inset 0 1px 0 #FFFFFF, 0 0 0 1px rgba(224, 72, 88, 0.18), 0 4px 12px -4px rgba(15, 23, 42, 0.08) !important;
 }
 #roleCardsGrid .rb-role-card.is-selected[data-role-id="p2"] {
-  border-color: rgba(79, 108, 224, 0.42) !important;
-  box-shadow: 0 0 0 3px rgba(79, 108, 224, 0.12), 0 8px 20px -6px rgba(79, 108, 224, 0.18) !important;
+  border-color: rgba(79, 108, 224, 0.45) !important;
+  box-shadow: inset 0 1px 0 #FFFFFF, 0 0 0 1px rgba(79, 108, 224, 0.18), 0 4px 12px -4px rgba(15, 23, 42, 0.08) !important;
+}
+body.is-memory-mode #mobileMemoryActionRow .lg-btn-gem {
+  background: linear-gradient(180deg, #CC873B 0%, #B37029 100%) !important;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.30), 0 1px 2px rgba(48, 32, 16, 0.12), 0 5px 12px -5px rgba(179, 112, 41, 0.24) !important;
 }
 .rb-role-nav-tray {
   padding: 11px 14px 14px;
@@ -5577,7 +5567,8 @@ body.is-memory-mode #headerPopoverPortal #roleSwitcherPopover.rb-role-popover-sh
     z-index: 1 !important;
     transition: none !important;
   }
-  #mobileExpandedTabIndicator > .rb-lens-glass {
+  #mobileExpandedTabIndicator > .rb-lens-glass,
+  #mobileExpandedTabIndicator.is-liquid-moving > .rb-lens-glass {
     background: #FFFFFF !important;
     border: none !important;
     border-radius: 999px !important;
@@ -5587,35 +5578,9 @@ body.is-memory-mode #headerPopoverPortal #roleSwitcherPopover.rb-role-popover-sh
     transition: none !important;
     will-change: transform;
   }
-  #mobileExpandedTabIndicator > .rb-lens-glass::before {
-    content: '';
-    position: absolute;
-    inset: 0 !important;
-    border-radius: 999px !important;
-    background: linear-gradient(180deg, rgba(255, 255, 255, 0.98) 0%, rgba(248, 250, 252, 0.78) 100%) !important;
-    backdrop-filter: none !important;
-    -webkit-backdrop-filter: none !important;
-    border: 0.5px solid rgba(255, 255, 255, 0.96) !important;
-    box-shadow:
-      inset 0 1px 0 #FFFFFF,
-      0 5px 14px -3px rgba(15, 23, 42, 0.14),
-      0 2px 4px -1px rgba(15, 23, 42, 0.06) !important;
-    opacity: 0;
-    transform: scale(0.98);
-    transition:
-      opacity 150ms var(--ease-ios-fluid),
-      transform 150ms var(--ease-ios-fluid) !important;
-  }
-  #mobileExpandedTabIndicator.is-liquid-moving > .rb-lens-glass {
-    background: #FFFFFF !important;
-    border: none !important;
-    box-shadow:
-      0 2px 6px -1px rgba(15, 23, 42, 0.08),
-      0 1px 2px rgba(15, 23, 42, 0.04) !important;
-  }
+  #mobileExpandedTabIndicator > .rb-lens-glass::before,
   #mobileExpandedTabIndicator.is-liquid-moving > .rb-lens-glass::before {
-    opacity: var(--droplet-halo, 0.78) !important;
-    transform: scale(1) !important;
+    display: none !important;
   }
   .lg-dual-pill-btn {
     height: 26px !important;

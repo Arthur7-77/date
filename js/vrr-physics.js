@@ -312,7 +312,17 @@ export function createVelocityTracker(options) {
 }
 
 /**
- * Web VRR 解析解彈簧驅動器（On-Demand 0fps 休眠＋120Hz 尾韻/過載整數分頻 stride=2＋雙軌分頻）
+ * Apple Designing Fluid Interfaces 原生指數衰減動量投射公式
+ * projectedDelta = (v / 1000) * d / (1 - d)
+ */
+export function projectMomentum(velocityPxPerSec, decelerationRate = 0.995) {
+  const v = Number(velocityPxPerSec) || 0;
+  const d = Math.min(0.999, Math.max(0.95, Number(decelerationRate) || 0.995));
+  return (v / 1000) * (d / (1 - d));
+}
+
+/**
+ * Web VRR 解析解彈簧驅動器（On-Demand 0fps 休眠＋連續速度融合＋120Hz 尾韻分頻）
  * 預設抽屜從容節奏：stiffness = 220, damping = 24（~520ms–600ms，無中途氣墊煞車牆）
  */
 export function createSpringDriver(defaults) {
@@ -330,6 +340,7 @@ export function createSpringDriver(defaults) {
   let rafId = null;
   let active = false;
   let cancelToken = 0;
+  let lastVelocity = 0;
 
   function stop() {
     cancelToken++;
@@ -341,10 +352,14 @@ export function createSpringDriver(defaults) {
     if (active) {
       active = false;
       setMotionBusy(baseCfg.motionToken, false);
+    } else {
+      lastVelocity = 0;
     }
   }
 
   function start(runCfg) {
+    const wasActive = active;
+    const carriedVelocity = wasActive ? lastVelocity : 0;
     stop();
     const cfg = Object.assign({}, baseCfg, runCfg || {});
     const from = Number(cfg.from) || 0;
@@ -355,6 +370,7 @@ export function createSpringDriver(defaults) {
     const onSettle = typeof cfg.onSettle === 'function' ? cfg.onSettle : null;
 
     if (prefersReducedMotion()) {
+      lastVelocity = 0;
       if (onHighFreq) onHighFreq(to, 0);
       if (onLowFreq && mapProgress) onLowFreq(mapProgress(to), true);
       if (onSettle) onSettle();
@@ -368,9 +384,13 @@ export function createSpringDriver(defaults) {
     const omega0Sq = stiffness / mass;
     const omegaD = Math.sqrt(Math.max(1, omega0Sq - gamma * gamma));
     const vCap = Number(cfg.maxVelocityPxPerSec) || 2300;
-    const rawV = Number(cfg.velocity) || 0;
-    // 雙曲正切柔和限速，移除飛行中途煞車牆，維持連續動量
+    // 連續速度融合（Velocity Blending）：飛行中反向重導且呼叫端未指定外部手勢初速時，無縫繼承飛行中真實速度
+    const hasExplicitVel = runCfg && typeof runCfg.velocity === 'number' && !Number.isNaN(runCfg.velocity);
+    const rawV = hasExplicitVel
+      ? (runCfg.velocity !== 0 ? runCfg.velocity : (wasActive ? carriedVelocity : 0))
+      : carriedVelocity;
     const v0 = vCap * Math.tanh(rawV / vCap);
+    lastVelocity = v0;
     const x0 = from - to;
     const A = x0;
     const B = (v0 + gamma * x0) / omegaD;
@@ -408,6 +428,7 @@ export function createSpringDriver(defaults) {
       const displacement = decay * (A * cos + B * sin);
       const velocity = decay * ((-gamma * A + omegaD * B) * cos + (-gamma * B - omegaD * A) * sin);
       const value = to + displacement;
+      lastVelocity = velocity;
 
       // 整數分頻降檔（120Hz -> 60Hz）：過載鎖定或進入慢速尾韻時採 stride = 2
       const useStride2 = vrrState.isHighRefresh && (
@@ -423,6 +444,7 @@ export function createSpringDriver(defaults) {
 
       const workStart = performance.now();
       if (settled) {
+        lastVelocity = 0;
         if (onHighFreq) onHighFreq(to, 0);
         if (onLowFreq && mapProgress) onLowFreq(mapProgress(to), true);
         if (rafId !== null) {
@@ -532,6 +554,15 @@ export function playMicroMotion(kind, target, opts) {
             { transform: 'scale(1.12)', offset: 0.48, easing: 'cubic-bezier(0.23, 1, 0.32, 1)' },
             { transform: 'scale(1)', offset: 1 }
           ], { duration: 220, delay: 0, fill: 'backwards' });
+        } else if (o.isMutualMatch) {
+          // 雙方共識達成（votes === 2）：專屬克制雙脈衝微心跳（Delight）
+          iconEl.animate([
+            { transform: 'scale(0.82)', offset: 0, easing: 'cubic-bezier(0.23, 1, 0.32, 1)' },
+            { transform: 'scale(1.24)', offset: 0.32, easing: 'cubic-bezier(0.23, 1, 0.32, 1)' },
+            { transform: 'scale(0.95)', offset: 0.56, easing: 'cubic-bezier(0.23, 1, 0.32, 1)' },
+            { transform: 'scale(1.13)', offset: 0.78, easing: 'cubic-bezier(0.23, 1, 0.32, 1)' },
+            { transform: 'scale(1)', offset: 1 }
+          ], { duration: 320, delay: 0, fill: 'backwards' });
         } else {
           // 想去愛心克制 3 段彈跳（scale: 0.78 -> 1.18 -> 1）
           iconEl.animate([
