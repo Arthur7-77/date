@@ -292,7 +292,8 @@ function updateMobileSheetSummary() {
   if (subtextEl) {
     // 起終點各自短名清洗並限制字數（各 max 9 字），確保任何長店名下都能同時看清起點與終點
     const capName = (raw) => {
-      const short = String(raw || '').split(/\s+[-–—]\s*|\s*[-–—]\s+|[｜|（(]/)[0].trim() || String(raw || '').trim();
+      const cleaned = typeof toTraditionalTW === 'function' ? toTraditionalTW(String(raw || '')) : String(raw || '');
+      const short = cleaned.split(/\s+[-–—]\s*|\s*[-–—]\s+|[｜|（(]/)[0].trim() || cleaned.trim();
       const chars = Array.from(short || '未命名地點');
       return chars.length > 9 ? `${chars.slice(0, 9).join('')}…` : chars.join('');
     };
@@ -2951,6 +2952,47 @@ function updateMobileSheetSummary() {
       };
     }
 
+    // 台灣繁體中文防呆轉換（防止 Cloudflare Worker 海外節點或 OSM/Nominatim 機率性回傳簡體地名／地址／營業字詞）
+    const TW_S2T_MAP = {
+      '区': '區', '号': '號', '楼': '樓', '层': '層', '栋': '棟', '馆': '館', '厅': '廳', '场': '場',
+      '园': '園', '运': '運', '湾': '灣', '东': '東', '门': '門', '桥': '橋', '庙': '廟', '艺': '藝',
+      '术': '術', '乐': '樂', '华': '華', '国': '國', '县': '縣', '镇': '鎮', '乡': '鄉', '邻': '鄰',
+      '广': '廣', '兴': '興', '龙': '龍', '凤': '鳳', '万': '萬', '丰': '豐', '兰': '蘭', '义': '義',
+      '阳': '陽', '阴': '陰', '庆': '慶', '莲': '蓮', '芦': '蘆', '莺': '鶯', '树': '樹', '龟': '龜',
+      '观': '觀', '营': '營', '业': '業', '时': '時', '间': '間', '闭': '閉', '关': '關', '开': '開',
+      '铁': '鐵', '车': '車', '线': '線', '边': '邊', '买': '買', '卖': '賣', '饮': '飲', '饺': '餃',
+      '锅': '鍋', '烧': '燒', '鱼': '魚', '鸡': '雞', '鸭': '鴨', '猪': '豬', '鹅': '鵝', '虾': '蝦',
+      '汤': '湯', '饭': '飯', '饼': '餅', '冻': '凍', '鲜': '鮮', '汉': '漢', '寿': '壽', '酱': '醬',
+      '盐': '鹽', '药': '藥', '书': '書', '画': '畫', '剧': '劇', '戏': '戲', '游': '遊', '温': '溫',
+      '渔': '漁', '码': '碼', '头': '頭', '岛': '島', '岭': '嶺', '滩': '灘', '机': '機', '医': '醫',
+      '学': '學', '纪': '紀', '阁': '閣', '筑': '築', '设': '設', '计': '計', '创': '創', '选': '選',
+      '购': '購', '货': '貨', '杂': '雜', '铺': '鋪', '斋': '齋', '轩': '軒', '庄': '莊', '炉': '爐',
+      '酿': '釀', '总': '總', '舰': '艦', '专': '專', '诚': '誠', '远': '遠', '丽': '麗', '宝': '寶',
+      '贵': '貴', '荣': '榮', '进': '進', '达': '達', '顺': '順', '胜': '勝', '发': '發', '财': '財',
+      '来': '來', '记': '記', '传': '傳', '统': '統', '经': '經', '现': '現', '极': '極', '简': '簡',
+      '约': '約', '会': '會', '爱': '愛', '恋': '戀', '梦': '夢', '闪': '閃', '蓝': '藍', '绿': '綠',
+      '红': '紅', '黄': '黃', '银': '銀', '钻': '鑽', '铜': '銅', '轻': '輕', '调': '調', '卤': '滷',
+      '咸': '鹹', '浆': '漿', '葱': '蔥', '萨': '薩', '炖': '燉', '厨': '廚', '师': '師', '复': '復',
+      '双': '雙', '无': '無', '点': '點', '边': '邊', '里': '里', '后': '後', '台': '台', '面': '麵',
+      '周': '週', '钟': '鐘', '节': '節', '礼': '禮', '宾': '賓', '客': '客', '栈': '棧', '驿': '驛',
+      '驿': '驛', '实': '實', '验': '驗', '室': '室', '工': '工', '厂': '廠', '库': '庫', '仓': '倉',
+      '旧': '舊', '新': '新', '长': '長', '高': '高', '热': '熱', '冷': '冷', '净': '淨', '静': '靜',
+      '产': '產', '风': '風', '电': '電', '话': '話', '网': '網', '与': '與', '为': '為', '个': '個',
+      '这': '這', '从': '從', '对': '對', '仅': '僅', '门': '門', '内': '內', '体': '體', '验': '驗',
+      '户': '戶', '外': '外', '卖': '賣', '场': '場', '汇': '匯', '联': '聯', '合': '合', '国': '國'
+    };
+    const TW_S2T_RE = new RegExp(`[${Object.keys(TW_S2T_MAP).join('')}]`, 'g');
+    function toTraditionalTW(raw) {
+      if (typeof raw !== 'string' || !raw) return raw || '';
+      return raw
+        .replace(/台湾省?/g, '台灣')
+        .replace(/星期天/g, '星期日')
+        .replace(/营业中/g, '營業中')
+        .replace(/已打烊/g, '已打烊')
+        .replace(/休息中/g, '休息')
+        .replace(TW_S2T_RE, (ch) => TW_S2T_MAP[ch] || ch);
+    }
+
     // 統一解析入口：單次呼叫 Cloudflare Worker /resolve（逾時 11500ms，5xx / 網路異常指數退避重試 1 次）
     async function resolveViaWorker(rawInput, options) {
       const opts = options || {};
@@ -2969,6 +3011,7 @@ function updateMobileSheetSummary() {
 
       const qs = new URLSearchParams();
       qs.set('q', cleanedQuery);
+      qs.set('lang', 'zh-TW');
       if (nocache) qs.set('nocache', '1');
       const endpoint = `${backendUrl}/resolve?${qs.toString()}`;
 
@@ -3036,8 +3079,12 @@ function updateMobileSheetSummary() {
           const routeStops = Array.isArray(data && data.routeStops) ? data.routeStops : [];
           const travelMode = String((data && data.travelMode) || '').trim().toLowerCase();
           const weeklyHours = (data && data.weeklyHours && typeof data.weeklyHours === 'object' && Object.keys(data.weeklyHours).length > 0)
-            ? data.weeklyHours
+            ? Object.fromEntries(Object.entries(data.weeklyHours).map(([k, v]) => [k, typeof v === 'string' ? toTraditionalTW(v) : v]))
             : null;
+          const cleanCandidates = candidates.map((c) => Object.assign({}, c, {
+            title: toTraditionalTW(String(c.title || '').trim()),
+            address: toTraditionalTW(String(c.address || '').trim())
+          }));
 
           return {
             ok: Boolean(data && data.ok !== false && status !== 'FAILED'),
@@ -3051,18 +3098,18 @@ function updateMobileSheetSummary() {
             timingMs: Number((data && data.timingMs) || 0),
             finalUrl,
             placeId: String((data && data.placeId) || '').trim(),
-            title: String((data && data.title) || '').trim(),
-            address: String((data && data.address) || '').trim(),
+            title: toTraditionalTW(String((data && data.title) || '').trim()),
+            address: toTraditionalTW(String((data && data.address) || '').trim()),
             phone: String((data && data.phone) || '').trim(),
             rating: (data && data.rating !== undefined && data.rating !== null && data.rating !== '') ? String(data.rating) : '',
             reviewCount: (data && data.reviewCount !== undefined && data.reviewCount !== null && data.reviewCount !== '') ? String(data.reviewCount) : '',
             priceLevel: normalizePriceLevel(data ? data.priceLevel : ''),
-            categoryHint: String((data && (data.categoryHint || data.category)) || '').trim(),
+            categoryHint: toTraditionalTW(String((data && (data.categoryHint || data.category)) || '').trim()),
             coords: validCoords,
             coordSource: validCoords ? (source === 'google-places-api' ? 'google_places_api' : 'worker_expand') : '',
             weeklyHours,
-            generalHours: String((data && data.generalHours) || '').trim(),
-            candidates,
+            generalHours: toTraditionalTW(String((data && data.generalHours) || '').trim()),
+            candidates: cleanCandidates,
             errorCode: String((data && data.errorCode) || '').trim(),
             error: String((data && data.error) || '').trim(),
             networkOrServerError: false
@@ -5113,7 +5160,7 @@ function updateMobileSheetSummary() {
                 ? Math.hypot((elLat - lat) * 111000, (elLng - lng) * 100000)
                 : 999;
 
-              const rawElName = el.tags['name:zh'] || el.tags['name:zh-Hant'] || el.tags.name || '';
+              const rawElName = toTraditionalTW(el.tags['name:zh-Hant-TW'] || el.tags['name:zh-Hant'] || el.tags.name || el.tags['name:zh'] || '');
               const elName = rawElName.toLowerCase().replace(/[\s\-_・·（）()]/g, '');
 
               let nameScore = 0;
@@ -7457,8 +7504,14 @@ function updateMobileSheetSummary() {
           const totalTimeText = totalMinutes >= 60
             ? `${Math.floor(totalMinutes / 60)} 小時 ${totalMinutes % 60} 分`
             : `${totalMinutes} 分鐘`;
+          const modeOrder = ['walking', 'transit', 'driving'];
+          const nextMode = modeOrder[(modeOrder.indexOf(state.travelMode) + 1) % modeOrder.length];
+          const curModeText = modeLabelMap[state.travelMode] || '步行';
+          const modePillHtml = isMemoryReadOnly()
+            ? `<span class="text-[var(--ink-secondary)]">（${curModeText}）</span>`
+            : `<button type="button" onclick="event.stopPropagation(); setTravelMode('${nextMode}');" aria-label="切換交通方式（目前${curModeText}）" title="點擊切換交通方式" class="rb-btn ml-1 px-2 py-0.5 rounded-full bg-white/80 border border-[var(--border-hairline)] text-[11px] font-bold text-[var(--ink-primary)] inline-flex items-center gap-0.5 cursor-pointer">${curModeText}<span class="opacity-45 text-[9px]" aria-hidden="true">⇄</span></button>`;
           summaryBar.innerHTML = `
-            <span class="font-semibold text-[var(--ink-primary)] inline-flex items-center gap-1.5 whitespace-nowrap">${lucideIcon('route', 'w-3.5 h-3.5 shrink-0 text-[var(--accent-primary)]')}<span>${isMemoryReadOnly() ? `回憶 ${includedSpots.length} 站（${modeLabelMap[state.travelMode] || '大眾運輸'}）` : `已勾選 ${includedSpots.length} 站（${modeLabelMap[state.travelMode] || '大眾運輸'}）`}</span></span>
+            <span class="font-semibold text-[var(--ink-primary)] inline-flex items-center gap-1 whitespace-nowrap">${lucideIcon('route', 'w-3.5 h-3.5 shrink-0 text-[var(--accent-primary)]')}<span>${isMemoryReadOnly() ? `回憶 ${includedSpots.length} 站` : `已勾選 ${includedSpots.length} 站`}</span>${modePillHtml}</span>
             <span class="font-semibold text-[var(--ink-secondary)] tabular-nums whitespace-nowrap">約 ${totalKm.toFixed(1)} km · ${totalTimeText}</span>
           `;
           summaryBar.classList.remove('hidden');
@@ -7710,37 +7763,42 @@ function updateMobileSheetSummary() {
           : '點擊投下想去票';
         const isLoadingHours = !dayHours && hoursFetchingInFlight.has(spot.id);
 
-        const metaParts = [];
+        const row1Parts = [];
         const formattedHours = formatSpotHoursDisplay(dayHours);
         if (dayHours) {
           if (formattedHours.isClosed) {
-            metaParts.push(`<span class="inline-flex items-center gap-1.5 text-red-600 font-semibold"><span class="rb-hours-dot is-closed" aria-hidden="true"></span><span>${escapeHtml(formattedHours.text)}</span></span>`);
+            row1Parts.push(`<span class="inline-flex items-center gap-1.5 text-red-600 font-semibold"><span class="rb-hours-dot is-closed" aria-hidden="true"></span><span>${escapeHtml(toTraditionalTW(formattedHours.text))}</span></span>`);
           } else {
-            metaParts.push(`<span class="inline-flex items-center gap-1.5 text-[var(--ink-l3)] font-medium"><span class="rb-hours-dot is-open" aria-hidden="true"></span><span>${escapeHtml(formattedHours.text)}</span></span>`);
+            row1Parts.push(`<span class="inline-flex items-center gap-1.5 text-[var(--ink-l3)] font-medium"><span class="rb-hours-dot is-open" aria-hidden="true"></span><span>${escapeHtml(toTraditionalTW(formattedHours.text))}</span></span>`);
           }
         } else if (isLoadingHours) {
-          metaParts.push(`<span class="inline-flex items-center gap-1.5 text-[var(--ink-l4)]"><span class="rb-hours-dot is-unknown" aria-hidden="true"></span><span>讀取營業時間...</span></span>`);
+          row1Parts.push(`<span class="inline-flex items-center gap-1.5 text-[var(--ink-l4)]"><span class="rb-hours-dot is-unknown" aria-hidden="true"></span><span>讀取營業時間...</span></span>`);
         } else {
-          metaParts.push(`<span class="inline-flex items-center gap-1.5 text-[var(--ink-l4)]"><span class="rb-hours-dot is-unknown" aria-hidden="true"></span><span>未提供時段</span></span>`);
+          row1Parts.push(`<span class="inline-flex items-center gap-1.5 text-[var(--ink-l4)]"><span class="rb-hours-dot is-unknown" aria-hidden="true"></span><span>未提供時段</span></span>`);
         }
 
         if (spot.rating) {
-          metaParts.push(`<span class="inline-flex items-center gap-0.5 font-semibold text-[var(--status-warn)]">${renderIcon('star-filled', 'w-3 h-3')}<span>${escapeHtml(spot.rating)}</span></span>`);
+          row1Parts.push(`<span class="inline-flex items-center gap-0.5 font-semibold text-[var(--status-warn)]">${renderIcon('star-filled', 'w-3 h-3')}<span>${escapeHtml(spot.rating)}</span></span>`);
         }
         const compactPrice = formatPriceDisplay(spot, 'compact');
         if (compactPrice) {
-          metaParts.push(`<span class="text-[var(--ink-secondary)] font-medium">${escapeHtml(compactPrice)}</span>`);
+          row1Parts.push(`<span class="text-[var(--ink-secondary)] font-medium">${escapeHtml(compactPrice)}</span>`);
         }
-        const district = extractTaiwanDistrict(spot.address || '');
+        const row2Parts = [];
+        const district = extractTaiwanDistrict(toTraditionalTW(spot.address || ''));
         if (district) {
-          metaParts.push(`<span class="text-[var(--ink-secondary)]">${escapeHtml(district)}</span>`);
+          row2Parts.push(`<span class="text-[var(--ink-secondary)]">${escapeHtml(district)}</span>`);
         }
         const commentCount = Array.isArray(spot.comments) ? spot.comments.length : 0;
         if (commentCount > 0) {
-          metaParts.push(`<span class="inline-flex items-center gap-0.5 text-[var(--ink-secondary)]">${lucideIcon('message-circle', 'w-3 h-3 shrink-0')}<span>${commentCount}</span></span>`);
+          row2Parts.push(`<span class="inline-flex items-center gap-0.5 text-[var(--ink-secondary)]">${lucideIcon('message-circle', 'w-3 h-3 shrink-0')}<span>${commentCount}</span></span>`);
         }
-        // 每項自帶「前置分隔點」（CSS ::before），換行後行首項目的分隔點被容器 overflow 裁掉，徹底根除行尾懸空圓點
-        const inlineMetaHtml = metaParts.map((part) => `<span class="rb-meta-item">${part}</span>`).join('');
+        // 固定雙行結構：第 1 行「營業＋星等＋價位」、第 2 行「行政區＋留言數」，徹底消除午休長時段擠斷卡片高度節奏
+        const row1Html = `<div class="rb-card-meta">${row1Parts.map((part) => `<span class="rb-meta-item">${part}</span>`).join('')}</div>`;
+        const row2Html = row2Parts.length > 0
+          ? `<div class="rb-card-meta mt-0.5">${row2Parts.map((part) => `<span class="rb-meta-item">${part}</span>`).join('')}</div>`
+          : '';
+        const inlineMetaHtml = `${row1Html}${row2Html}`;
         const cleanCategoryText = normalizeSpotCategoryLabel(stripUiEmoji(spot.category || '景點玩樂'));
 
         // 固定 44px 站間銜接槽（常駐於 DOM 方便原地切換，僅於已納入路線之非最後一站顯示）
@@ -7802,7 +7860,7 @@ function updateMobileSheetSummary() {
                   </div>
 
                   <div class="rb-card-fold-hide rb-card-meta-wrap mt-1.5 text-[12px] leading-snug tabular-nums">
-                    <div class="rb-card-meta">${inlineMetaHtml}</div>
+                    ${inlineMetaHtml}
                   </div>
 
                   ${spot.note && spot.note.trim() !== DEFAULT_SPOT_NOTE ? `<p class="rb-card-fold-hide text-[12px] text-[var(--ink-muted)] mt-1.5 leading-relaxed line-clamp-1">${escapeHtml(spot.note)}</p>` : ''}
@@ -8006,7 +8064,8 @@ function updateMobileSheetSummary() {
         if (addrDistrict.textContent !== dText) addrDistrict.textContent = dText;
       }
       const addrLine = streetAddr || rawAddrFull || (spot.coords ? '已標記座標，可點擊下方地圖檢視' : '尚未取得地址');
-      if (addrText.textContent !== addrLine) addrText.textContent = addrLine;
+      const twAddrLine = toTraditionalTW(addrLine);
+      if (addrText.textContent !== twAddrLine) addrText.textContent = twAddrLine;
       addrText.classList.toggle('opacity-60', !rawAddrFull);
       addrRow.classList.remove('hidden');
       addrRow.classList.add('flex');
@@ -10707,19 +10766,22 @@ function updateMobileSheetSummary() {
       };
       const scrollerTopOf = (sc) => (sc.isDoc ? 0 : sc.el.getBoundingClientRect().top);
 
-      // Y 軌道安全邊界：嚴格避讓抽屜頂部（把手／浮動操作列／托盤標題列）與底部安全區，徹底杜絕頂底遮擋破圖
+      // Y 軌道安全邊界：排序模式中 #mobileSheetHandle 與 #mobileSheetFloatHeader 已退場隱藏，須排除其舊佔位框以免上滑裁切浮空卡
       const computeTrack = (sc) => {
+        const isSorting = document.body.classList.contains('is-sorting-spots');
         const r = sc.isDoc ? { top: 0, bottom: window.innerHeight } : sc.el.getBoundingClientRect();
         let top = r.top;
         let bottom = Math.min(r.bottom, window.innerHeight);
         if (isMobileSheetViewport()) {
-          const hdl = document.getElementById('mobileSheetHandle');
-          if (hdl) top = Math.max(top, hdl.getBoundingClientRect().bottom);
-          const floatHdr = document.getElementById('mobileSheetFloatHeader');
-          if (floatHdr && !floatHdr.classList.contains('is-tucked')) {
-            const fhRect = floatHdr.getBoundingClientRect();
-            if (fhRect.height > 4 && fhRect.bottom > top && fhRect.bottom < window.innerHeight * 0.65) {
-              top = Math.max(top, fhRect.bottom);
+          if (!isSorting) {
+            const hdl = document.getElementById('mobileSheetHandle');
+            if (hdl) top = Math.max(top, hdl.getBoundingClientRect().bottom);
+            const floatHdr = document.getElementById('mobileSheetFloatHeader');
+            if (floatHdr && !floatHdr.classList.contains('is-tucked')) {
+              const fhRect = floatHdr.getBoundingClientRect();
+              if (fhRect.height > 4 && fhRect.bottom > top && fhRect.bottom < window.innerHeight * 0.65) {
+                top = Math.max(top, fhRect.bottom);
+              }
             }
           }
           const surface = document.getElementById('mobileSheetSurface');
@@ -10735,7 +10797,7 @@ function updateMobileSheetSummary() {
         if (trayEl && trayEl.isConnected) {
           const tRect = trayEl.getBoundingClientRect();
           if (tRect.height > TRAY_HEADER_H) {
-            top = Math.max(top, tRect.top + TRAY_HEADER_H - 4);
+            top = Math.max(top, tRect.top + TRAY_HEADER_H - 6);
           }
         }
         const safeTop = top + TRACK_PAD_PX;
@@ -11982,7 +12044,29 @@ function updateMobileSheetSummary() {
       }
     }
 
-    // 彈窗系統：嚴格禁止切換 display: none（改以 visibility/opacity/pointer-events 常駐，徹底消除冷啟動首幀卡頓）
+    // 彈窗系統：嚴格禁止切換 display: none（改以 visibility/opacity/pointer-events 常駐）＋ 鍵盤 Tab Focus Trap
+    const MODAL_FOCUSABLE_SELECTOR = 'button:not([disabled]):not([tabindex="-1"]), a[href], input:not([disabled]):not([type="hidden"]), textarea:not([disabled]), select:not([disabled]), [tabindex]:not([tabindex="-1"])';
+    let activeFocusTrapModal = null;
+    let lastFocusedBeforeModal = null;
+
+    function handleModalFocusTrapKeydown(e) {
+      if (e.key !== 'Tab' || !activeFocusTrapModal || !activeFocusTrapModal.classList.contains('is-open')) return;
+      const focusables = Array.from(activeFocusTrapModal.querySelectorAll(MODAL_FOCUSABLE_SELECTOR))
+        .filter((el) => el.offsetParent !== null && !el.closest('.hidden'));
+      if (focusables.length === 0) return;
+      const first = focusables[0];
+      const last = focusables[focusables.length - 1];
+      if (e.shiftKey) {
+        if (document.activeElement === first || !activeFocusTrapModal.contains(document.activeElement)) {
+          e.preventDefault();
+          last.focus();
+        }
+      } else if (document.activeElement === last || !activeFocusTrapModal.contains(document.activeElement)) {
+        e.preventDefault();
+        first.focus();
+      }
+    }
+
     function syncModalDepthState() {
       const anyOpen = Boolean(document.querySelector('.rb-modal-backdrop.is-open'));
       document.body.classList.toggle('is-modal-depth-active', anyOpen);
@@ -11990,8 +12074,14 @@ function updateMobileSheetSummary() {
 
     function openUnifiedModal(modal) {
       if (!modal) return;
+      if (!activeFocusTrapModal && document.activeElement && document.activeElement !== document.body) {
+        lastFocusedBeforeModal = document.activeElement;
+      }
       modal.setAttribute('aria-hidden', 'false');
       modal.classList.add('is-open');
+      activeFocusTrapModal = modal;
+      document.removeEventListener('keydown', handleModalFocusTrapKeydown);
+      document.addEventListener('keydown', handleModalFocusTrapKeydown);
       syncModalDepthState();
     }
 
@@ -12002,6 +12092,16 @@ function updateMobileSheetSummary() {
       }
       modal.classList.remove('is-open');
       modal.setAttribute('aria-hidden', 'true');
+      if (activeFocusTrapModal === modal) {
+        activeFocusTrapModal = document.querySelector('.rb-modal-backdrop.is-open');
+        if (!activeFocusTrapModal) {
+          document.removeEventListener('keydown', handleModalFocusTrapKeydown);
+          if (lastFocusedBeforeModal && lastFocusedBeforeModal.isConnected && typeof lastFocusedBeforeModal.focus === 'function') {
+            try { lastFocusedBeforeModal.focus({ preventScroll: true }); } catch (_) {}
+          }
+          lastFocusedBeforeModal = null;
+        }
+      }
       syncModalDepthState();
     }
 
@@ -12444,7 +12544,7 @@ function updateMobileSheetSummary() {
 
     // 智慧短名化（清單、橫向軌道與極速匯入卡共用：僅於前半段 >= 4 字且非純台灣縣市行政區名時截斷 | / ｜，詳情頁保留完整原名）
     function smartShortSpotName(rawName) {
-      const full = String(rawName || '').trim();
+      const full = toTraditionalTW(String(rawName || '').trim());
       if (!full) return '未命名地點';
       const parts = full.split(/[|｜]/);
       if (parts.length > 1) {

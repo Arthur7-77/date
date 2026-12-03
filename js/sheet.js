@@ -505,26 +505,28 @@ export function createBottomSheetController(deps) {
       }
     }
 
-    // 背景地圖景深（微淡霧幕 0 -> 0.14）與頂欄微幅後退（scale 1 -> 0.96）
+    // iOS 堆疊卡片空間景深：背景地圖與頂欄 1:1 同步後縮（scale 1 -> 0.935 / 0.94），搭配柔和景深霧幕拉開 Z 軸層次
     if (isMobileViewport()) {
       const mP = smoothstep(clamp01((p - 0.5) / 0.5));
       if (n.mapStage) {
-        const mapScale = 1 - 0.08 * mP;
-        const mapY = -8 * mP;
-        n.mapStage.style.transform = `translate3d(0, ${mapY.toFixed(2)}px, 0) scale(${mapScale.toFixed(4)})`;
+        const mapScale = 1 - 0.065 * mP;
+        const mapY = -6 * mP;
+        n.mapStage.style.transform = mP > 0.002
+          ? `translate3d(0, ${mapY.toFixed(2)}px, 0) scale(${mapScale.toFixed(4)})`
+          : 'scale(1)';
       }
       if (n.scrim) {
-        n.scrim.style.opacity = (0.14 * mP).toFixed(3);
+        n.scrim.style.opacity = (0.18 * mP).toFixed(3);
         n.scrim.style.pointerEvents = p > 0.72 ? 'auto' : 'none';
       }
       if (n.header && !document.body.classList.contains('is-modal-depth-active')) {
-        const headerScale = 1 - 0.045 * mP;
-        const headerY = -6 * mP;
+        const headerScale = 1 - 0.06 * mP;
+        const headerY = -4 * mP;
         n.header.style.transform = mP > 0.002
           ? `translate3d(0, ${headerY.toFixed(2)}px, 0) scale(${headerScale.toFixed(4)})`
           : 'scale(1)';
-        // 全開態對標 Apple Maps：平滑完全淡出頂欄，避免抽屜頂緣後方殘留雙重標題雜訊
-        const headerOp = mP > 0.002 ? Math.max(0, 1 - mP * 1.18) : 1;
+        // 保留頂欄隨地圖同步後縮的立體景深（柔降對比至 0.60 並由 #headerDepthFrost 柔霧覆蓋，視覺乾淨不搶前景）
+        const headerOp = mP > 0.002 ? (1 - 0.40 * mP) : 1;
         n.header.style.opacity = headerOp.toFixed(3);
         n.header.style.pointerEvents = mP > 0.65 ? 'none' : '';
       }
@@ -1006,18 +1008,37 @@ export function createBottomSheetController(deps) {
         shouldCaptureOnSettle = false;
         playIndicatorMagneticCapture();
       }
-      if (isMobileViewport() && nextPane === 'detail' && opts.guideToInfoCard && detent !== 'peek' && paneGuideToken === scrollAnimToken) {
-        guideDetailToInfoCard(paneChanged ? 20 : 130);
+      if (!didPreAlignDetail && isMobileViewport() && nextPane === 'detail' && opts.guideToInfoCard && detent !== 'peek' && paneGuideToken === scrollAnimToken) {
+        guideDetailToInfoCard(paneChanged ? 0 : 80);
       }
     };
 
+    let didPreAlignDetail = false;
     if (n.scrollBody && isMobileViewport() && paneChanged) {
       detailSwipeScrollPinY = 0;
-      n.scrollBody.scrollTop = nextPane === 'detail' ? (savedScrollTop.detail || 0) : (savedScrollTop.list || 0);
-      // 切頁屬程式化捲動：重置方向累計並讓操作群組回到可見，不被位移差誤判
-      resetTuckTracking();
-      setActionsTucked(false);
-      syncScrollHairline();
+      if (nextPane === 'detail' && opts.guideToInfoCard && detent !== 'peek') {
+        // 同幀預對齊：切頁動畫開始前先對準 #storeInfoMicroCard 並同步收折操作列，徹底消除「切完再跳捲」兩段感
+        if (detent === 'half') applyScrollPad(n.scrollBody, true);
+        const infoCard = document.getElementById('storeInfoMicroCard');
+        const bodyRect = n.scrollBody.getBoundingClientRect();
+        const cardRect = infoCard ? infoCard.getBoundingClientRect() : null;
+        if (infoCard && cardRect && infoCard.offsetHeight > 0) {
+          const targetTop = Math.max(0, Math.round(n.scrollBody.scrollTop + (cardRect.top - bodyRect.top) - 22));
+          n.scrollBody.scrollTop = targetTop;
+          savedScrollTop.detail = targetTop;
+          resetTuckTracking();
+          setActionsTucked(targetTop > 28);
+          syncScrollHairline();
+          didPreAlignDetail = true;
+        }
+      }
+      if (!didPreAlignDetail) {
+        n.scrollBody.scrollTop = nextPane === 'detail' ? (savedScrollTop.detail || 0) : (savedScrollTop.list || 0);
+        // 切頁屬程式化捲動：重置方向累計並讓操作群組回到可見，不被位移差誤判
+        resetTuckTracking();
+        setActionsTucked(false);
+        syncScrollHairline();
+      }
     }
 
     if (immediate || !isMobileViewport() || prefersReducedMotion() || Math.abs(paneProgress - targetP) < 0.002) {

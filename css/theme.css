@@ -4,11 +4,11 @@
    ============================================================ */
 
 :root {
-  /* 1. 底層微霧畫布（讓純白玻璃與高光真正浮出立體層次） */
+  /* 1. 底層微霧畫布與真 iOS 26 Liquid Glass 通透外殼（讓地圖環境色自然折射，內部卡片保持純淨零 Blur） */
   --bg-canvas: #E9EDF2;
-  --glass-sheet: rgba(229, 235, 243, 0.88);
-  /* 頂部浮動欄專屬：更通透的冷霧銀灰 Liquid Glass（透出下方地圖色彩，與抽屜內暖淨乳白區隔） */
-  --glass-header: linear-gradient(165deg, rgba(226, 233, 242, 0.64) 0%, rgba(240, 245, 250, 0.48) 100%);
+  --glass-sheet: rgba(232, 238, 246, 0.78);
+  /* 頂部浮動欄專屬：高通透冷銀 Liquid Glass（吸收並柔化地圖色彩） */
+  --glass-header: linear-gradient(165deg, rgba(236, 242, 250, 0.68) 0%, rgba(246, 250, 255, 0.56) 100%);
   --header-chip-bg: linear-gradient(180deg, rgba(255, 255, 255, 0.72) 0%, rgba(242, 246, 252, 0.56) 100%);
   --header-chip-border: rgba(255, 255, 255, 0.88);
   --header-chip-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.92), 0 1px 3px rgba(15, 23, 42, 0.06);
@@ -168,8 +168,8 @@
 /* 歷史回憶模式（約會日已過 >30 天自動歸檔：溫潤暖琥珀／微香檳金全套懷舊色調） */
 body.is-memory-mode {
   --bg-canvas: #F3ECE1;
-  --glass-sheet: rgba(247, 240, 229, 0.90);
-  --glass-header: rgba(252, 247, 239, 0.86);
+  --glass-sheet: rgba(249, 242, 231, 0.80);
+  --glass-header: rgba(252, 247, 239, 0.74);
   --glass-pill: rgba(255, 251, 244, 0.94);
   --lg-trough-bg: rgba(120, 82, 36, 0.075);
   --lg-trough-border: rgba(120, 82, 36, 0.09);
