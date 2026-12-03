@@ -40,83 +40,79 @@
   --lg-memory-tint: rgba(251, 244, 232, 0.90);
   --lg-memory-accent: #C27B3B;
 
-  /* Level +1 / Tier 1：寶石珊瑚紅與黑曜石主鈕變數 */
-  --lg-gem-bg: linear-gradient(180deg, var(--lg-coral-start) 0%, var(--lg-coral-end) 100%);
+  /* Level +1 / Tier 1：寶石珊瑚紅與黑曜石主鈕變數（iOS 26 Specular Rim ＋ 克制雙層投影） */
+  --lg-gem-bg: linear-gradient(180deg, #F55B6E 0%, #E03D56 100%);
   --lg-gem-border: rgba(255, 255, 255, 0.22);
   --lg-gem-shadow:
-    inset 0 1.5px 1px rgba(255, 255, 255, 0.42),
-    inset 0 -1.5px 2px rgba(136, 19, 55, 0.25),
-    0 2px 6px rgba(230, 59, 87, 0.24),
-    0 10px 20px -8px rgba(230, 59, 87, 0.40);
+    inset 0 1px 0 rgba(255, 255, 255, 0.34),
+    inset 0 -0.5px 0 rgba(136, 19, 55, 0.20),
+    0 1px 2px rgba(15, 23, 42, 0.10),
+    0 6px 16px -6px rgba(224, 61, 86, 0.24);
   --lg-gem-shadow-active:
-    inset 0 1px 0.5px rgba(255, 255, 255, 0.34),
-    0 2px 6px rgba(230, 59, 87, 0.24);
+    inset 0 1px 0 rgba(255, 255, 255, 0.26),
+    0 1px 2px rgba(15, 23, 42, 0.12);
 
-  --lg-dark-bg: linear-gradient(180deg, var(--lg-obsidian-start) 0%, var(--lg-obsidian-end) 100%);
-  --lg-dark-border: rgba(255, 255, 255, 0.22);
-  --lg-dark-shadow: inset 0 1.5px 1px rgba(255, 255, 255, 0.32), inset 0 -1px 2px rgba(10, 14, 24, 0.32), 0 2px 6px rgba(15, 23, 42, 0.16), 0 8px 18px -6px rgba(15, 23, 42, 0.28);
+  --lg-dark-bg: linear-gradient(180deg, rgba(36, 43, 55, 0.94) 0%, rgba(20, 25, 35, 0.97) 100%);
+  --lg-dark-border: rgba(255, 255, 255, 0.18);
+  --lg-dark-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.24),
+    inset 0 -0.5px 0 rgba(10, 14, 24, 0.36),
+    0 1px 2px rgba(15, 23, 42, 0.14),
+    0 6px 16px -6px rgba(15, 23, 42, 0.22);
   --lg-dark-shadow-active:
-    inset 0 1px 0.5px rgba(255, 255, 255, 0.22),
-    0 2px 6px rgba(15, 23, 42, 0.20);
+    inset 0 1px 0 rgba(255, 255, 255, 0.18),
+    0 1px 2px rgba(15, 23, 42, 0.16);
 
-  /* Level +1 / Tier 2：拋光瓷白水晶主互動鍵變數 */
+  /* Level +1 / Tier 2：拋光瓷白水晶主互動鍵變數（無 Aqua 橫切膜，純淨邊緣高光＋中性接觸影） */
   --lg-light-primary-bg: linear-gradient(
     180deg,
-    rgba(255, 255, 255, 0.96) 0%,
-    rgba(237, 243, 252, 0.84) 54%,
-    rgba(255, 255, 255, 0.94) 100%
+    rgba(255, 255, 255, 0.97) 0%,
+    rgba(246, 249, 253, 0.93) 100%
   );
   --lg-light-primary-border: rgba(255, 255, 255, 0.92);
   --lg-light-primary-shadow:
-    inset 0 1.5px 1px rgba(255, 255, 255, 1),
-    inset 0 -1.5px 2px rgba(148, 168, 196, 0.24),
+    inset 0 1px 0 rgba(255, 255, 255, 0.98),
     0 0 0 0.5px rgba(15, 23, 42, 0.09),
-    0 2px 4px rgba(15, 23, 42, 0.07),
-    0 8px 16px -6px rgba(30, 50, 80, 0.13);
+    0 2px 6px -1px rgba(15, 23, 42, 0.07);
   --lg-light-primary-shadow-active:
-    inset 0 1.5px 1px rgba(255, 255, 255, 0.92),
-    inset 0 -1px 1.5px rgba(148, 168, 196, 0.22),
-    0 0 0 0.5px rgba(15, 23, 42, 0.11),
+    inset 0 1px 0 rgba(255, 255, 255, 0.92),
+    0 0 0 0.5px rgba(15, 23, 42, 0.12),
     0 1px 2px rgba(15, 23, 42, 0.07);
-  --lg-light-primary-sheen: linear-gradient(180deg, rgba(255, 255, 255, 0.86) 0%, rgba(255, 255, 255, 0) 100%);
+  --lg-light-primary-sheen: none;
 
-  /* Tier 2 語意清透染色琉璃態變數（想去粉 / 已納入綠） */
+  /* Tier 2 語意清透染色琉璃態變數（克制平靜染色，去除彩色霓虹暈影） */
   --lg-tinted-coral-bg: linear-gradient(
     180deg,
-    rgba(255, 241, 244, 0.96) 0%,
-    rgba(254, 224, 230, 0.88) 56%,
-    rgba(255, 237, 241, 0.95) 100%
+    rgba(255, 244, 246, 0.96) 0%,
+    rgba(254, 232, 237, 0.92) 100%
   );
-  --lg-tinted-coral-border: rgba(251, 113, 133, 0.32);
+  --lg-tinted-coral-border: rgba(244, 63, 94, 0.20);
   --lg-tinted-coral-shadow:
-    inset 0 1.5px 1px rgba(255, 255, 255, 0.95),
-    inset 0 -1.5px 2px rgba(225, 29, 72, 0.12),
+    inset 0 1px 0 rgba(255, 255, 255, 0.88),
     0 0 0 0.5px rgba(225, 29, 72, 0.12),
-    0 4px 12px -4px rgba(225, 29, 72, 0.20);
+    0 1px 3px rgba(15, 23, 42, 0.05);
 
   --lg-tinted-emerald-bg: linear-gradient(
     180deg,
-    rgba(236, 253, 245, 0.96) 0%,
-    rgba(209, 250, 229, 0.88) 56%,
-    rgba(230, 252, 241, 0.95) 100%
+    rgba(240, 253, 247, 0.96) 0%,
+    rgba(224, 250, 237, 0.92) 100%
   );
-  --lg-tinted-emerald-border: rgba(16, 185, 129, 0.30);
+  --lg-tinted-emerald-border: rgba(16, 185, 129, 0.22);
   --lg-tinted-emerald-shadow:
-    inset 0 1.5px 1px rgba(255, 255, 255, 0.95),
-    inset 0 -1.5px 2px rgba(16, 185, 129, 0.14),
+    inset 0 1px 0 rgba(255, 255, 255, 0.88),
     0 0 0 0.5px rgba(16, 185, 129, 0.14),
-    0 4px 12px -4px rgba(16, 185, 129, 0.20);
+    0 1px 3px rgba(15, 23, 42, 0.05);
 
-  /* Level +1 / Tier 3：輕量水晶次級小鈕變數（單層輕接觸影，避免陰影過載） */
-  --lg-light-subtle-bg: linear-gradient(180deg, rgba(255, 255, 255, 0.94) 0%, rgba(246, 249, 253, 0.88) 100%);
-  --lg-light-subtle-bg-hover: linear-gradient(180deg, rgba(255, 255, 255, 0.98) 0%, rgba(248, 251, 255, 0.94) 100%);
+  /* Level +1 / Tier 3：輕量水晶次級小鈕變數（單層輕接觸影） */
+  --lg-light-subtle-bg: linear-gradient(180deg, rgba(255, 255, 255, 0.96) 0%, rgba(248, 250, 253, 0.92) 100%);
+  --lg-light-subtle-bg-hover: linear-gradient(180deg, rgba(255, 255, 255, 0.99) 0%, rgba(250, 252, 255, 0.96) 100%);
   --lg-light-subtle-border: rgba(255, 255, 255, 0.90);
   --lg-light-subtle-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 1),
+    inset 0 1px 0 rgba(255, 255, 255, 0.96),
     0 0 0 0.5px rgba(15, 23, 42, 0.09),
-    0 1.5px 3px rgba(15, 23, 42, 0.06);
+    0 1px 2px rgba(15, 23, 42, 0.05);
   --lg-light-subtle-shadow-active:
-    inset 0 1px 0 rgba(255, 255, 255, 0.92),
+    inset 0 1px 0 rgba(255, 255, 255, 0.90),
     0 0 0 0.5px rgba(15, 23, 42, 0.12),
     0 1px 1.5px rgba(15, 23, 42, 0.06);
 
@@ -163,12 +159,12 @@
 .lg-btn-dark {
   position: relative;
   overflow: hidden;
-  border: 1px solid rgba(255, 255, 255, 0.22);
+  border: 1px solid rgba(255, 255, 255, 0.18);
   font-weight: 600;
   letter-spacing: -0.01em;
   backdrop-filter: none !important;
   -webkit-backdrop-filter: none !important;
-  transition: transform 160ms cubic-bezier(0.22, 1, 0.36, 1), box-shadow 160ms ease, filter 160ms ease;
+  transition: transform 140ms var(--ease-out), opacity 140ms var(--ease-out);
 }
 .lg-btn-gem {
   background: var(--lg-gem-bg);
@@ -182,17 +178,17 @@
 }
 @media (hover: hover) and (pointer: fine) {
   .lg-btn-gem:hover:not(:disabled) {
-    filter: brightness(1.04);
+    opacity: 0.94;
   }
 }
 @media (hover: hover) and (pointer: fine) {
   .lg-btn-dark:hover:not(:disabled) {
-    filter: brightness(1.06);
+    opacity: 0.94;
   }
 }
 
 /* ============================================================
-   Level +1 / Tier 2：拋光瓷白水晶主互動鍵（徹底取代死白貼紙）
+   Level +1 / Tier 2：拋光瓷白水晶主互動鍵（iOS 26 邊緣折射高光環）
    ============================================================ */
 .lg-btn-light-primary {
   position: relative;
@@ -203,31 +199,28 @@
   box-shadow: var(--lg-light-primary-shadow);
   backdrop-filter: none !important;
   -webkit-backdrop-filter: none !important;
-  transition: transform 160ms cubic-bezier(0.22, 1, 0.36, 1), box-shadow 160ms ease, border-color 160ms ease;
+  transition: transform 140ms var(--ease-out), opacity 140ms var(--ease-out);
 }
+/* 去除 iOS 6 Aqua 半截白膜，改為極細 Specular Rim 邊緣微光 */
 .lg-btn-light-primary::before,
-.lg-btn-gem::before {
-  content: '';
-  position: absolute;
-  inset: 1px 1px 50% 1px;
-  border-radius: inherit;
-  pointer-events: none;
-  z-index: 0;
-}
+.lg-btn-gem::before,
 .lg-btn-dark::before {
   content: '';
   position: absolute;
-  inset: 1px 1px 42% 1px;
+  inset: 0;
   border-radius: inherit;
   pointer-events: none;
   z-index: 0;
-  background: linear-gradient(180deg, rgba(255, 255, 255, 0.22) 0%, rgba(255, 255, 255, 0.04) 68%, rgba(255, 255, 255, 0) 100%);
+  background: none;
 }
 .lg-btn-light-primary::before {
-  background: var(--lg-light-primary-sheen);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.95);
 }
 .lg-btn-gem::before {
-  background: linear-gradient(180deg, rgba(255, 255, 255, 0.26) 0%, rgba(255, 255, 255, 0) 100%);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.34), inset 0 -0.5px 0 rgba(255, 255, 255, 0.10);
+}
+.lg-btn-dark::before {
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.22), inset 0 -0.5px 0 rgba(255, 255, 255, 0.08);
 }
 .lg-btn-light-primary > *,
 .lg-btn-gem > *,
@@ -263,7 +256,7 @@
   box-shadow: var(--lg-light-subtle-shadow);
   backdrop-filter: none !important;
   -webkit-backdrop-filter: none !important;
-  transition: transform 140ms cubic-bezier(0.22, 1, 0.36, 1), box-shadow 140ms ease, background 140ms ease;
+  transition: transform 140ms var(--ease-out), background-color 140ms ease;
 }
 @media (hover: hover) and (pointer: fine) {
   .lg-btn-light-subtle:hover:not(:disabled) {

@@ -480,11 +480,10 @@ export function playMicroMotion(kind, target, opts) {
     if (typeof lensEl.animate !== 'function') return;
     cancelAnims(lensEl);
     lensEl.animate([
-      { transform: 'scale3d(0.95, 0.90, 1)', offset: 0 },
-      { transform: 'scale3d(1.12, 0.86, 1)', offset: 0.38 },
-      { transform: 'scale3d(0.985, 1.02, 1)', offset: 0.74 },
+      { transform: 'scale3d(0.97, 0.96, 1)', offset: 0 },
+      { transform: 'scale3d(1.05, 0.97, 1)', offset: 0.48 },
       { transform: 'scale3d(1, 1, 1)', offset: 1 }
-    ], { duration: 260, easing: 'cubic-bezier(0.2, 0.9, 0.3, 1.0)', fill: 'none' });
+    ], { duration: 180, easing: 'cubic-bezier(0.23, 1, 0.32, 1)', fill: 'none' });
     return;
   }
 
@@ -527,37 +526,28 @@ export function playMicroMotion(kind, target, opts) {
       if (iconEl && typeof iconEl.animate === 'function') {
         // 內核圖示與震動同幀啟動（delay: 0），消除觸覺與視覺時間差
         if (checkPathEl) {
-          // 已納入圓形打勾彈性變形（scale: 0.6 -> 1.2 -> 1）
+          // 已納入圓形打勾彈性變形（scale: 0.72 -> 1.12 -> 1）
           iconEl.animate([
-            { transform: 'scale(0.6)', offset: 0, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' },
-            { transform: 'scale(1.2)', offset: 0.45, easing: 'cubic-bezier(0.33, 0, 0.2, 1)' },
+            { transform: 'scale(0.72)', offset: 0, easing: 'cubic-bezier(0.23, 1, 0.32, 1)' },
+            { transform: 'scale(1.12)', offset: 0.48, easing: 'cubic-bezier(0.23, 1, 0.32, 1)' },
             { transform: 'scale(1)', offset: 1 }
-          ], { duration: 260, delay: 0, fill: 'backwards' });
+          ], { duration: 220, delay: 0, fill: 'backwards' });
         } else {
-          // 想去愛心 Spring 彈跳（scale: 1 -> 0.72 -> 1.28 -> 0.96 -> 1）
+          // 想去愛心克制 3 段彈跳（scale: 0.78 -> 1.18 -> 1）
           iconEl.animate([
-            { transform: 'scale(1)', offset: 0, easing: 'cubic-bezier(0.4, 0, 0.2, 1)' },
-            { transform: 'scale(0.72)', offset: 0.2, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' },
-            { transform: 'scale(1.28)', offset: 0.52, easing: 'cubic-bezier(0.33, 0, 0.2, 1)' },
-            { transform: 'scale(0.96)', offset: 0.78, easing: 'cubic-bezier(0.25, 1, 0.5, 1)' },
+            { transform: 'scale(0.78)', offset: 0, easing: 'cubic-bezier(0.23, 1, 0.32, 1)' },
+            { transform: 'scale(1.18)', offset: 0.48, easing: 'cubic-bezier(0.23, 1, 0.32, 1)' },
             { transform: 'scale(1)', offset: 1 }
-          ], { duration: 300, delay: 0, fill: 'backwards' });
+          ], { duration: 240, delay: 0, fill: 'backwards' });
         }
       }
       if (btnEl && typeof btnEl.animate === 'function') {
-        // 單段釋放：自 pointerdown 輕壓的 0.965 無縫銜接 -> 1.022 -> 1（不再出現回正後二次下壓）
+        // 單段釋放：自 pointerdown 輕壓的 0.965 無縫回正（移除 380ms Material 擴散圈）
         btnEl.animate([
-          { transform: 'scale(0.965)', offset: 0, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' },
-          { transform: 'scale(1.022)', offset: 0.46, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' },
+          { transform: 'scale(0.965)', offset: 0, easing: 'cubic-bezier(0.23, 1, 0.32, 1)' },
+          { transform: 'scale(1.015)', offset: 0.45, easing: 'cubic-bezier(0.23, 1, 0.32, 1)' },
           { transform: 'scale(1)', offset: 1 }
-        ], { duration: 280, easing: 'cubic-bezier(0.22, 1, 0.36, 1)', fill: 'none' });
-      }
-      if (rippleEl && typeof rippleEl.animate === 'function') {
-        if (colorVar) rippleEl.style.borderColor = colorVar;
-        rippleEl.animate([
-          { transform: 'scale(0.65)', opacity: 0.48 },
-          { transform: 'scale(1.85)', opacity: 0 }
-        ], { duration: 380, easing: 'cubic-bezier(0.16, 1, 0.3, 1)', fill: 'none' });
+        ], { duration: 200, easing: 'cubic-bezier(0.23, 1, 0.32, 1)', fill: 'none' });
       }
       if (checkPathEl && typeof checkPathEl.animate === 'function') {
         let pathLen = 18;

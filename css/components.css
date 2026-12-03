@@ -124,7 +124,7 @@
 .rb-header-glass-chip:active {
   transform: translate3d(0, 1px, 0) scale(0.965) !important;
   box-shadow: var(--lg-light-primary-shadow-active) !important;
-  transition: transform 80ms ease-out, box-shadow 80ms ease-out !important;
+  transition: transform 80ms ease-out !important;
 }
 
 /* Tier 4 — 卡片內輕量圖示鈕（以透明偽元素確保實際觸控熱區 >= 44px × 44px） */
@@ -661,10 +661,8 @@
   will-change: transform;
   pointer-events: none;
   transition:
-    transform 260ms cubic-bezier(0.22, 1, 0.36, 1),
-    background-color 260ms cubic-bezier(0.22, 1, 0.36, 1),
-    border-color 260ms cubic-bezier(0.22, 1, 0.36, 1),
-    box-shadow 260ms cubic-bezier(0.22, 1, 0.36, 1);
+    background-color 180ms var(--ease-out),
+    border-color 180ms var(--ease-out);
 }
 .rb-ios-thumb > .rb-lens-glass::before,
 #mobileExpandedTabIndicator > .rb-lens-glass::before {
@@ -711,9 +709,8 @@
 }
 #mobileExpandedTabIndicator.is-swiping > .rb-lens-glass {
   transition:
-    background-color 260ms cubic-bezier(0.22, 1, 0.36, 1),
-    border-color 260ms cubic-bezier(0.22, 1, 0.36, 1),
-    box-shadow 260ms cubic-bezier(0.22, 1, 0.36, 1) !important;
+    background-color 180ms var(--ease-out),
+    border-color 180ms var(--ease-out) !important;
 }
 .rb-ios-track > button {
   position: relative;
@@ -1118,7 +1115,7 @@ body.is-sorting-spots #mobileSheetScrollBody {
   left: 50%;
   height: 44px;
   min-height: 44px;
-  width: min(64vw, 236px);
+  width: min(74vw, 276px);
   justify-content: center;
   padding: 0 14px 0 10px;
   border-radius: 18px;
@@ -1142,10 +1139,9 @@ body.is-sorting-spots #mobileSheetScrollBody {
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.72), 0 2px 6px rgba(15, 23, 42, 0.045);
   z-index: 2;
   transition:
-    background-color 200ms var(--ease-ios-fluid),
-    border-color 200ms var(--ease-ios-fluid),
-    color 200ms var(--ease-ios-fluid),
-    box-shadow 220ms var(--ease-ios-fluid);
+    background-color 180ms var(--ease-out),
+    border-color 180ms var(--ease-out),
+    color 180ms var(--ease-out);
 }
 /* 詳情正中央主角站點框：純淨立體懸浮白島（移除常駐 backdrop-filter，零橫滑閃爍） */
 .detail-carousel-card.is-active {
@@ -1349,8 +1345,8 @@ body.is-sorting-spots #mobileSheetScrollBody {
   z-index: 9999 !important;
   box-sizing: border-box;
   min-height: 36px;
-  max-width: min(360px, calc(100vw - 24px));
-  padding: 8px 15px 8px 12px;
+  max-width: min(312px, calc(100vw - 44px));
+  padding: 7px 14px 7px 12px;
   border-radius: 999px;
   overflow: hidden;
   display: inline-flex;
@@ -1428,6 +1424,7 @@ body.is-sorting-spots #mobileSheetScrollBody {
 #statusMicroPillText {
   position: relative;
   z-index: 1;
+  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -1603,17 +1600,17 @@ html.is-dynamic-island #statusMicroPill .rb-pill-action-btn {
   position: fixed;
   inset: 0;
   z-index: 28;
-  background: linear-gradient(180deg, rgba(15, 23, 42, 0.12) 0%, rgba(15, 23, 42, 0.26) 100%);
+  background: linear-gradient(180deg, rgba(15, 23, 42, 0.06) 0%, rgba(15, 23, 42, 0.14) 100%);
   opacity: 0;
   visibility: hidden;
   pointer-events: none;
-  transition: opacity 220ms var(--ease-ios-fluid), visibility 0s linear 220ms;
+  transition: opacity 180ms var(--ease-out), visibility 0s linear 180ms;
 }
 #headerPopoverBackdrop.is-visible {
   opacity: 1;
   visibility: visible;
   pointer-events: auto;
-  transition: opacity 220ms var(--ease-ios-fluid), visibility 0s linear 0s;
+  transition: opacity 180ms var(--ease-out), visibility 0s linear 0s;
 }
 
 /* 行程櫃（編輯區 vs. 歷史回憶）與加入房間樣式 */
@@ -1886,41 +1883,41 @@ body:not(.is-memory-mode) #headerMemoryBadge {
   opacity: 0;
   pointer-events: none;
   transition:
-    opacity 280ms var(--ease-ios-fluid),
-    visibility 0s linear 280ms;
+    opacity 180ms var(--ease-out),
+    visibility 0s linear 180ms;
 }
 .rb-modal-backdrop.is-open {
   visibility: visible;
   opacity: 1;
   pointer-events: auto;
   transition:
-    opacity 280ms var(--ease-ios-fluid),
+    opacity 220ms var(--ease-out),
     visibility 0s linear 0s;
 }
 .rb-modal-panel {
   background: #EEF2F6;
   border: 1px solid rgba(255, 255, 255, 0.94);
   border-radius: var(--radius-card);
-  box-shadow: inset 0 1.5px 0 rgba(255, 255, 255, 0.98), 0 20px 48px rgba(15, 23, 42, 0.18), 0 4px 14px rgba(15, 23, 42, 0.08);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.98), 0 0 0 0.5px rgba(15, 23, 42, 0.08), 0 20px 44px -8px rgba(15, 23, 42, 0.18);
   opacity: 0;
-  transform: translate3d(0, 18px, 0) scale(0.98);
+  transform: translate3d(0, 14px, 0) scale(0.98);
   will-change: transform, opacity;
   transition:
-    opacity 260ms var(--ease-ios-fluid),
-    transform 300ms var(--ease-snappy);
+    opacity 160ms var(--ease-out),
+    transform 180ms var(--ease-out);
 }
 .rb-modal-backdrop.is-open .rb-modal-panel {
   opacity: 1;
   transform: translate3d(0, 0, 0) scale(1);
   transition:
-    opacity 260ms var(--ease-ios-fluid),
-    transform 320ms var(--ease-snappy);
+    opacity 200ms var(--ease-out),
+    transform 240ms var(--ease-out);
 }
 
 @media (min-width: 768px) {
   #mainWorkspace,
   #appHeader {
-    transition: transform 380ms var(--ease-ios-fluid), opacity 380ms var(--ease-ios-fluid);
+    transition: transform 240ms var(--ease-out), opacity 220ms var(--ease-out);
     transform-origin: center top;
   }
   body.is-modal-depth-active #mainWorkspace {
@@ -2023,7 +2020,7 @@ body:not(.is-memory-mode) #headerMemoryBadge {
   border: 1px solid transparent;
   box-shadow: var(--trough-shadow);
   box-sizing: border-box;
-  transition: background-color 180ms ease-out, border-color 180ms ease-out, box-shadow 180ms ease-out;
+  transition: background-color 160ms ease-out, border-color 160ms ease-out;
 }
 .rb-modal-input-flex:focus-within,
 .rb-modal-input-flex.is-paste-flash {
@@ -2216,15 +2213,7 @@ html.is-lg-scrubbing #spotModalScrollBody {
   gap: 2px;
 }
 .rb-lg-picker-hint {
-  margin-top: 4px;
-  padding: 4px 8px 2px;
-  border-top: 1px solid rgba(15, 23, 42, 0.06);
-  font-size: 10.5px;
-  font-weight: 500;
-  color: var(--ink-l4);
-  text-align: center;
-  line-height: 1.3;
-  user-select: none;
+  display: none !important;
 }
 #lgScrubHighlightPill {
   position: absolute;
@@ -2233,11 +2222,9 @@ html.is-lg-scrubbing #spotModalScrollBody {
   top: 0;
   height: 38px;
   border-radius: 12px;
-  background: var(--lg-light-primary-bg);
-  border: 1px solid rgba(255, 255, 255, 0.98);
-  box-shadow:
-    inset 0 1.5px 1px rgba(255, 255, 255, 1),
-    0 3px 10px rgba(15, 23, 42, 0.10);
+  background: rgba(15, 23, 42, 0.055);
+  border: 0.5px solid rgba(15, 23, 42, 0.06);
+  box-shadow: none;
   pointer-events: none;
   z-index: 0;
   opacity: 0;
@@ -2845,17 +2832,20 @@ html.is-lg-scrubbing #spotModalScrollBody {
     width: 38px;
     border-radius: 19px;
     overflow: hidden;
-    background: var(--glass-control);
+    background: rgba(255, 255, 255, 0.88);
     backdrop-filter: blur(22px) saturate(180%);
     -webkit-backdrop-filter: blur(22px) saturate(180%);
-    border: 1px solid #FFFFFF;
-    box-shadow: var(--rim-light), var(--shadow-floating);
+    border: 1px solid rgba(255, 255, 255, 0.96);
+    box-shadow:
+      inset 0 1px 0 #FFFFFF,
+      0 0 0 0.5px rgba(15, 23, 42, 0.12),
+      0 4px 12px -2px rgba(15, 23, 42, 0.14);
     pointer-events: auto;
   }
   #mobileMapFloatingTools .rb-map-float-divider {
     width: 22px;
     height: 1px;
-    background: var(--border-hairline);
+    background: rgba(15, 23, 42, 0.10);
   }
   #mobileMapFloatingTools.is-hidden-tools,
   #mobileMapFloatingTools.is-hidden-tools .rb-map-float-capsule,
@@ -2868,7 +2858,7 @@ html.is-lg-scrubbing #spotModalScrollBody {
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    color: var(--ink-inactive);
+    color: var(--ink-l2);
   }
   #mobileMapFloatingTools .rb-map-circle-tool.is-active {
     color: var(--ink-primary);
@@ -2893,7 +2883,7 @@ html.is-lg-scrubbing #spotModalScrollBody {
     box-shadow: var(--rim-light), 0 -10px 30px rgba(15, 23, 42, 0.10);
     overflow: hidden;
     transform-origin: center top;
-    transition: transform 360ms var(--ease-ios-fluid), opacity 360ms var(--ease-ios-fluid);
+    transition: transform 240ms var(--ease-out), opacity 220ms var(--ease-out);
   }
   /* 全開態前景浮起光感：柔和加深頂緣環境影與銳利純白反光邊，拉開前後景對比 */
   #mobileSheetSurface.is-full-lifted {
@@ -3029,14 +3019,14 @@ html.is-lg-scrubbing #spotModalScrollBody {
   #mobileSheetFloatHeader::before {
     content: '';
     position: absolute;
-    inset: 0 0 -12px 0;
+    inset: 0;
     z-index: -1;
     pointer-events: none;
     opacity: var(--float-back-op, 0);
     background: linear-gradient(
       180deg,
       rgba(229, 235, 243, 0.96) 0%,
-      rgba(229, 235, 243, 0.90) 80%,
+      rgba(229, 235, 243, 0.92) 86%,
       rgba(229, 235, 243, 0) 100%
     );
     will-change: opacity;
@@ -3074,6 +3064,11 @@ html.is-lg-scrubbing #spotModalScrollBody {
     text-overflow: ellipsis;
   }
   /* Tier 3 — 回半開／全展開／展開清單：輕量水晶輔助膠囊（消費 css/tokens.css） */
+  /* 手機端 peek / half 已有 Grabber 拉桿引導，僅在 full 遮住地圖時顯示「回地圖」安全出口鍵 */
+  #spotListSection[data-detent="peek"] #mobileSheetHandleHint,
+  #spotListSection[data-detent="half"] #mobileSheetHandleHint {
+    display: none !important;
+  }
   #mobileSheetHandleHint {
     position: relative;
     height: 26px;
@@ -3085,7 +3080,7 @@ html.is-lg-scrubbing #spotModalScrollBody {
     background: var(--lg-light-subtle-bg);
     border: 0.5px solid var(--lg-light-subtle-border);
     box-shadow: var(--lg-light-subtle-shadow);
-    transition: transform 110ms var(--ease-snappy), box-shadow 180ms var(--ease-ios-fluid), opacity 100ms ease-out;
+    transition: transform 110ms var(--ease-snappy), opacity 100ms ease-out;
   }
 
   /* 一體化鎖死高度原生捲動體（靜態 padding-top: var(--action-bar-h) ＋ 14px 永久頂部漸層羽化遮罩，零重排） */
@@ -3223,7 +3218,7 @@ html.is-lg-scrubbing #spotModalScrollBody {
     opacity: clamp(0, calc((0.82 - var(--drawer-p-low, 0)) * 1.4), 1);
   }
 
-  /* 歷史回憶模式專屬雙鍵列（全路線一覽 ＋ 複製成新行程，完全無框零裁切） */
+  /* 歷史回憶模式專屬雙鍵列（與一般展開態同步瘦身至 38px，外掛 44px 隱形熱區） */
   #mobileMemoryActionRow {
     display: flex;
     align-items: center;
@@ -3232,17 +3227,23 @@ html.is-lg-scrubbing #spotModalScrollBody {
     overflow: visible;
   }
   #mobileMemoryActionRow > button {
+    position: relative;
     flex: 1 1 0%;
-    height: 48px !important;
-    min-height: 48px !important;
-    border-radius: 24px !important;
-    font-size: 13.5px;
+    height: 38px !important;
+    min-height: 38px !important;
+    border-radius: 19px !important;
+    font-size: 13px;
     font-weight: 700;
     display: inline-flex;
     align-items: center;
     justify-content: center;
     gap: 6px;
     cursor: pointer;
+  }
+  #mobileMemoryActionRow > button::after {
+    content: '';
+    position: absolute;
+    inset: -4px 0;
   }
 
   /* 極簡速度微縮液態膠囊指示器（雙固定靜點 ＋ 單一浮動液態膠囊；120×36px 隱形觸控熱區 ＋ 44×14px 內凹微霧槽） */
@@ -3982,11 +3983,9 @@ html.is-lg-scrubbing #spotModalScrollBody {
   top: 0;
   height: 38px;
   border-radius: 12px;
-  background: var(--lg-light-primary-bg);
-  border: 1px solid rgba(255, 255, 255, 0.98);
-  box-shadow:
-    inset 0 1.5px 1px rgba(255, 255, 255, 1),
-    0 3px 10px rgba(15, 23, 42, 0.10);
+  background: rgba(15, 23, 42, 0.055);
+  border: 0.5px solid rgba(15, 23, 42, 0.06);
+  box-shadow: none;
   backdrop-filter: none !important;
   -webkit-backdrop-filter: none !important;
   pointer-events: none;
@@ -4008,9 +4007,9 @@ html.is-lg-scrubbing #spotModalScrollBody {
   visibility: hidden;
   pointer-events: none;
   transition:
-    grid-template-rows 300ms cubic-bezier(0.22, 1, 0.36, 1),
-    opacity 240ms cubic-bezier(0.22, 1, 0.36, 1),
-    visibility 0s linear 300ms;
+    grid-template-rows 180ms var(--ease-out),
+    opacity 150ms ease-out,
+    visibility 0s linear 180ms;
 }
 .lg-accordion-body.is-open {
   grid-template-rows: 1fr;
@@ -4018,8 +4017,8 @@ html.is-lg-scrubbing #spotModalScrollBody {
   visibility: visible;
   pointer-events: auto;
   transition:
-    grid-template-rows 300ms cubic-bezier(0.22, 1, 0.36, 1),
-    opacity 240ms cubic-bezier(0.22, 1, 0.36, 1),
+    grid-template-rows 260ms var(--ease-out),
+    opacity 220ms var(--ease-out),
     visibility 0s linear 0s;
 }
 .lg-accordion-clip {
@@ -4027,8 +4026,8 @@ html.is-lg-scrubbing #spotModalScrollBody {
   overflow: hidden;
 }
 .lg-accordion-inner {
-  transform: translate3d(0, -8px, 0);
-  transition: transform 300ms cubic-bezier(0.22, 1, 0.36, 1);
+  transform: translate3d(0, -6px, 0);
+  transition: transform 220ms var(--ease-out);
 }
 .lg-accordion-body.is-open .lg-accordion-inner {
   transform: translate3d(0, 0, 0);
@@ -4512,7 +4511,7 @@ html.is-lg-scrubbing #spotModalScrollBody {
   gap: 5px;
   cursor: pointer;
   white-space: nowrap;
-  transition: background-color 180ms var(--ease-ios-fluid), color 180ms var(--ease-ios-fluid), box-shadow 180ms var(--ease-ios-fluid);
+  transition: background-color 160ms var(--ease-out), color 160ms var(--ease-out);
 }
 .rb-role-nav-btn.is-active {
   background: #FFFFFF;
@@ -4775,10 +4774,10 @@ body.is-sorting-spots #mobileSheetHandle {
 }
 body.is-sorting-spots #appHeader {
   filter: none !important;
-  opacity: 0.42 !important;
-  transform: translate3d(0, -4px, 0) scale(0.965) !important;
+  opacity: 0 !important;
+  transform: translate3d(0, -6px, 0) scale(0.96) !important;
   pointer-events: none !important;
-  transition: opacity 220ms ease, transform 260ms var(--ease-ios-fluid) !important;
+  transition: opacity 200ms var(--ease-out), transform 220ms var(--ease-out) !important;
 }
 body.is-sorting-spots #mobileSheetBodyStage {
   position: relative;
@@ -4787,8 +4786,12 @@ body.is-sorting-spots #mobileSheetBodyStage {
 body.is-sorting-spots #mobileSheetScrollBody {
   position: relative;
   z-index: 2;
+  padding-top: 6px !important;
   -webkit-mask-image: none !important;
   mask-image: none !important;
+}
+body.is-sorting-spots #routeDistanceSummaryBar {
+  display: none !important;
 }
 @media (min-width: 768px) {
   body.is-sorting-spots #spotListSection {
@@ -4954,27 +4957,21 @@ body.is-memory-mode #mobileSheetTuckedRim {
   width: 176px;
 }
 
-/* 底部一體化留言膠囊：內嵌 34px 圓形向上箭頭送出鍵（44px 透明觸控擴展熱區） */
+/* 底部一體化留言膠囊：對齊 Level -1 內凹暗槽語彙，內嵌 34px 圓形向上箭頭送出鍵 */
 .rb-comment-form {
   display: flex;
   align-items: center;
   gap: 6px;
   padding: 4px 4px 4px 14px;
   border-radius: 999px;
-  background: rgba(255, 255, 255, 0.94);
-  border: 1px solid rgba(255, 255, 255, 0.96);
-  box-shadow:
-    inset 0 1px 0 #FFFFFF,
-    0 6px 16px -6px rgba(15, 23, 42, 0.14),
-    0 0 0 0.5px rgba(15, 23, 42, 0.06);
-  transition: border-color 180ms ease, box-shadow 180ms ease;
+  background: var(--lg-trough-bg);
+  border: 1px solid var(--lg-trough-border);
+  box-shadow: var(--lg-trough-shadow);
+  transition: border-color 160ms ease, background-color 160ms ease;
 }
 .rb-comment-form:focus-within {
+  background: rgba(255, 255, 255, 0.88);
   border-color: var(--accent-soft-border);
-  box-shadow:
-    inset 0 1px 0 #FFFFFF,
-    0 0 0 3px var(--accent-soft-bg),
-    0 6px 16px -6px rgba(15, 23, 42, 0.12);
 }
 .rb-comment-input {
   flex: 1 1 0%;
@@ -5784,6 +5781,11 @@ body.is-memory-mode .rb-spot-card.is-selected::before {
 body.is-memory-mode #mobileSheetHandle .rb-summary-pin-icon {
   color: #C47F35 !important;
 }
+body.is-memory-mode #microCardPrecisionBadge {
+  background: rgba(196, 127, 53, 0.14) !important;
+  border-color: rgba(196, 127, 53, 0.28) !important;
+  color: #8B5A24 !important;
+}
 #microCardPrecisionBadge {
   box-shadow: none !important;
 }
@@ -5807,13 +5809,13 @@ body.is-memory-mode #mobileSheetHandle .rb-summary-pin-icon {
 
 /* D. 頂部主標題放大 ＋ 下方日期｜營業雙段膠囊瘦身退讓 ＋ 右側輔助控制項降重 */
 #appHeader #headerLogoBadge.rb-header-logo-badge {
-  width: 38px !important;
-  height: 38px !important;
-  border-radius: 12px !important;
+  width: 32px !important;
+  height: 32px !important;
+  border-radius: 10px !important;
 }
 #appHeader #headerLogoBadge.rb-header-logo-badge svg {
-  width: 18px !important;
-  height: 18px !important;
+  width: 16px !important;
+  height: 16px !important;
 }
 #appHeader #syncStatusPillBtn {
   min-width: 0;

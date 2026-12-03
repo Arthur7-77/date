@@ -62,11 +62,13 @@
     <div class="rb-header-inner max-w-7xl mx-auto px-3.5 sm:px-6 py-2.5 sm:py-3 flex items-center justify-between gap-2 sm:gap-4">
       <!-- 左側：旅程空間與狀態 -->
       <div class="flex items-center gap-2 sm:gap-3 min-w-0 flex-1">
-        <div id="headerLogoBadge" class="rb-header-logo-badge w-8 h-8 sm:w-9 sm:h-9 rounded-[10px] sm:rounded-[11px] bg-[var(--accent-primary)] text-white flex items-center justify-center shadow-[var(--shadow-accent)] shrink-0">
-          <svg class="w-4 h-4 sm:w-[18px] sm:h-[18px] shrink-0" viewBox="0 0 24 24" fill="currentColor" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <button type="button" id="headerLogoBadge" onclick="if (typeof setMobileSheetDetent === 'function') setMobileSheetDetent('peek'); if (typeof fitAllMapMarkers === 'function') fitAllMapMarkers();"
+          aria-label="回到全覽地圖" title="回到全覽地圖"
+          class="rb-btn rb-header-logo-badge w-8 h-8 rounded-[10px] bg-[var(--accent-primary)] text-white flex items-center justify-center shadow-[var(--shadow-accent)] shrink-0 cursor-pointer">
+          <svg class="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="currentColor" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <path d="M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z" />
           </svg>
-        </div>
+        </button>
         <div class="min-w-0 flex-1">
           <!-- 第一行：動態節日／行程標題即房間與連線入口（常態無框純字，點開才亮白瓷底框；房號收於行程櫃彈窗內） -->
           <div class="rb-header-title-row flex items-center gap-1.5 sm:gap-2 flex-nowrap min-w-0">
@@ -74,7 +76,7 @@
               aria-haspopup="dialog" aria-expanded="false" title="行程櫃與即時連線狀態（點擊展開）"
               class="rb-btn rb-header-title-trigger rb-dropdown-trigger min-w-0">
               <span id="headerDynamicTitle" class="rb-header-title-text font-bold text-[15px] sm:text-lg text-[var(--ink-primary)] tracking-tight leading-tight truncate">約會地圖</span>
-              <span id="syncStatusDot" class="w-2 h-2 rounded-full bg-[var(--status-ok-dot)] animate-pulse shrink-0" aria-hidden="true"></span>
+              <span id="syncStatusDot" class="hidden" aria-hidden="true"></span>
               <span id="syncStatusText" class="sr-only">已同步</span>
               <svg class="rb-caret w-3.5 h-3.5 shrink-0 text-[var(--ink-secondary)]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6" /></svg>
             </button>
@@ -333,21 +335,6 @@
     <section id="spotListSection" data-detent="peek" class="lg:col-span-5 flex flex-col gap-4 rb-surface rb-spotlight rounded-[16px] p-4 sm:p-6">
       <!-- 地圖層專屬浮動工具（右側單列垂直膠囊：縮放 ＋／－ 與 總覽／聚焦；停靠抽屜頂緣上方 14px，p ∈ [0.52, 0.78] 平滑淡出） -->
       <div id="mobileMapFloatingTools" class="md:hidden" role="group" aria-label="地圖層輔助工具">
-        <div class="rb-map-float-capsule" role="group" aria-label="地圖縮放">
-          <button type="button" onclick="zoomInteractiveMap(1)" data-mobile-map-zoom="in" aria-label="放大地圖" title="放大地圖"
-            class="rb-btn rb-map-circle-tool">
-            <svg class="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-              <path d="M5 12h14" /><path d="M12 5v14" />
-            </svg>
-          </button>
-          <span class="rb-map-float-divider" aria-hidden="true"></span>
-          <button type="button" onclick="zoomInteractiveMap(-1)" data-mobile-map-zoom="out" aria-label="縮小地圖" title="縮小地圖"
-            class="rb-btn rb-map-circle-tool">
-            <svg class="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-              <path d="M5 12h14" />
-            </svg>
-          </button>
-        </div>
         <div class="rb-map-float-capsule" role="group" aria-label="地圖視野切換">
           <button type="button" onclick="fitAllMapMarkers()" data-map-view="overview" aria-label="全局預覽所有站點" title="全局預覽"
             class="rb-btn rb-map-circle-tool">
@@ -708,7 +695,7 @@
                 </button>
                 <button type="button" id="menuCheckBtn" onclick="toggleMenuSpotCheck()" aria-pressed="false" class="rb-btn rb-toggle-btn rb-toggle-off lg-btn-light-primary w-full min-w-0 h-11 px-3.5 rounded-[14px] text-xs font-semibold flex items-center justify-between gap-2 cursor-pointer whitespace-nowrap">
                   <span class="inline-flex items-center gap-1.5 min-w-0">
-                    <span class="rb-toggle-icon-wrap" data-ripple-tone="ok">
+                    <span class="rb-toggle-icon-wrap hidden" data-ripple-tone="ok" aria-hidden="true">
                       <span class="rb-toggle-ripple" aria-hidden="true"></span>
                       <svg id="menuCheckSvg" class="rb-toggle-svg w-3.5 h-3.5 shrink-0 text-[var(--ink-secondary)]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                         <circle id="menuCheckCircle" cx="12" cy="12" r="10" fill="none" stroke="currentColor" />
@@ -724,8 +711,8 @@
 
           <!-- 店家資訊摘要（去外框無縫化：5 塊純 CSS 光學玻璃磚＋柔化撥打鍵＋黑曜主 CTA／退讓次按鈕） -->
           <div id="storeInfoMicroCard" class="rb-micro-panel flex flex-col gap-3">
-            <!-- 標頭列：單色 Lucide 商店圖示與定位精度徽章 -->
-            <div class="flex items-center justify-between gap-2 pb-1.5">
+            <!-- 標頭列：定位正常時自動隱藏，僅於座標待確認／定位中浮現引導 -->
+            <div id="microCardHeaderRow" class="flex items-center justify-between gap-2 pb-1.5">
               <div class="flex items-center gap-2 min-w-0">
                 <span class="rb-micro-icon-badge w-7 h-7 rounded-[9px] flex items-center justify-center text-[var(--accent-primary)] shrink-0">
                   <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -833,7 +820,7 @@
         <div class="md:order-3 p-4 sm:p-6 flex-1 flex flex-col bg-transparent">
           <div class="flex items-center justify-between mb-3 gap-2">
             <h4 class="text-sm font-bold text-cocoa tracking-tight flex items-center gap-1.5">
-              <svg class="w-4 h-4 shrink-0 text-[#D96B7E]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7.9 20A9 9 0 1 0 4 16.1L2 22Z" /></svg>
+              <svg class="w-4 h-4 shrink-0 text-[var(--accent-primary)]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7.9 20A9 9 0 1 0 4 16.1L2 22Z" /></svg>
               <span>雙人小留言</span>
             </h4>
             <span id="commentCountBadge" class="text-xs text-latte font-semibold shrink-0">0 則留言</span>

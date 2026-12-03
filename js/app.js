@@ -956,22 +956,21 @@ function updateMobileSheetSummary() {
         }
         const keyframes = opts.quickImport
           ? [
-              { transform: 'scale(0.2)', opacity: 0, offset: 0 },
-              { transform: `scale(${(restScale * 1.15).toFixed(3)})`, opacity: 1, offset: 0.58 },
+              { transform: 'scale(0.62)', opacity: 0, offset: 0 },
+              { transform: `scale(${(restScale * 1.08).toFixed(3)})`, opacity: 1, offset: 0.55 },
               { transform: `scale(${restScale})`, opacity: 1, offset: 1 }
             ]
           : [
-              { transform: 'translate3d(0, -20px, 0) scale(0.32)', opacity: 0, offset: 0 },
-              { transform: `translate3d(0, 3px, 0) scale(${(restScale * 1.24).toFixed(3)})`, opacity: 1, offset: 0.52 },
-              { transform: `translate3d(0, -2px, 0) scale(${(restScale * 0.92).toFixed(3)})`, opacity: 1, offset: 0.76 },
+              { transform: 'translate3d(0, -10px, 0) scale(0.65)', opacity: 0, offset: 0 },
+              { transform: `translate3d(0, 0, 0) scale(${(restScale * 1.08).toFixed(3)})`, opacity: 1, offset: 0.56 },
               { transform: `translate3d(0, 0, 0) scale(${restScale})`, opacity: 1, offset: 1 }
             ];
         pinEl.animate(
           keyframes,
           {
-            duration: opts.quickImport ? 460 : 540,
-            delay: Math.min(idx * 70, 420),
-            easing: 'cubic-bezier(0.2, 0.9, 0.3, 1.0)',
+            duration: opts.quickImport ? 240 : 280,
+            delay: Math.min(idx * 45, 220),
+            easing: 'cubic-bezier(0.23, 1, 0.32, 1)',
             fill: 'backwards'
           }
         );
@@ -1243,8 +1242,9 @@ function updateMobileSheetSummary() {
         pill.title = titleMsg;
       }
       if (dot) {
+        // 正常連線時安靜隱藏，僅離線／本機模式顯示琥珀提醒點
         dot.className = isOnline
-          ? 'w-2 h-2 rounded-full bg-[var(--status-ok-dot)] animate-pulse shrink-0'
+          ? 'hidden'
           : 'w-2 h-2 rounded-full bg-[var(--status-warn-dot)] shrink-0';
       }
       if (label) label.textContent = shortText;
@@ -5732,7 +5732,7 @@ function updateMobileSheetSummary() {
         backdrop.classList.add('is-open');
         backdrop.setAttribute('aria-hidden', 'false');
       }
-      if (hint) hint.textContent = '點擊選擇，或按住 / 上下滑動快速選取';
+      if (hint) hint.textContent = '點擊或按住滑動選取';
     }
 
     // 選單上下 28px 邊緣自動捲動（0Hz 休眠：離開邊緣區即 cancelAnimationFrame）
@@ -5858,7 +5858,7 @@ function updateMobileSheetSummary() {
       if (hint) {
         hint.textContent = options.scrubMode
           ? '上下滑動吸附選擇，放開鎖定（滑離取消）'
-          : '點擊選擇，或按住 / 上下滑動快速選取';
+          : '點擊或按住滑動選取';
       }
 
       // 智慧避讓與空間歸源：預設開於觸發鈕上方（底緣距鈕 8px），上方空間 < 選單高度 + 24px 則向下翻轉；
@@ -7891,6 +7891,11 @@ function updateMobileSheetSummary() {
       if (!card || !metaRow || !addrRow || !addrText) return;
 
       const precision = getCoordPrecisionBadgeInfo(spot);
+      const headerRow = document.getElementById('microCardHeaderRow');
+      if (headerRow) {
+        // 設計即引導：座標精準時不顯示冗餘「店家資訊 + 精準定位」裝飾列，僅在異常／定位中才顯示提醒
+        headerRow.classList.toggle('hidden', precision.cls === 'rb-precision-mint');
+      }
       if (precisionBadge) {
         precisionBadge.innerHTML = `${lucideIcon(precision.icon || 'locate-arrow', 'w-3 h-3 shrink-0')}<span>${escapeHtml(precision.text)}</span>`;
         precisionBadge.className = `px-2.5 py-1 rounded-full text-[11px] font-bold shrink-0 leading-none inline-flex items-center gap-1 ${precision.cls}`;
@@ -8254,7 +8259,7 @@ function updateMobileSheetSummary() {
       if (catEl) {
         const cleanCat = normalizeSpotCategoryLabel(stripUiEmoji(spot.category || '景點玩樂'));
         catEl.className = 'rb-tint-category px-2.5 py-1 text-[11px] sm:text-xs font-semibold leading-none inline-flex items-center gap-1';
-        catEl.innerHTML = `${lucideIcon('tag', 'w-3 h-3 shrink-0 text-[#D96B7E]')}<span>${escapeHtml(cleanCat)}</span>`;
+        catEl.innerHTML = `${lucideIcon('tag', 'w-3 h-3 shrink-0 text-[var(--accent-primary)]')}<span>${escapeHtml(cleanCat)}</span>`;
       }
       if (noteEl) {
         const cleanNote = String(spot.note || '').trim();
@@ -8316,10 +8321,10 @@ function updateMobileSheetSummary() {
             const isNewlyAppended = sameSpotAsLast && cIdx >= prevCommentCount;
             return `
               <div ${isNewlyAppended ? 'data-comment-new="1"' : ''} class="flex flex-col ${isMine ? 'items-end' : 'items-start'}">
-                <div class="max-w-[85%] rounded-2xl px-3.5 py-2 shadow-2xs ${
+                <div class="max-w-[85%] rounded-2xl px-3.5 py-2 ${
                   isMine
-                    ? 'bg-gradient-to-br from-roseTea to-roseDeep text-white rounded-br-sm'
-                    : 'text-cocoa rounded-bl-sm border border-roseTea/15'
+                    ? 'bg-[var(--accent-primary)] text-white rounded-br-sm'
+                    : 'bg-white/85 text-cocoa rounded-bl-sm border border-[var(--border-hairline)]'
                 }">
                   <div class="flex items-center gap-1.5 text-[10px] ${isMine ? 'text-white/85' : 'text-latte'} mb-0.5">
                     <span class="font-bold">${escapeHtml(c.author || '旅伴')}</span>
@@ -11502,42 +11507,17 @@ function updateMobileSheetSummary() {
         exitWorkbench({ discard: false });
       };
 
-      // ---------- 著陸：落座壓縮 ＋ 高光掃過 ＋ 鄰居微震 → 停留於連續排序托盤 ----------
-      const pushShock = (row, dir) => {
-        if (!row || typeof row.animate !== 'function') return;
-        shockAnims.push(row.animate(
-          [
-            { transform: 'translate3d(0, 0, 0)', offset: 0 },
-            { transform: `translate3d(0, ${dir * SHOCK_PX}px, 0)`, offset: SHOCK_PUSH_MS / SHOCK_TOTAL_MS, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' },
-            { transform: 'translate3d(0, 0, 0)', offset: 1 }
-          ],
-          { duration: SHOCK_TOTAL_MS, easing: 'cubic-bezier(0.22, 1, 0.36, 1)', composite: 'add' }
-        ));
-      };
+      // ---------- 著陸：極輕微落座壓縮 → 停留於連續排序托盤（去除過度掃光與鄰居震波） ----------
       const onLand = (s) => {
         if (!isIOSDevice) triggerHaptic('damped', { syncGesture: false });
         s.rowEl.classList.remove('is-snap');
         if (!prefersReducedMotion()) {
           if (floatBody && typeof floatBody.animate === 'function') {
             floatBody.animate(
-              [{ transform: `scale(${FLOAT_SCALE})` }, { transform: 'scale(0.985)' }, { transform: 'scale(1)' }],
-              { duration: LAND_COMPRESS_MS, easing: 'cubic-bezier(0.22, 1, 0.36, 1)', fill: 'forwards' }
+              [{ transform: `scale(${FLOAT_SCALE})` }, { transform: 'scale(0.99)' }, { transform: 'scale(1)' }],
+              { duration: LAND_COMPRESS_MS, easing: 'cubic-bezier(0.23, 1, 0.32, 1)', fill: 'forwards' }
             );
-            const sweepEl = floatBody.querySelector('.rb-sort-float-sweep');
-            if (sweepEl && typeof sweepEl.animate === 'function') {
-              sweepEl.animate(
-                [
-                  { transform: 'translate3d(-115%, 0, 0)', opacity: 0.9 },
-                  { transform: 'translate3d(115%, 0, 0)', opacity: 0 }
-                ],
-                { duration: LAND_SWEEP_MS, easing: 'cubic-bezier(0.22, 1, 0.36, 1)', fill: 'forwards' }
-              );
-            }
           }
-          const rows = getIncludedRows();
-          const idx = rows.indexOf(s.rowEl);
-          if (idx > 0) pushShock(rows[idx - 1], -1);
-          if (idx >= 0 && idx < rows.length - 1) pushShock(rows[idx + 1], 1);
         }
         if (settleTimer) clearTimeout(settleTimer);
         settleTimer = setTimeout(() => {

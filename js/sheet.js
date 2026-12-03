@@ -517,11 +517,14 @@ export function createBottomSheetController(deps) {
       }
       if (n.header && !document.body.classList.contains('is-modal-depth-active')) {
         const headerScale = 1 - 0.045 * mP;
-        const headerY = -3 * mP;
+        const headerY = -6 * mP;
         n.header.style.transform = mP > 0.002
           ? `translate3d(0, ${headerY.toFixed(2)}px, 0) scale(${headerScale.toFixed(4)})`
           : 'scale(1)';
-        n.header.style.opacity = mP > 0.002 ? (1 - 0.28 * mP).toFixed(3) : '1';
+        // 全開態對標 Apple Maps：平滑完全淡出頂欄，避免抽屜頂緣後方殘留雙重標題雜訊
+        const headerOp = mP > 0.002 ? Math.max(0, 1 - mP * 1.18) : 1;
+        n.header.style.opacity = headerOp.toFixed(3);
+        n.header.style.pointerEvents = mP > 0.65 ? 'none' : '';
       }
       if (n.headerFrost) {
         n.headerFrost.style.opacity = mP.toFixed(3);
@@ -692,7 +695,7 @@ export function createBottomSheetController(deps) {
         if (targetTop > 28 && !actionsTucked) setActionsTucked(true);
         return;
       }
-      smoothScrollTo(targetTop, { duration: 400, keepTucked: true });
+      smoothScrollTo(targetTop, { duration: 240, keepTucked: true });
     };
     const wait = Math.max(0, Number(delayMs) || 0);
     if (wait > 0) {
@@ -1207,7 +1210,7 @@ export function createBottomSheetController(deps) {
     setMapFrozen(false);
     if (n.mapStage) n.mapStage.style.transform = '';
     if (n.scrim) { n.scrim.style.opacity = '0'; n.scrim.style.pointerEvents = 'none'; }
-    if (n.header) { n.header.style.transform = ''; n.header.style.opacity = ''; }
+    if (n.header) { n.header.style.transform = ''; n.header.style.opacity = ''; n.header.style.pointerEvents = ''; }
     if (n.headerFrost) { n.headerFrost.style.opacity = '0'; }
     if (n.tools) { n.tools.style.opacity = ''; n.tools.style.transform = ''; n.tools.style.visibility = ''; n.tools.classList.remove('is-hidden-tools'); }
     applyScrollPad(n.scrollBody, false);
