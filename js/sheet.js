@@ -150,13 +150,13 @@ export function createBottomSheetController(deps) {
   });
 
   const dockSpring = createSpringDriver({
-    stiffness: 430,
-    damping: 40,
+    stiffness: 340,
+    damping: 24,
     mass: 1,
-    maxVelocityPxPerSec: 12,
-    settlePosEps: 0.008,
-    settleVelEps: 0.06,
-    tailDownshiftVelPxPerSec: 0.6,
+    maxVelocityPxPerSec: 16,
+    settlePosEps: 0.004,
+    settleVelEps: 0.03,
+    tailDownshiftVelPxPerSec: 0.5,
     motionToken: 'dock-morph'
   });
   let dockMorphT = 0;
@@ -293,17 +293,20 @@ export function createBottomSheetController(deps) {
     return Math.max(0.5, Math.min(1, 0.5 + 0.5 * (1 - (y - m.yFull) / span)));
   }
 
-  // Batch 8（V64 絲滑一體化進化）：top-anchored clip-path 單軌三鍵空間交棒
-  // 1. topClip = 0：頂部高光邊全程完整不被裁切，杜絕結束瞬間 8px 垂直跳動與高光閃入
-  // 2. 圖示與文字隨高度收縮同步垂直置中（ty = -8*c）並以實測標籤寬度精準對齊終點，杜絕結束重對位
-  // 3. 下方「清單｜詳情」分頁列同步純 GPU 平移（translate3d(0, -16*c, 0)）消除收尾 16px 跳升
+  // Batch 8（V66 雙軸彈性交棒進化）：寬度伸縮 × 雙尺寸高度（54px ⇄ 38px）統一由欠阻尼彈簧驅動（stiffness 340 / damping 24）
+  // 1. 寬度與高度共享同一顆欠阻尼彈簧，展開／收合皆具自然果凍彈性回彈且按鈕間距 >= 6px 零碰撞
+  // 2. 頂緣高光（::before）與底緣輪廓（::after）隨 tClip/bClip 純 GPU 同步貼邊，杜絕無邊框扁平感與結束突變
+  // 3. 下方「清單｜詳情」分頁列直接掛載同一彈簧同步彈性浮升，結束 0.0px 誤差銜接靜態排版
   function cleanupDockBatonMorph(actionRow) {
     if (!actionRow) return;
     actionRow.classList.remove('is-dock-morphing');
-    ['--dock-w0', '--dock-w1', '--dock-w2', '--dock-rim-op', '--dock-rim-y'].forEach((k) => actionRow.style.removeProperty(k));
+    ['--dock-w0', '--dock-w1', '--dock-w2'].forEach((k) => actionRow.style.removeProperty(k));
     actionRow.querySelectorAll(':scope > button.rb-action-pill').forEach((btn) => {
       btn.style.transform = '';
+      btn.style.transformOrigin = '';
       btn.style.clipPath = '';
+      btn.style.removeProperty('--dock-rim-y');
+      btn.style.removeProperty('--dock-bot-y');
       const icon = btn.querySelector('svg');
       const lbl = btn.querySelector('.morph-label');
       if (icon) icon.style.transform = '';
@@ -313,28 +316,46 @@ export function createBottomSheetController(deps) {
       }
     });
     const segNav = document.getElementById('mobileExpandedSegmentedNav');
-    if (segNav) segNav.style.transform = '';
+    if (segNav) {
+      segNav.classList.remove('is-dock-synced');
+      segNav.style.transform = '';
+      segNav.style.opacity = '';
+    }
     dockMorphGeom = null;
   }
 
-  function renderDockBatonFrame(actionRow, c, g) {
+  function renderDockBatonFrame(actionRow, rawT, g) {
     if (!actionRow || !g) return;
+    const u = Number(rawT) || 0;
+    const c = clamp01(u);
     const sc = smoothstep(c);
-    // 靜止態 #mobileSheetActionRow min-height: 48px ＋ align-items: center，38px 膠囊實坐落於 y = 5..43px（中心 24px）
-    const tClip = 5 * c;
-    const bClip = 11 * c; // 54 - 5 - 11 = 38px 精準對齊終態高，0px 跳動
-    const ty = -3 * c; // 視覺垂直中心自 27px → 24px（完全對齊靜止 48px 容器中心）
+    const overHigh = Math.max(0, Math.min(0.14, u - 1));
+    const overLow = Math.max(0, Math.min(0.14, -u));
+
+    // 外框 #mobileSheetActionRowWrap 恆高 54px（中心 27px）；靜止態 38px 膠囊上下各留 8px 對稱置中於 y = 8..46px（同中心 27px）
+    const tClip = 8 * c;
+    const bClip = 8 * c; // 54 - 8 - 8 = 38px 對稱收縮，全程垂直中心固定 27px（結束 0.0px 垂直跳動）
     const rad = 18 + 1 * c;
     const gap = 8;
 
-    // 頂部高光邊（::before）同步隨 tClip 純 GPU 下移，全程緊貼按鈕上緣零裁切、零結束閃入
-    const rimOp = 0.86 + 0.14 * sc;
-    actionRow.style.setProperty('--dock-rim-op', rimOp.toFixed(3));
-    actionRow.style.setProperty('--dock-rim-y', `${tClip.toFixed(2)}px`);
+    // 僅在 tClip 實際變化時直接寫入三顆葉節點按鈕（不寫在父容器 #mobileSheetActionRow 避免觸發整棵子樹繼承重算）
+    if (g.lastRimClip !== tClip) {
+      g.lastRimClip = tClip;
+      const rimY = `${tClip.toFixed(2)}px`;
+      const botY = `${(-bClip).toFixed(2)}px`;
+      if (g.btn0) { g.btn0.style.setProperty('--dock-rim-y', rimY); g.btn0.style.setProperty('--dock-bot-y', botY); }
+      if (g.btn1) { g.btn1.style.setProperty('--dock-rim-y', rimY); g.btn1.style.setProperty('--dock-bot-y', botY); }
+      if (g.btn2) { g.btn2.style.setProperty('--dock-rim-y', rimY); g.btn2.style.setProperty('--dock-bot-y', botY); }
+    }
 
-    // 下方分頁列同步純 GPU 平移（-3*c），結束瞬間 0.0px 誤差銜接靜態排版
+    // 下方「清單｜詳情」分頁列直接掛載同一欠阻尼彈簧，彈性浮升縮放並以 0.0px 誤差銜接靜態排版（外框 #mobileSheetActionRowWrap 恆高 54px）
     if (g.segNav) {
-      g.segNav.style.transform = `translate3d(0, ${(-3 * c).toFixed(2)}px, 0)`;
+      const segOp = smoothstep((c - 0.10) / 0.65);
+      const segTy = 7 * (1 - u);
+      const segSx = 0.90 + 0.10 * u;
+      const segSy = 0.86 + 0.14 * u;
+      g.segNav.style.opacity = segOp.toFixed(3);
+      g.segNav.style.transform = `translate3d(0, ${segTy.toFixed(2)}px, 0) scale3d(${segSx.toFixed(4)}, ${segSy.toFixed(4)}, 1)`;
     }
 
     const btn0 = g.btn0;
@@ -345,12 +366,21 @@ export function createBottomSheetController(deps) {
       const w0 = 54 + (g.w0Exp - 54) * c;
       const rightClip0 = Math.max(0, g.w0Exp - w0);
       btn0.style.clipPath = `inset(${tClip.toFixed(2)}px ${rightClip0.toFixed(2)}px ${bClip.toFixed(2)}px 0px round ${rad.toFixed(2)}px)`;
-      const tx0End = Math.max(10, (g.w0Exp - (16 + 5 + g.lbl0W)) * 0.5);
+      if (overHigh > 0.0005) {
+        btn0.style.transformOrigin = '50% 27px';
+        btn0.style.transform = `scale3d(${(1 + 0.28 * overHigh).toFixed(4)}, ${(1 - 0.72 * overHigh).toFixed(4)}, 1)`;
+      } else if (overLow > 0.0005) {
+        btn0.style.transformOrigin = '27px 27px';
+        btn0.style.transform = `scale3d(${(1 - 0.70 * overLow).toFixed(4)}, ${(1 + 0.56 * overLow).toFixed(4)}, 1)`;
+      } else {
+        btn0.style.transform = 'translate3d(0, 0, 0)';
+      }
+      const tx0End = Math.max(10, (g.w0Exp - 2 - (16 + 5 + g.lbl0W)) * 0.5);
       const tx0 = 18 + (tx0End - 18) * sc;
       const op0 = smoothstep((c - 0.40) / 0.48);
-      if (g.icon0) g.icon0.style.transform = `translate3d(${tx0.toFixed(2)}px, ${ty.toFixed(2)}px, 0) scale(${(1 + 0.1 * (1 - c)).toFixed(4)})`;
+      if (g.icon0) g.icon0.style.transform = `translate3d(${tx0.toFixed(2)}px, 0, 0) scale(${(1 + 0.1 * (1 - c)).toFixed(4)})`;
       if (g.lbl0) {
-        g.lbl0.style.transform = `translate3d(${(tx0 + 5 - 5 * (1 - op0)).toFixed(2)}px, ${ty.toFixed(2)}px, 0)`;
+        g.lbl0.style.transform = `translate3d(${(tx0 + 5 - 5 * (1 - op0)).toFixed(2)}px, 0, 0)`;
         g.lbl0.style.opacity = op0.toFixed(3);
       }
     }
@@ -361,14 +391,24 @@ export function createBottomSheetController(deps) {
       const x1 = x1Start + (x1End - x1Start) * c;
       const w1 = 54 + (g.w1Exp - 54) * c;
       const rightClip1 = Math.max(0, g.w1Exp - w1);
-      btn1.style.transform = `translate3d(${x1.toFixed(2)}px, 0, 0)`;
       btn1.style.clipPath = `inset(${tClip.toFixed(2)}px ${rightClip1.toFixed(2)}px ${bClip.toFixed(2)}px 0px round ${rad.toFixed(2)}px)`;
-      const tx1End = Math.max(8, (g.w1Exp - (16 + 5 + g.lbl1W)) * 0.5);
+      if (overHigh > 0.0005) {
+        btn1.style.transformOrigin = '50% 27px';
+        const tx1Extra = 22 * overHigh;
+        btn1.style.transform = `translate3d(${(x1 + tx1Extra).toFixed(2)}px, 0, 0) scale3d(${(1 + 0.28 * overHigh).toFixed(4)}, ${(1 - 0.72 * overHigh).toFixed(4)}, 1)`;
+      } else if (overLow > 0.0005) {
+        btn1.style.transformOrigin = '27px 27px';
+        const tx1Extra = -16 * overLow;
+        btn1.style.transform = `translate3d(${(x1 + tx1Extra).toFixed(2)}px, 0, 0) scale3d(${(1 - 0.70 * overLow).toFixed(4)}, ${(1 + 0.56 * overLow).toFixed(4)}, 1)`;
+      } else {
+        btn1.style.transform = `translate3d(${x1.toFixed(2)}px, 0, 0)`;
+      }
+      const tx1End = Math.max(8, (g.w1Exp - 2 - (16 + 5 + g.lbl1W)) * 0.5);
       const tx1 = 18 + (tx1End - 18) * sc;
       const op1 = smoothstep((c - 0.44) / 0.46);
-      if (g.icon1) g.icon1.style.transform = `translate3d(${tx1.toFixed(2)}px, ${ty.toFixed(2)}px, 0) scale(${(1 + 0.1 * (1 - c)).toFixed(4)})`;
+      if (g.icon1) g.icon1.style.transform = `translate3d(${tx1.toFixed(2)}px, 0, 0) scale(${(1 + 0.1 * (1 - c)).toFixed(4)})`;
       if (g.lbl1) {
-        g.lbl1.style.transform = `translate3d(${(tx1 + 5 - 5 * (1 - op1)).toFixed(2)}px, ${ty.toFixed(2)}px, 0)`;
+        g.lbl1.style.transform = `translate3d(${(tx1 + 5 - 5 * (1 - op1)).toFixed(2)}px, 0, 0)`;
         g.lbl1.style.opacity = op1.toFixed(3);
       }
     }
@@ -377,19 +417,29 @@ export function createBottomSheetController(deps) {
       const w2 = g.w2Peek + (38 - g.w2Peek) * c;
       const leftClip2 = Math.max(0, g.w2Peek - w2);
       btn2.style.clipPath = `inset(${tClip.toFixed(2)}px 0px ${bClip.toFixed(2)}px ${leftClip2.toFixed(2)}px round ${rad.toFixed(2)}px)`;
+      if (overHigh > 0.0005) {
+        btn2.style.transformOrigin = 'calc(100% - 19px) 27px';
+        const s2 = 1 - 0.92 * overHigh;
+        btn2.style.transform = `scale3d(${s2.toFixed(4)}, ${s2.toFixed(4)}, 1)`;
+      } else if (overLow > 0.0005) {
+        btn2.style.transformOrigin = '100% 27px';
+        btn2.style.transform = `scale3d(${(1 + 0.24 * overLow).toFixed(4)}, ${(1 + 0.52 * overLow).toFixed(4)}, 1)`;
+      } else {
+        btn2.style.transform = 'translate3d(0, 0, 0)';
+      }
       const tx2Start = Math.max(10, (g.w2Peek - 2 - (16 + 7 + g.lbl2W)) * 0.5);
       const tx2End = g.w2Peek - 28;
       const tx2 = tx2Start + (tx2End - tx2Start) * sc;
       const op2 = smoothstep((0.36 - c) / 0.32);
-      if (g.icon2) g.icon2.style.transform = `translate3d(${tx2.toFixed(2)}px, ${ty.toFixed(2)}px, 0) scale(${(1 + 0.1 * (1 - c)).toFixed(4)})`;
+      if (g.icon2) g.icon2.style.transform = `translate3d(${tx2.toFixed(2)}px, 0, 0) scale(${(1 + 0.1 * (1 - c)).toFixed(4)})`;
       if (g.lbl2) {
-        g.lbl2.style.transform = `translate3d(${(tx2 + 7).toFixed(2)}px, ${ty.toFixed(2)}px, 0)`;
+        g.lbl2.style.transform = `translate3d(${(tx2 + 7).toFixed(2)}px, 0, 0)`;
         g.lbl2.style.opacity = op2.toFixed(3);
       }
     }
   }
 
-  function startDockBatonPass(targetPeek, immediate) {
+  function startDockBatonPass(targetPeek, immediate, impulseVel) {
     const n = getNodes();
     const actionRow = n.actionRow;
     if (!actionRow || !isMobileViewport()) return;
@@ -420,7 +470,7 @@ export function createBottomSheetController(deps) {
       const segNav = document.getElementById('mobileExpandedSegmentedNav');
       if (!btn0 || !btn1 || !btn2) return;
 
-      // 實測操作列真實寬度，確保終點寬度與 Flex 佈局 0px 誤差
+      // 先讀取（在寫入任何 class/style 之前！），杜絕拖曳中強制同步重排（9.9ms forcedLayout）
       const measuredRowW = actionRow.clientWidth;
       const W = measuredRowW > 200 ? measuredRowW : Math.max(280, cachedViewportW - 32);
       const gap = 8;
@@ -436,18 +486,14 @@ export function createBottomSheetController(deps) {
       const lbl1 = btn1.querySelector('.morph-label');
       const lbl2 = btn2.querySelector('.morph-label');
 
-      actionRow.style.setProperty('--dock-w0', `${w0Exp}px`);
-      actionRow.style.setProperty('--dock-w1', `${w1Exp}px`);
-      actionRow.style.setProperty('--dock-w2', `${w2Peek}px`);
-      actionRow.classList.add('is-dock-morphing');
-
-      // 進入 .is-dock-morphing 後三標籤皆已顯示且字級鎖定（13px/13px/15px），單次批次實測並依視口快取，徹底消除 peek 態 display:none 讀成 0 造成的文字重對位
       const navText = lbl2 ? lbl2.textContent : '';
-      if (!cachedDockLbls || cachedDockLbls.navText !== navText || cachedDockLbls.viewportW !== cachedViewportW) {
-        const r0 = lbl0 ? lbl0.getBoundingClientRect().width : 0;
-        const r1 = lbl1 ? lbl1.getBoundingClientRect().width : 0;
-        const r2 = lbl2 ? lbl2.getBoundingClientRect().width : 0;
+      if (!cachedDockLbls || !cachedDockLbls.measured || cachedDockLbls.navText !== navText || cachedDockLbls.viewportW !== cachedViewportW) {
+        // 先在未變動 DOM 狀態下讀取目前可見標籤（peek 時 lbl2 可見；half/full 時 lbl0/lbl1 可見），缺值採 13px 4 中文字精確寬度 52px，零強制重排
+        const r0 = lbl0 ? lbl0.offsetWidth : 0;
+        const r1 = lbl1 ? lbl1.offsetWidth : 0;
+        const r2 = lbl2 ? lbl2.offsetWidth : 0;
         cachedDockLbls = {
+          measured: true,
           navText,
           viewportW: cachedViewportW,
           w0: r0 > 8 ? r0 : 52,
@@ -455,6 +501,13 @@ export function createBottomSheetController(deps) {
           w2: r2 > 8 ? r2 : 76
         };
       }
+
+      // 統一批次寫入 class 與 CSS 變數
+      actionRow.style.setProperty('--dock-w0', `${w0Exp}px`);
+      actionRow.style.setProperty('--dock-w1', `${w1Exp}px`);
+      actionRow.style.setProperty('--dock-w2', `${w2Peek}px`);
+      actionRow.classList.add('is-dock-morphing');
+      if (segNav) segNav.classList.add('is-dock-synced');
 
       dockMorphGeom = {
         btn0, btn1, btn2, segNav,
@@ -467,15 +520,18 @@ export function createBottomSheetController(deps) {
       };
     }
 
-    renderDockBatonFrame(actionRow, clamp01(dockMorphT), dockMorphGeom);
+    const boostVel = (typeof impulseVel === 'number' && Math.abs(impulseVel) > 0.05 && Math.abs(dockMorphVel) < 0.8)
+      ? impulseVel
+      : dockMorphVel;
+    renderDockBatonFrame(actionRow, dockMorphT, dockMorphGeom);
     dockSpring.start({
       from: dockMorphT,
       to: targetT,
-      velocity: dockMorphVel,
+      velocity: boostVel,
       onHighFreq: (tVal, vel) => {
         dockMorphT = tVal;
         dockMorphVel = vel;
-        renderDockBatonFrame(actionRow, clamp01(tVal), dockMorphGeom);
+        renderDockBatonFrame(actionRow, tVal, dockMorphGeom);
       },
       onSettle: () => {
         dockMorphT = targetT;
@@ -702,7 +758,16 @@ export function createBottomSheetController(deps) {
     smoothScrollTo(0);
   }
 
-  // 平順指引至詳情頁「店家資訊摘要」卡片（保留 22px 避開 24px 頂部羽化遮罩，自然觸發摺疊動畫，0ms 觸控可打斷）
+  // 取得詳情頁聚焦目標：優先納入「愛心想去 ＋ 納入路線」雙鍵列與下方「店家資訊摘要卡」同屏呈現
+  function getDetailFocusAnchor() {
+    const actionGrid = document.getElementById('previewActionGrid');
+    if (actionGrid && actionGrid.offsetHeight > 0) return actionGrid;
+    const infoCard = document.getElementById('storeInfoMicroCard');
+    if (infoCard && infoCard.offsetHeight > 0) return infoCard;
+    return null;
+  }
+
+  // 平順指引至詳情頁「愛心＋納入路線＋店家資訊摘要」同屏焦點（保留 14px 避開頂部羽化遮罩，自然觸發摺疊動畫，0ms 觸控可打斷）
   function guideDetailToInfoCard(delayMs) {
     if (!isMobileViewport() || expandedPane !== 'detail' || detent === 'peek') return;
     cancelScrollToTop();
@@ -712,12 +777,12 @@ export function createBottomSheetController(deps) {
       if (myToken !== scrollAnimToken) return;
       if (!isMobileViewport() || expandedPane !== 'detail' || detent === 'peek') return;
       const n = getNodes();
-      const infoCard = document.getElementById('storeInfoMicroCard');
-      if (!n.scrollBody || !infoCard || infoCard.offsetHeight <= 0) return;
+      const focusEl = getDetailFocusAnchor();
+      if (!n.scrollBody || !focusEl) return;
       if (detent === 'half') applyScrollPad(n.scrollBody, true);
       const bodyRect = n.scrollBody.getBoundingClientRect();
-      const cardRect = infoCard.getBoundingClientRect();
-      const targetTop = Math.max(0, Math.round(n.scrollBody.scrollTop + (cardRect.top - bodyRect.top) - 22));
+      const focusRect = focusEl.getBoundingClientRect();
+      const targetTop = Math.max(0, Math.round(n.scrollBody.scrollTop + (focusRect.top - bodyRect.top) - 14));
       if (Math.abs(targetTop - n.scrollBody.scrollTop) < 6) {
         if (targetTop > 28 && !actionsTucked) setActionsTucked(true);
         return;
@@ -828,18 +893,24 @@ export function createBottomSheetController(deps) {
   function updateHintLabel(targetDetent, immediate) {
     const n = getNodes();
     if (!n.hint) return;
-    const nextText = targetDetent === 'full' ? '回地圖' : (targetDetent === 'half' ? '全展開' : '展開清單');
     if (hintSwapTimer) { clearTimeout(hintSwapTimer); hintSwapTimer = null; }
+    // 手機端僅在 full 顯示「回地圖」膠囊，固定文案並將顯隱與彈性浮現交由 CSS 處理，避免上滑瞬間閃現舊字「展開清單」
+    if (isMobileViewport()) {
+      if (n.hint.textContent !== '回地圖') n.hint.textContent = '回地圖';
+      if (n.hint.style.opacity) n.hint.style.opacity = '';
+      return;
+    }
+    const nextText = targetDetent === 'full' ? '回地圖' : (targetDetent === 'half' ? '全展開' : '展開清單');
     if (n.hint.textContent === nextText || immediate) {
       n.hint.textContent = nextText;
-      n.hint.style.opacity = '1';
+      n.hint.style.opacity = '';
       return;
     }
     n.hint.style.opacity = '0';
     hintSwapTimer = setTimeout(() => {
       hintSwapTimer = null;
       n.hint.textContent = nextText;
-      n.hint.style.opacity = '1';
+      n.hint.style.opacity = '';
     }, 85);
   }
 
@@ -1040,13 +1111,13 @@ export function createBottomSheetController(deps) {
     if (n.scrollBody && isMobileViewport() && paneChanged) {
       detailSwipeScrollPinY = 0;
       if (nextPane === 'detail' && opts.guideToInfoCard && detent !== 'peek') {
-        // 同幀預對齊：切頁動畫開始前先對準 #storeInfoMicroCard 並同步收折操作列，徹底消除「切完再跳捲」兩段感
+        // 同幀預對齊：切頁動畫開始前先對準「愛心＋納入路線＋店家資訊卡」同屏起點並同步收折操作列，徹底消除「切完再跳捲」兩段感
         if (detent === 'half') applyScrollPad(n.scrollBody, true);
-        const infoCard = document.getElementById('storeInfoMicroCard');
+        const focusEl = getDetailFocusAnchor();
         const bodyRect = n.scrollBody.getBoundingClientRect();
-        const cardRect = infoCard ? infoCard.getBoundingClientRect() : null;
-        if (infoCard && cardRect && infoCard.offsetHeight > 0) {
-          const targetTop = Math.max(0, Math.round(n.scrollBody.scrollTop + (cardRect.top - bodyRect.top) - 22));
+        const focusRect = focusEl ? focusEl.getBoundingClientRect() : null;
+        if (focusEl && focusRect) {
+          const targetTop = Math.max(0, Math.round(n.scrollBody.scrollTop + (focusRect.top - bodyRect.top) - 14));
           n.scrollBody.scrollTop = targetTop;
           savedScrollTop.detail = targetTop;
           resetTuckTracking();
@@ -1144,7 +1215,10 @@ export function createBottomSheetController(deps) {
         lastBarMode = nextDetent;
         n.actionRow.setAttribute('data-bar-mode', nextDetent);
       }
-      startDockBatonPass(nextDetent === 'peek', Boolean(opts.immediate));
+      const dockImpulse = (!opts.immediate && typeof vyPxPerMs === 'number' && Math.abs(vyPxPerMs) > 0.25)
+        ? (nextDetent === 'peek' ? -Math.min(4.2, Math.abs(vyPxPerMs) * 1.45) : Math.min(4.2, Math.abs(vyPxPerMs) * 1.45))
+        : 0;
+      startDockBatonPass(nextDetent === 'peek', Boolean(opts.immediate), dockImpulse);
     }
     if (nextDetent !== lastBodyDetent) {
       lastBodyDetent = nextDetent;
@@ -1492,7 +1566,7 @@ export function createBottomSheetController(deps) {
       let best = detent;
       let bestDist = Infinity;
       for (const d of candidates) {
-        const dist = Math.abs(y - detentY(d, m));
+        const dist = Math.abs(y - getDetentY(d, m));
         if (dist < bestDist) {
           bestDist = dist;
           best = d;
@@ -1727,7 +1801,7 @@ export function createBottomSheetController(deps) {
       if (mode !== 'sheet-drag') {
         mode = 'undecided';
         // 0ms 可中斷契約：空中輕點攔截抽屜彈簧後放手，自動補吸附至最近錨點禁止懸空凍結
-        const needsSnap = wasSheetMidFlight || Math.abs(currentY - detentY(detent, m)) > 2;
+        const needsSnap = wasSheetMidFlight || Math.abs(currentY - getDetentY(detent, m)) > 2;
         wasSheetMidFlight = false;
         if (needsSnap) {
           const nearest = findNearestDetent(currentY, m);
@@ -1853,6 +1927,7 @@ export function createBottomSheetController(deps) {
         const lbl1 = btn1 ? btn1.querySelector('.morph-label') : null;
         const lbl2 = btn2 ? btn2.querySelector('.morph-label') : null;
         cachedDockLbls = {
+          measured: Boolean(lbl0 && lbl0.offsetWidth > 8 && lbl1 && lbl1.offsetWidth > 8),
           navText: lbl2 ? lbl2.textContent : '',
           viewportW: cachedViewportW,
           w0: (lbl0 && lbl0.offsetWidth) ? lbl0.offsetWidth : 54,

@@ -358,8 +358,8 @@
           <div id="mobileSheetHandle" onclick="handleMobileSheetHeaderClick()" role="button" tabindex="0" aria-label="拖曳或點擊切換抽屜高度與喚醒操作列"
             class="drawer-header md:hidden w-full flex flex-col items-center justify-center cursor-grab active:cursor-grabbing shrink-0">
             <span id="mobileSheetGrabber" aria-hidden="true"></span>
-            <div class="w-full flex items-center justify-between gap-2 min-w-0">
-              <div class="min-w-0 flex-1">
+            <div class="rb-handle-row relative w-full flex items-center justify-between gap-2 min-w-0">
+              <div class="rb-handle-summary-col min-w-0 flex-1">
                 <div class="flex items-center gap-1.5 min-w-0">
                   <svg class="rb-summary-pin-icon lg-icon w-3.5 h-3.5 shrink-0 text-[#B85D63]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                     <path d="M20 10c0 4.993-5.539 10.193-7.399 11.799a1 1 0 0 1-1.202 0C9.539 20.193 4 14.993 4 10a8 8 0 0 1 16 0" />
@@ -371,7 +371,7 @@
                 <p id="mobileSheetSubtext">貼上 Google 或 Apple 地圖連結，開始規劃第一站</p>
               </div>
               <button type="button" id="mobileSheetHandleHint" onclick="event.stopPropagation(); handleMobileSheetDetentBtnClick()"
-                class="lg-btn-light-subtle cursor-pointer shrink-0">展開清單</button>
+                class="lg-btn-light-subtle cursor-pointer shrink-0">回地圖</button>
             </div>
           </div>
         </div><!-- /#mobileSheetStickyTop -->

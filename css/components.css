@@ -258,9 +258,20 @@
   flex-shrink: 0;
 }
 .rb-checkbox-wrap {
-  width: 18px;
-  height: 18px;
+  width: 20px;
+  height: 20px;
   overflow: visible;
+  cursor: pointer;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
+/* 擴大清單勾選鈕透明觸控熱區至 44×46px（涵蓋卡片左上緣與下方留白，防止拇指誤觸卡片跳轉詳情） */
+.rb-checkbox-wrap::before {
+  content: '';
+  position: absolute;
+  inset: -12px -10px -14px -14px;
+  border-radius: 14px;
+  cursor: pointer;
 }
 .rb-toggle-ripple {
   position: absolute;
@@ -281,8 +292,8 @@
 .rb-cb-svg {
   position: absolute;
   inset: 0;
-  width: 18px;
-  height: 18px;
+  width: 20px;
+  height: 20px;
   padding: 2.5px;
   box-sizing: border-box;
   pointer-events: none;
@@ -1001,12 +1012,12 @@ body.is-sorting-spots #mobileSheetScrollBody {
   margin-bottom: 0;
 }
 
-/* 圓形核取框 */
+/* 圓形核取框（視覺 20×20，外層 .rb-checkbox-wrap::before 補足 44×46 行動端觸控熱區） */
 .rb-spot-checkbox {
   appearance: none;
   -webkit-appearance: none;
-  width: 18px;
-  height: 18px;
+  width: 20px;
+  height: 20px;
   border-radius: 999px;
   border: 1.5px solid rgba(15, 23, 42, 0.24);
   background: var(--surface-active);
@@ -1093,8 +1104,7 @@ body.is-sorting-spots #mobileSheetScrollBody {
   user-select: none;
   -webkit-tap-highlight-color: transparent;
   transform-origin: center center;
-  will-change: transform, opacity;
-  /* 非主角鄰站：低調光學替身（無 backdrop-filter） */
+  /* 非主角鄰站：低調光學替身（無 backdrop-filter、移除常駐 will-change 節省行動端顯存） */
   background: rgba(255, 255, 255, 0.56);
   border: 1px solid rgba(255, 255, 255, 0.80);
   color: var(--ink-inactive);
@@ -1862,10 +1872,12 @@ body:not(.is-memory-mode) #headerMemoryBadge {
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.98), 0 0 0 0.5px rgba(15, 23, 42, 0.08), 0 20px 44px -8px rgba(15, 23, 42, 0.18);
   opacity: 0;
   transform: translate3d(0, 14px, 0) scale(0.98);
-  will-change: transform, opacity;
   transition:
     opacity 160ms var(--ease-out),
     transform 180ms var(--ease-out);
+}
+.rb-modal-backdrop.is-open .rb-modal-panel {
+  will-change: transform, opacity;
 }
 .rb-modal-panel.is-dragging {
   transition: none !important;
@@ -2467,7 +2479,6 @@ html.is-lg-scrubbing #spotModalScrollBody {
   transition:
     transform 240ms var(--ease-snappy),
     opacity 200ms var(--ease-ios-fluid);
-  will-change: transform, opacity;
 }
 .pin-badge.pin-checked,
 .pin-checked {
@@ -2808,8 +2819,8 @@ html.is-lg-scrubbing #spotModalScrollBody {
     border-radius: 19px;
     overflow: hidden;
     background: linear-gradient(165deg, rgba(255, 255, 255, 0.78) 0%, rgba(242, 247, 253, 0.68) 100%);
-    backdrop-filter: blur(26px) saturate(200%);
-    -webkit-backdrop-filter: blur(26px) saturate(200%);
+    backdrop-filter: blur(18px) saturate(190%);
+    -webkit-backdrop-filter: blur(18px) saturate(190%);
     border: 1px solid rgba(255, 255, 255, 0.86);
     box-shadow:
       inset 0 1px 0.5px rgba(255, 255, 255, 0.96),
@@ -2853,8 +2864,8 @@ html.is-lg-scrubbing #spotModalScrollBody {
     pointer-events: auto;
     border-radius: var(--radius-sheet) var(--radius-sheet) 0 0;
     background: var(--glass-sheet);
-    backdrop-filter: blur(26px) saturate(195%);
-    -webkit-backdrop-filter: blur(26px) saturate(195%);
+    backdrop-filter: blur(18px) saturate(185%);
+    -webkit-backdrop-filter: blur(18px) saturate(185%);
     border-top: 1px solid rgba(255, 255, 255, 0.88);
     box-shadow:
       inset 0 1.5px 0.5px rgba(255, 255, 255, 0.92),
@@ -3040,14 +3051,17 @@ html.is-lg-scrubbing #spotModalScrollBody {
     overflow: hidden;
     text-overflow: ellipsis;
   }
-  /* Tier 3 — 回半開／全展開／展開清單：輕量水晶輔助膠囊（消費 css/tokens.css） */
-  /* 手機端 peek / half 已有 Grabber 拉桿引導，僅在 full 遮住地圖時顯示「回地圖」安全出口鍵 */
-  #spotListSection[data-detent="peek"] #mobileSheetHandleHint,
-  #spotListSection[data-detent="half"] #mobileSheetHandleHint {
-    display: none !important;
+  /* Tier 3 — 回地圖安全出口膠囊（消費 css/tokens.css；移除 display:none 瞬移，改為純 GPU 彈性浮現） */
+  #mobileSheetHandle .rb-handle-summary-col {
+    padding-right: 0;
+  }
+  #spotListSection[data-detent="full"] #mobileSheetHandle .rb-handle-summary-col {
+    padding-right: 72px;
   }
   #mobileSheetHandleHint {
-    position: relative;
+    position: absolute;
+    right: 0;
+    top: 50%;
     height: 26px;
     padding: 0 11px;
     border-radius: 999px;
@@ -3057,7 +3071,31 @@ html.is-lg-scrubbing #spotModalScrollBody {
     background: var(--lg-light-subtle-bg);
     border: 0.5px solid var(--lg-light-subtle-border);
     box-shadow: var(--lg-light-subtle-shadow);
-    transition: transform 110ms var(--ease-snappy), opacity 100ms ease-out;
+    transform-origin: right center;
+    opacity: 1;
+    visibility: visible;
+    pointer-events: auto;
+    transform: translate3d(0, -50%, 0) scale3d(1, 1, 1);
+    transition:
+      transform 340ms var(--ease-spring-elastic),
+      opacity 180ms var(--ease-out),
+      visibility 0s linear 0s;
+  }
+  #mobileSheetHandleHint::after {
+    content: '';
+    position: absolute;
+    inset: -9px -6px;
+  }
+  #spotListSection[data-detent="peek"] #mobileSheetHandleHint,
+  #spotListSection[data-detent="half"] #mobileSheetHandleHint {
+    opacity: 0;
+    visibility: hidden;
+    pointer-events: none;
+    transform: translate3d(10px, -50%, 0) scale3d(0.76, 0.76, 1);
+    transition:
+      transform 160ms var(--ease-out),
+      opacity 130ms ease-out,
+      visibility 0s linear 160ms;
   }
 
   /* 一體化鎖死高度原生捲動體（靜態 padding-top: var(--action-bar-h) ＋ 14px 永久頂部漸層羽化遮罩，零重排） */
@@ -3334,6 +3372,8 @@ html.is-lg-scrubbing #spotModalScrollBody {
     width: 100%;
     transform: translate3d(0px, 0, 0);
     transition: none !important;
+  }
+  #mobileSwipeTrack.is-swiping {
     will-change: transform;
   }
   #mobilePaneList,
@@ -3377,13 +3417,26 @@ html.is-lg-scrubbing #spotModalScrollBody {
     min-height: 30px !important;
     border-radius: 11px !important;
   }
-  /* 收合態（Peek）尚不可左右切頁：平滑隱藏分頁指示器，避免誤導（高度保留以維持 Peek 幾何不變） */
+  /* 收合態（Peek）尚不可左右切頁：隨 dockSpring 彈性同步浮現／退隱（無 JS 接管時亦具彈性過渡） */
   #mobileExpandedSegmentedNav {
-    transition: opacity 180ms var(--ease-ios-fluid);
+    transform-origin: center top;
+    transform: translate3d(0, 0, 0) scale3d(1, 1, 1);
+    opacity: 1;
+    transition:
+      transform 340ms var(--ease-spring-elastic),
+      opacity 190ms var(--ease-out);
+  }
+  #mobileExpandedSegmentedNav.is-dock-synced {
+    transition: none !important;
+    will-change: transform, opacity;
   }
   #spotListSection[data-detent="peek"] #mobileExpandedSegmentedNav {
     opacity: 0;
+    transform: translate3d(0, 7px, 0) scale3d(0.90, 0.86, 1);
     pointer-events: none;
+    transition:
+      transform 160ms var(--ease-out),
+      opacity 130ms ease-out;
   }
   /* 地圖最頂端安全區冷霧漸層：讓 #appHeader 浮動標題島自然懸浮在複雜街道標籤之上 */
   #previewSection .rb-map-canvas-stage::after {
@@ -4036,8 +4089,15 @@ html.is-lg-scrubbing #spotModalScrollBody {
   #sortTrayBackdrop,
   .lg-accordion-inner,
   .lg-accordion-body.is-open .lg-accordion-inner,
-  #spotList [data-spot-id].is-drag-arming .rb-spot-card {
+  #spotList [data-spot-id].is-drag-arming .rb-spot-card,
+  #mobileExpandedSegmentedNav,
+  #spotListSection[data-detent="peek"] #mobileExpandedSegmentedNav {
     transform: none !important;
+  }
+  #mobileSheetHandleHint,
+  #spotListSection[data-detent="peek"] #mobileSheetHandleHint,
+  #spotListSection[data-detent="half"] #mobileSheetHandleHint {
+    transform: translate3d(0, -50%, 0) !important;
   }
   .rb-dropdown-panel,
   .rb-modal-backdrop,
@@ -4045,7 +4105,9 @@ html.is-lg-scrubbing #spotModalScrollBody {
   #spotActionMenuPopover,
   #lgScrubPickerPopover,
   .lg-accordion-body,
-  .lg-accordion-inner {
+  .lg-accordion-inner,
+  #mobileSheetHandleHint,
+  #mobileExpandedSegmentedNav {
     transition-property: opacity, background-color, color !important;
     transition-duration: 160ms !important;
     transition-timing-function: ease !important;
@@ -5363,23 +5425,49 @@ body.is-memory-mode #appHeader #dateHoursStatusBtn[aria-expanded="true"] {
     overflow: hidden !important;
     will-change: transform, clip-path;
   }
-  /* 頂部高光邊隨 topClip = 5*c 純 GPU 下移，全程緊貼按鈕上緣不被裁切、結束無突變 */
+  /* 頂部高光邊（::before）與底緣輪廓線（::after）隨高度縮放純 GPU 雙向緊貼，消除 clip-path 裁切造成的無邊框扁平感與結束突變 */
   #spotListSection[data-detent] #mobileSheetActionRow.is-dock-morphing > button.rb-action-pill::before {
+    content: '' !important;
+    position: absolute !important;
     inset: 0 !important;
     border-radius: inherit !important;
     background: none !important;
+    pointer-events: none !important;
     opacity: var(--dock-rim-op, 1) !important;
     transform: translate3d(0, var(--dock-rim-y, 0px), 0) !important;
     will-change: transform, opacity;
   }
+  #spotListSection[data-detent] #mobileSheetActionRow.is-dock-morphing > button.rb-action-pill::after {
+    content: '' !important;
+    position: absolute !important;
+    inset: 0 !important;
+    border-radius: inherit !important;
+    background: none !important;
+    pointer-events: none !important;
+    opacity: var(--dock-rim-op, 1) !important;
+    transform: translate3d(0, var(--dock-bot-y, 0px), 0) !important;
+    will-change: transform, opacity;
+  }
   #spotListSection[data-detent] #mobileSheetActionRow.is-dock-morphing #mobilePrimaryAddSpotBtn::before {
+    border-top: 1px solid var(--lg-gem-border) !important;
     box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.36) !important;
   }
+  #spotListSection[data-detent] #mobileSheetActionRow.is-dock-morphing #mobilePrimaryAddSpotBtn::after {
+    border-bottom: 1px solid rgba(136, 19, 55, 0.22) !important;
+  }
   #spotListSection[data-detent] #mobileSheetActionRow.is-dock-morphing #mobileOptimizeRouteBtn::before {
+    border-top: 1px solid var(--lg-light-primary-border) !important;
     box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.96) !important;
   }
+  #spotListSection[data-detent] #mobileSheetActionRow.is-dock-morphing #mobileOptimizeRouteBtn::after {
+    border-bottom: 1px solid var(--lg-light-primary-border) !important;
+  }
   #spotListSection[data-detent] #mobileSheetActionRow.is-dock-morphing #mobilePrimaryNavBtn::before {
+    border-top: 1px solid var(--lg-dark-border) !important;
     box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.28) !important;
+  }
+  #spotListSection[data-detent] #mobileSheetActionRow.is-dock-morphing #mobilePrimaryNavBtn::after {
+    border-bottom: 1px solid rgba(10, 14, 24, 0.36) !important;
   }
   #spotListSection[data-detent] #mobileSheetActionRow.is-dock-morphing #mobilePrimaryAddSpotBtn {
     left: 0 !important;

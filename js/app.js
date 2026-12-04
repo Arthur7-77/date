@@ -101,12 +101,35 @@ function handleMobileTabButtonClick(pane) {
   if (sheetController) sheetController.handleTabClick(pane);
 }
 
+function syncSpotListSelectionInPlace(spotId) {
+  const listEl = document.getElementById('spotList');
+  if (!listEl) return;
+  const rows = listEl.querySelectorAll(':scope > [data-spot-id]');
+  if (!rows.length) return;
+  rows.forEach((rowEl) => {
+    const id = rowEl.getAttribute('data-spot-id');
+    const isSel = id === spotId;
+    const isIncluded = rowEl.getAttribute('data-spot-section') === 'included';
+    const cardEl = rowEl.querySelector('.rb-spot-card');
+    if (cardEl) cardEl.classList.toggle('is-selected', isSel);
+    const badgeEl = rowEl.querySelector('[data-spot-order-badge]');
+    if (badgeEl) {
+      const highlightBadge = isIncluded || isSel;
+      badgeEl.classList.toggle('bg-[var(--accent-soft-bg)]', highlightBadge);
+      badgeEl.classList.toggle('text-[var(--accent-primary)]', highlightBadge);
+      badgeEl.classList.toggle('bg-[var(--bg-recessed)]', !highlightBadge);
+      badgeEl.classList.toggle('text-[var(--ink-muted)]', !highlightBadge);
+    }
+  });
+}
+
 function openSpotDetailFromList(spotId) {
   if (!state.spots.some(s => s.id === spotId)) return;
   if (state.selectedId !== spotId) previewWeeklyDrawerOpen = false;
   state.selectedId = spotId;
-  renderSpotList();
-  renderPreview({ smoothRail: true, animateContent: true, slideDirection: 1 });
+  // 零重建原地切換卡片選中態（0 次 FLIP 量測、0 次清單 innerHTML 重寫、0 次地圖標記重建）
+  syncSpotListSelectionInPlace(spotId);
+  renderPreview({ smoothRail: true, animateContent: true, slideDirection: 1, skipMapRebuild: true });
   syncMapPinFocusState(spotId);
   if (isMobileSheetViewport()) {
     const alreadyOnDetail = getMobileExpandedPane() === 'detail';
@@ -5061,7 +5084,7 @@ function updateMobileSheetSummary() {
       hoursBgRetryCount.delete(spot.id);
       reverseAddrAttemptedIds.delete(spot.id);
       hoursFetchingInFlight.add(spot.id);
-      renderAll();
+      scheduleIdleRenderAll();
 
       try {
         const found = await queryOpeningHoursMultiSource(spot.name, spot.coords, spot.url, spot.address, {
@@ -5097,7 +5120,7 @@ function updateMobileSheetSummary() {
       } finally {
         hoursFetchingInFlight.delete(spot.id);
         hoursAttemptedIds.add(spot.id);
-        renderAll();
+        scheduleIdleRenderAll();
       }
     }
 
@@ -5169,7 +5192,7 @@ function updateMobileSheetSummary() {
               hoursAttemptedIds.add(spotId);
             }
             activeHoursWorkers--;
-            renderAll();
+            scheduleIdleRenderAll();
             processHoursQueue();
           }
         })();
@@ -6427,7 +6450,7 @@ function updateMobileSheetSummary() {
           if (!scheduledRetry) {
             geocodeAttemptedIds.add(spotId);
           }
-          renderAll();
+          scheduleIdleRenderAll();
         }
       }
 
@@ -6457,7 +6480,7 @@ function updateMobileSheetSummary() {
         if (liveSpot && rev && rev.address && !liveSpot.address) {
           liveSpot.address = rev.address;
           saveState();
-          renderAll();
+          scheduleIdleRenderAll();
         }
       }).catch(() => {});
     }
@@ -7251,6 +7274,43 @@ function updateMobileSheetSummary() {
     // ==========================================
     // 8. 介面渲染（站點清單＋站間距離膠囊＋店家資訊微卡片）
     // ==========================================
+    let pendingIdleRenderAll = false;
+    let idleRenderFlushRegistered = false;
+    let idleRenderTimer = null;
+
+    // 背景資料更新專用合併渲染器：嚴守 isMotionBusy() 鎖，絕不在抽屜拖曳、彈簧飛行或彈窗退場途中重寫 DOM
+    function scheduleIdleRenderAll() {
+      if (isMotionBusy() || isReorderLocked()) {
+        pendingIdleRenderAll = true;
+        if (!idleRenderFlushRegistered) {
+          idleRenderFlushRegistered = true;
+          onMotionIdle(() => {
+            if (!pendingIdleRenderAll || isReorderLocked()) return;
+            pendingIdleRenderAll = false;
+            if (idleRenderTimer) clearTimeout(idleRenderTimer);
+            idleRenderTimer = setTimeout(() => {
+              idleRenderTimer = null;
+              if (isMotionBusy() || isReorderLocked()) {
+                pendingIdleRenderAll = true;
+                return;
+              }
+              renderAll();
+            }, 48);
+          });
+        }
+        return;
+      }
+      if (idleRenderTimer) return;
+      idleRenderTimer = setTimeout(() => {
+        idleRenderTimer = null;
+        if (isMotionBusy() || isReorderLocked()) {
+          scheduleIdleRenderAll();
+          return;
+        }
+        renderAll();
+      }, 64);
+    }
+
     function renderAll() {
       // 每個渲染階段獨立保護：任一階段丟錯只記錄、不中斷後續階段與抽屜／動畫回呼鏈
       const steps = [
@@ -7687,11 +7747,23 @@ function updateMobileSheetSummary() {
         const flipCapture = pendingFlipReorder && pendingFlipReorder.spotRects && pendingFlipReorder.spotRects.size > 0
           ? pendingFlipReorder
           : null;
+        const prevOrderIds = [];
+        listEl.querySelectorAll(':scope > [data-spot-id]').forEach((row) => {
+          const rid = row.getAttribute('data-spot-id');
+          if (rid) prevOrderIds.push(`${rid}:${row.getAttribute('data-spot-section') || ''}`);
+        });
+        const nextOrderIds = orderedSpots.map((s) => `${s.id}:${s.checked ? 'included' : 'candidate'}`);
+        const orderChanged = Boolean(flipCapture)
+          || prevOrderIds.length !== nextOrderIds.length
+          || prevOrderIds.some((v, idx) => v !== nextOrderIds[idx]);
+
         const firstTopMap = new Map();
-        if (flipCapture) {
-          flipCapture.spotRects.forEach((rect, id) => firstTopMap.set(id, rect.top));
-        } else {
-          existingRowMap.forEach((rowEl, id) => firstTopMap.set(id, rowEl.getBoundingClientRect().top));
+        if (orderChanged) {
+          if (flipCapture) {
+            flipCapture.spotRects.forEach((rect, id) => firstTopMap.set(id, rect.top));
+          } else {
+            existingRowMap.forEach((rowEl, id) => firstTopMap.set(id, rowEl.getBoundingClientRect().top));
+          }
         }
         const flipMovedId = flipCapture ? flipCapture.movedSpotId : null;
         const flipDirection = flipCapture ? flipCapture.direction : 0;
@@ -7776,7 +7848,11 @@ function updateMobileSheetSummary() {
             }
             const namesSpan = voteBtn.querySelector('[data-card-vote-names]');
             if (namesSpan) {
-              namesSpan.innerHTML = renderCardVoteLabelHtml(voteInfo);
+              const nextVoteHtml = renderCardVoteLabelHtml(voteInfo);
+              if (namesSpan.dataset.voteHtml !== nextVoteHtml) {
+                namesSpan.innerHTML = nextVoteHtml;
+                namesSpan.dataset.voteHtml = nextVoteHtml;
+              }
               namesSpan.classList.remove('hidden');
             }
           }
@@ -7820,14 +7896,16 @@ function updateMobileSheetSummary() {
             }
           }
 
-          listEl.appendChild(rowEl);
+          if (orderChanged) listEl.appendChild(rowEl);
         });
 
-        // GPU WAAPI FLIP：委派至 js/vrr-physics.js 統一執行 380ms 零重建流體換位
-        runFlipTransition(existingRowMap, firstTopMap, {
-          primaryId: flipMovedId,
-          direction: flipDirection
-        });
+        // 僅在順序或分區實際變動時執行 GPU WAAPI FLIP（非排序更新 0 次 getBoundingClientRect、0 次 DOM 搬移）
+        if (orderChanged) {
+          runFlipTransition(existingRowMap, firstTopMap, {
+            primaryId: flipMovedId,
+            direction: flipDirection
+          });
+        }
         pendingFlipReorder = null;
         updateMobileSheetSummary();
         return;
@@ -7943,10 +8021,12 @@ function updateMobileSheetSummary() {
             <div onclick="handleSpotCardTap('${spot.id}')"
               class="rb-spot-card rb-spotlight group cursor-pointer ${isSelected ? 'is-selected' : ''} ${!isIncluded ? 'is-candidate' : ''}">
               <div class="rb-card-top-row flex items-start gap-2.5">
-                <span class="rb-card-fold-hide rb-checkbox-wrap mt-[3px] ${isIncluded ? 'is-checked' : ''}" data-ripple-tone="ok">
+                <span class="rb-card-fold-hide rb-checkbox-wrap mt-[2px] ${isIncluded ? 'is-checked' : ''}" data-ripple-tone="ok"
+                  onclick="event.stopPropagation(); if (!event.target.classList.contains('rb-spot-checkbox')) { const inp = this.querySelector('input.rb-spot-checkbox'); if (inp) inp.checked = !inp.checked; toggleSpotCheck('${spot.id}'); }">
                   <span class="rb-toggle-ripple" aria-hidden="true"></span>
                   <input type="checkbox" ${isIncluded ? 'checked' : ''}
                     onclick="event.stopPropagation(); toggleSpotCheck('${spot.id}')"
+                    aria-label="勾選納入「${escapeHtml(spot.name)}」至行程路線"
                     title="勾選納入多點串聯路線"
                     class="rb-spot-checkbox" />
                   <svg class="rb-cb-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -8567,7 +8647,9 @@ function updateMobileSheetSummary() {
         }
       }
 
-      renderInteractiveMap();
+      if (!opts.skipMapRebuild) {
+        renderInteractiveMap();
+      }
     }
 
     // ==========================================
@@ -8892,6 +8974,9 @@ function updateMobileSheetSummary() {
       }
     }
 
+    const gmapMarkerById = new Map();
+    let lastGmapPathSig = '';
+
     function clearGoogleMapOverlays() {
       gmapMarkers.forEach((m) => {
         try {
@@ -8903,6 +8988,8 @@ function updateMobileSheetSummary() {
         } catch (e) {}
       });
       gmapMarkers = [];
+      gmapMarkerById.clear();
+      lastGmapPathSig = '';
       if (gmapRouteLine) {
         try { gmapRouteLine.setMap(null); } catch (e) {}
         gmapRouteLine = null;
@@ -8943,31 +9030,41 @@ function updateMobileSheetSummary() {
       const selId = targetSpotId || state.selectedId;
       document.querySelectorAll('#interactiveMap .pin-badge[data-pin-spot-id]').forEach((pinEl) => {
         const isSel = pinEl.getAttribute('data-pin-spot-id') === selId;
-        pinEl.classList.toggle('is-selected', isSel);
-        pinEl.classList.toggle('pin-selected', isSel);
-        if (pinEl.getAttribute('data-pin-kind') === 'candidate') {
-          const svg = pinEl.querySelector('svg');
-          if (svg) {
-            const hasVotes = pinEl.classList.contains('has-votes');
-            svg.setAttribute('fill', (hasVotes || isSel) ? 'currentColor' : 'none');
+        if (pinEl.classList.contains('is-selected') !== isSel) {
+          pinEl.classList.toggle('is-selected', isSel);
+          pinEl.classList.toggle('pin-selected', isSel);
+          if (pinEl.getAttribute('data-pin-kind') === 'candidate') {
+            const svg = pinEl.querySelector('svg');
+            if (svg) {
+              const hasVotes = pinEl.classList.contains('has-votes');
+              svg.setAttribute('fill', (hasVotes || isSel) ? 'currentColor' : 'none');
+            }
           }
         }
       });
       document.querySelectorAll('#interactiveMap .gmap-pin-anchor[data-marker-spot-id]').forEach((anchor) => {
-        anchor.classList.toggle('is-selected', anchor.getAttribute('data-marker-spot-id') === selId);
+        const isSel = anchor.getAttribute('data-marker-spot-id') === selId;
+        if (anchor.classList.contains('is-selected') !== isSel) {
+          anchor.classList.toggle('is-selected', isSel);
+        }
       });
       if (Array.isArray(gmapMarkers) && gmapMarkers.length > 0) {
         gmapMarkers.forEach((m) => {
           if (!m) return;
           const isSel = m.__spotId === selId;
-          m.zIndex = isSel ? 3000 : (m.__baseZ || 500);
+          const nextZ = isSel ? 3000 : (m.__baseZ || 500);
+          if (m.zIndex !== nextZ) m.zIndex = nextZ;
         });
       }
       if (mapMarkerLayer && typeof mapMarkerLayer.eachLayer === 'function') {
         mapMarkerLayer.eachLayer((layer) => {
           if (!layer || typeof layer.setZIndexOffset !== 'function' || !layer.__spotId) return;
           const isSel = layer.__spotId === selId;
-          layer.setZIndexOffset(isSel ? 3000 : (layer.__baseZ || 500));
+          const nextZ = isSel ? 3000 : (layer.__baseZ || 500);
+          if (layer.__lastZ !== nextZ) {
+            layer.__lastZ = nextZ;
+            layer.setZIndexOffset(nextZ);
+          }
         });
       }
     }
@@ -8975,8 +9072,6 @@ function updateMobileSheetSummary() {
     function renderGoogleInteractiveMap() {
       const map = ensureGoogleMap();
       if (!map) return;
-
-      clearGoogleMapOverlays();
 
       const orderedSpots = getOrderedSpots();
       const incOrderMap = new Map();
@@ -8986,29 +9081,70 @@ function updateMobileSheetSummary() {
       });
 
       const checkedPath = [];
+      const checkedPathSigParts = [];
       let selectedLatLng = null;
       const AdvMarker = gmapAdvancedMarkerCtor || (window.google && window.google.maps && window.google.maps.marker && window.google.maps.marker.AdvancedMarkerElement);
       if (typeof AdvMarker !== 'function') return;
 
+      const activeIds = new Set();
+      const nextMarkers = [];
+
+      // 增量標記複用：僅為新增站點建立 AdvancedMarkerElement，未變動圖釘零銷毀、零重排
       orderedSpots.forEach((spot, idx) => {
         const pair = parseCoordPair(spot.coords);
         if (!pair) return;
 
+        activeIds.add(spot.id);
         const pos = { lat: pair[0], lng: pair[1] };
         const isSelected = spot.id === state.selectedId;
         const incNum = incOrderMap.get(spot.id) || 0;
-        if (spot.checked) checkedPath.push(pos);
+        if (spot.checked) {
+          checkedPath.push(pos);
+          checkedPathSigParts.push(`${pair[0].toFixed(5)},${pair[1].toFixed(5)}`);
+        }
         if (isSelected) selectedLatLng = pair;
 
         const zIdx = isSelected ? 3000 : (spot.checked ? 500 + incNum : 100);
+        const baseZ = spot.checked ? (500 + incNum) : 100;
         const titleLabel = incNum > 0 ? `#${incNum} ${spot.name}` : `候選 ${spot.name}`;
-        const popupHtml = buildSpotMapPopupHtml(spot, incNum > 0 ? incNum - 1 : idx);
+        const voteCount = getSpotVoteInfo(spot).count;
+        const pinVisualSig = `${incNum}|${spot.checked ? 1 : 0}|${spot.name}|${voteCount >= 2 ? 2 : (voteCount > 0 ? 1 : 0)}`;
+        const coordSig = `${pair[0].toFixed(6)},${pair[1].toFixed(6)}`;
+
+        let marker = gmapMarkerById.get(spot.id);
+        if (marker && marker.map === map) {
+          marker.__baseZ = baseZ;
+          marker.__popupIdx = incNum > 0 ? incNum - 1 : idx;
+          if (marker.__coordSig !== coordSig) {
+            marker.position = pos;
+            marker.__coordSig = coordSig;
+          }
+          if (marker.__pinVisualSig !== pinVisualSig) {
+            marker.title = titleLabel;
+            const pinWrap = marker.content;
+            if (pinWrap) {
+              pinWrap.className = `gmap-pin-anchor${isSelected ? ' is-selected' : ''}`;
+              pinWrap.innerHTML = buildMapPinHtml(spot, incNum, isSelected);
+            }
+            marker.__pinVisualSig = pinVisualSig;
+          } else if (marker.content) {
+            marker.content.classList.toggle('is-selected', isSelected);
+            const pinEl = marker.content.querySelector('.pin-badge');
+            if (pinEl) {
+              pinEl.classList.toggle('is-selected', isSelected);
+              pinEl.classList.toggle('pin-selected', isSelected);
+            }
+          }
+          if (marker.zIndex !== zIdx) marker.zIndex = zIdx;
+          nextMarkers.push(marker);
+          return;
+        }
 
         const pinWrap = document.createElement('div');
         pinWrap.className = `gmap-pin-anchor${isSelected ? ' is-selected' : ''}`;
         pinWrap.setAttribute('data-marker-spot-id', spot.id);
         pinWrap.innerHTML = buildMapPinHtml(spot, incNum, isSelected);
-        const marker = new AdvMarker({
+        marker = new AdvMarker({
           map,
           position: pos,
           content: pinWrap,
@@ -9017,45 +9153,70 @@ function updateMobileSheetSummary() {
           gmpClickable: true
         });
         marker.__spotId = spot.id;
-        marker.__baseZ = spot.checked ? (500 + incNum) : 100;
+        marker.__baseZ = baseZ;
+        marker.__pinVisualSig = pinVisualSig;
+        marker.__coordSig = coordSig;
+        marker.__popupIdx = incNum > 0 ? incNum - 1 : idx;
 
         if (typeof marker.addListener === 'function') {
           marker.addListener('gmp-click', () => {
             closeAllCustomDropdowns();
-            // 選中瞬間立刻動態拉高該標點 zIndex 置頂
-            gmapMarkers.forEach((m, mIdx) => {
-              try { m.zIndex = m === marker ? 3000 : (500 + mIdx); } catch (_) {}
+            gmapMarkers.forEach((m) => {
+              if (!m) return;
+              try { m.zIndex = m === marker ? 3000 : (m.__baseZ || 500); } catch (_) {}
             });
             if (gmapInfoWindow && !isMobileSheetViewport()) {
-              gmapInfoWindow.setContent(popupHtml);
-              gmapInfoWindow.open({ anchor: marker, map });
+              const liveSpot = state.spots.find((s) => s && s.id === spot.id);
+              if (liveSpot) {
+                gmapInfoWindow.setContent(buildSpotMapPopupHtml(liveSpot, marker.__popupIdx || 0));
+                gmapInfoWindow.open({ anchor: marker, map });
+              }
             }
             handleMapPinClick(spot.id);
           });
         }
 
-        gmapMarkers.push(marker);
+        gmapMarkerById.set(spot.id, marker);
+        nextMarkers.push(marker);
       });
 
-      const PolylineCtor = gmapPolylineCtor || (window.google && window.google.maps && window.google.maps.Polyline);
-      if (checkedPath.length >= 2 && typeof PolylineCtor === 'function') {
-        gmapRouteLine = new PolylineCtor({
-          path: checkedPath,
-          geodesic: true,
-          strokeOpacity: 0,
-          icons: [{
-            icon: {
-              path: 'M 0,-1 0,1',
-              strokeColor: '#E04858',
-              strokeOpacity: 0.88,
-              strokeWeight: 3.5,
-              scale: 3.2
-            },
-            offset: '0',
-            repeat: '13px'
-          }],
-          map
-        });
+      // 移除已刪除或失去座標的舊標記
+      Array.from(gmapMarkerById.keys()).forEach((oldId) => {
+        if (!activeIds.has(oldId)) {
+          const oldM = gmapMarkerById.get(oldId);
+          try { if (oldM) oldM.map = null; } catch (_) {}
+          gmapMarkerById.delete(oldId);
+        }
+      });
+      gmapMarkers = nextMarkers;
+
+      const nextPathSig = checkedPathSigParts.join(';');
+      if (nextPathSig !== lastGmapPathSig) {
+        lastGmapPathSig = nextPathSig;
+        if (gmapRouteLine) {
+          try { gmapRouteLine.setMap(null); } catch (_) {}
+          gmapRouteLine = null;
+        }
+        const PolylineCtor = gmapPolylineCtor || (window.google && window.google.maps && window.google.maps.Polyline);
+        if (checkedPath.length >= 2 && typeof PolylineCtor === 'function') {
+          gmapRouteLine = new PolylineCtor({
+            path: checkedPath,
+            geodesic: true,
+            strokeOpacity: 0,
+            icons: [{
+              icon: {
+                path: 'M 0,-1 0,1',
+                strokeColor: '#E04858',
+                strokeOpacity: 0.88,
+                strokeWeight: 3.5,
+                scale: 3.2
+              },
+              offset: '0',
+              repeat: '13px'
+            }],
+            map
+          });
+        }
       }
 
       if (selectedLatLng && lastFocusedSpotId !== state.selectedId) {
@@ -9558,10 +9719,20 @@ function updateMobileSheetSummary() {
       if (highlight) {
         const card = row.querySelector('.rb-spot-card');
         if (card) {
-          card.classList.remove('rb-reorder-highlight');
-          void card.offsetWidth;
-          card.classList.add('rb-reorder-highlight');
-          setTimeout(() => card.classList.remove('rb-reorder-highlight'), 780);
+          if (typeof card.animate === 'function' && !prefersReducedMotion()) {
+            card.getAnimations().forEach((a) => a.cancel());
+            card.animate(
+              [
+                { transform: 'translate3d(0, 6px, 0) scale(0.985)', opacity: 0.72 },
+                { transform: 'translate3d(0, 0, 0) scale(1.012)', opacity: 1, offset: 0.55 },
+                { transform: 'translate3d(0, 0, 0) scale(1)', opacity: 1 }
+              ],
+              { duration: 360, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' }
+            );
+          } else {
+            card.classList.add('rb-reorder-highlight');
+            setTimeout(() => card.classList.remove('rb-reorder-highlight'), 520);
+          }
         }
       }
     }
@@ -10003,6 +10174,7 @@ function updateMobileSheetSummary() {
     }
 
     function renderTimeline() {
+      if (isMobileSheetViewport()) return;
       const el = document.getElementById('routeTimeline');
       if (!el) return;
       const checked = state.spots.filter(s => s.checked);
@@ -10441,35 +10613,61 @@ function updateMobileSheetSummary() {
     let postModalRenderTimer = null;
     let postModalAfterCloseTimer = null;
 
+    let postModalBeat3Timer = null;
+
+    // 三拍引導式過場動畫（Guided Handoff）：徹底拆開彈窗關閉、DOM 更新、抽屜滑升與地圖運鏡，避免 0ms/240ms 五車連環撞
+    //   第 1 拍（0–230ms）：主執行緒 100% 留給彈窗純 GPU 滑落退場，同步掛起 modal-close 鎖擋掉背景抓取搶幀
+    //   第 2 拍（230ms）：彈窗收妥後執行增量渲染（複用地圖舊圖釘）→ 展開抽屜並滑捲高亮新卡片
+    //   第 3 拍（410ms）：畫面穩住後由地圖單段運鏡聚焦新站點 ＋ 動態島輕報結果
     function schedulePostModalRender(options) {
       const opts = options || {};
       if (postModalRenderTimer) clearTimeout(postModalRenderTimer);
       if (postModalAfterCloseTimer) clearTimeout(postModalAfterCloseTimer);
+      if (postModalBeat3Timer) clearTimeout(postModalBeat3Timer);
 
-      deferMapPanForModalClose = true;
-      renderAll();
-      deferMapPanForModalClose = false;
+      const modalExitMs = prefersReducedMotion() ? 60 : 230;
+      setMotionBusy('modal-close', true);
 
-      postModalAfterCloseTimer = setTimeout(() => {
-        postModalAfterCloseTimer = null;
-        if (typeof opts.afterClose === 'function') {
-          opts.afterClose();
-        } else {
-          const targetSpot = state.spots.find(s => s.id === (opts.scrollToSpotId || state.selectedId));
+      postModalRenderTimer = setTimeout(() => {
+        postModalRenderTimer = null;
+        setMotionBusy('modal-close', false);
+
+        deferMapPanForModalClose = true;
+        renderAll();
+        deferMapPanForModalClose = false;
+
+        requestAnimationFrame(() => {
+          if (typeof opts.afterClose === 'function') {
+            opts.afterClose();
+            if (opts.toastMessage) showStatusPill(opts.toastMessage);
+            return;
+          }
+          const targetId = opts.scrollToSpotId || state.selectedId;
+          const targetSpot = state.spots.find(s => s.id === targetId);
           if (targetSpot) {
             if (isMobileSheetViewport() && getMobileSheetDetent() === 'peek') {
               setMobileSheetDetent('half', { pane: 'list', recenterMap: false });
             }
-            focusSpotPairOnActiveMap(targetSpot, isMobileSheetViewport() ? 'half' : undefined);
             if (isMobileSheetViewport()) {
               scrollMobileListToSpot(targetSpot.id, true);
             }
           }
-        }
-        if (opts.toastMessage) {
-          showStatusPill(opts.toastMessage);
-        }
-      }, 240);
+
+          postModalBeat3Timer = setTimeout(() => {
+            postModalBeat3Timer = null;
+            const liveSpot = state.spots.find(s => s.id === targetId);
+            if (liveSpot) {
+              focusSpotPairOnActiveMap(liveSpot, isMobileSheetViewport() ? 'half' : undefined);
+              if (typeof animateNewMapPinsEntrance === 'function') {
+                requestAnimationFrame(() => animateNewMapPinsEntrance([liveSpot.id]));
+              }
+            }
+            if (opts.toastMessage) {
+              showStatusPill(opts.toastMessage);
+            }
+          }, prefersReducedMotion() ? 40 : 180);
+        });
+      }, modalExitMs);
     }
 
     function captureReorderFlip(movedSpotId, direction) {
@@ -13368,7 +13566,9 @@ function updateMobileSheetSummary() {
       sheetController = createBottomSheetController({
         onBeforeSwipeToDetail() {
           if (state.spots.length > 0) {
-            renderPreview({ skipCarouselSync: true, animateContent: false });
+            if (lastRenderedDetailSpotId !== state.selectedId) {
+              renderPreview({ skipCarouselSync: true, animateContent: false, skipMapRebuild: true });
+            }
             if (detailCarousel) {
               detailCarousel.refreshMetrics();
               detailCarousel.sync(getOrderedSpots(), state.selectedId, false);
