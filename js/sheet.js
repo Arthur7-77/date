@@ -293,11 +293,14 @@ export function createBottomSheetController(deps) {
     return Math.max(0.5, Math.min(1, 0.5 + 0.5 * (1 - (y - m.yFull) / span)));
   }
 
-  // Batch 8：單軌三鍵純 GPU 空間交棒（clip-path + transform + opacity，支援中途反悔無縫倒流）
+  // Batch 8（V64 絲滑一體化進化）：top-anchored clip-path 單軌三鍵空間交棒
+  // 1. topClip = 0：頂部高光邊全程完整不被裁切，杜絕結束瞬間 8px 垂直跳動與高光閃入
+  // 2. 圖示與文字隨高度收縮同步垂直置中（ty = -8*c）並以實測標籤寬度精準對齊終點，杜絕結束重對位
+  // 3. 下方「清單｜詳情」分頁列同步純 GPU 平移（translate3d(0, -16*c, 0)）消除收尾 16px 跳升
   function cleanupDockBatonMorph(actionRow) {
     if (!actionRow) return;
     actionRow.classList.remove('is-dock-morphing');
-    ['--dock-w0', '--dock-w1', '--dock-w2'].forEach((k) => actionRow.style.removeProperty(k));
+    ['--dock-w0', '--dock-w1', '--dock-w2', '--dock-rim-op', '--dock-rim-y'].forEach((k) => actionRow.style.removeProperty(k));
     actionRow.querySelectorAll(':scope > button.rb-action-pill').forEach((btn) => {
       btn.style.transform = '';
       btn.style.clipPath = '';
@@ -309,16 +312,30 @@ export function createBottomSheetController(deps) {
         lbl.style.opacity = '';
       }
     });
+    const segNav = document.getElementById('mobileExpandedSegmentedNav');
+    if (segNav) segNav.style.transform = '';
     dockMorphGeom = null;
   }
 
   function renderDockBatonFrame(actionRow, c, g) {
     if (!actionRow || !g) return;
     const sc = smoothstep(c);
-    const h = 54 - 16 * c;
-    const vClip = (54 - h) * 0.5;
-    const rad = 18 + 3 * c;
+    // 靜止態 #mobileSheetActionRow min-height: 48px ＋ align-items: center，38px 膠囊實坐落於 y = 5..43px（中心 24px）
+    const tClip = 5 * c;
+    const bClip = 11 * c; // 54 - 5 - 11 = 38px 精準對齊終態高，0px 跳動
+    const ty = -3 * c; // 視覺垂直中心自 27px → 24px（完全對齊靜止 48px 容器中心）
+    const rad = 18 + 1 * c;
     const gap = 8;
+
+    // 頂部高光邊（::before）同步隨 tClip 純 GPU 下移，全程緊貼按鈕上緣零裁切、零結束閃入
+    const rimOp = 0.86 + 0.14 * sc;
+    actionRow.style.setProperty('--dock-rim-op', rimOp.toFixed(3));
+    actionRow.style.setProperty('--dock-rim-y', `${tClip.toFixed(2)}px`);
+
+    // 下方分頁列同步純 GPU 平移（-3*c），結束瞬間 0.0px 誤差銜接靜態排版
+    if (g.segNav) {
+      g.segNav.style.transform = `translate3d(0, ${(-3 * c).toFixed(2)}px, 0)`;
+    }
 
     const btn0 = g.btn0;
     const btn1 = g.btn1;
@@ -327,13 +344,13 @@ export function createBottomSheetController(deps) {
     if (btn0) {
       const w0 = 54 + (g.w0Exp - 54) * c;
       const rightClip0 = Math.max(0, g.w0Exp - w0);
-      btn0.style.clipPath = `inset(${vClip.toFixed(2)}px ${rightClip0.toFixed(2)}px ${vClip.toFixed(2)}px 0px round ${rad.toFixed(2)}px)`;
-      const tx0End = Math.max(10, (g.w0Exp - 2 - (16 + 6 + g.lbl0W)) * 0.5);
+      btn0.style.clipPath = `inset(${tClip.toFixed(2)}px ${rightClip0.toFixed(2)}px ${bClip.toFixed(2)}px 0px round ${rad.toFixed(2)}px)`;
+      const tx0End = Math.max(10, (g.w0Exp - (16 + 5 + g.lbl0W)) * 0.5);
       const tx0 = 18 + (tx0End - 18) * sc;
-      const op0 = clamp01((c - 0.64) / 0.30);
-      if (g.icon0) g.icon0.style.transform = `translate3d(${tx0.toFixed(2)}px, 0, 0) scale(${(1 + 0.1 * (1 - c)).toFixed(4)})`;
+      const op0 = smoothstep((c - 0.40) / 0.48);
+      if (g.icon0) g.icon0.style.transform = `translate3d(${tx0.toFixed(2)}px, ${ty.toFixed(2)}px, 0) scale(${(1 + 0.1 * (1 - c)).toFixed(4)})`;
       if (g.lbl0) {
-        g.lbl0.style.transform = `translate3d(${(tx0 + 6 - 4 * (1 - op0)).toFixed(2)}px, 0, 0)`;
+        g.lbl0.style.transform = `translate3d(${(tx0 + 5 - 5 * (1 - op0)).toFixed(2)}px, ${ty.toFixed(2)}px, 0)`;
         g.lbl0.style.opacity = op0.toFixed(3);
       }
     }
@@ -345,13 +362,13 @@ export function createBottomSheetController(deps) {
       const w1 = 54 + (g.w1Exp - 54) * c;
       const rightClip1 = Math.max(0, g.w1Exp - w1);
       btn1.style.transform = `translate3d(${x1.toFixed(2)}px, 0, 0)`;
-      btn1.style.clipPath = `inset(${vClip.toFixed(2)}px ${rightClip1.toFixed(2)}px ${vClip.toFixed(2)}px 0px round ${rad.toFixed(2)}px)`;
-      const tx1End = Math.max(8, (g.w1Exp - 2 - (16 + 5 + g.lbl1W)) * 0.5);
+      btn1.style.clipPath = `inset(${tClip.toFixed(2)}px ${rightClip1.toFixed(2)}px ${bClip.toFixed(2)}px 0px round ${rad.toFixed(2)}px)`;
+      const tx1End = Math.max(8, (g.w1Exp - (16 + 5 + g.lbl1W)) * 0.5);
       const tx1 = 18 + (tx1End - 18) * sc;
-      const op1 = clamp01((c - 0.68) / 0.28);
-      if (g.icon1) g.icon1.style.transform = `translate3d(${tx1.toFixed(2)}px, 0, 0) scale(${(1 + 0.1 * (1 - c)).toFixed(4)})`;
+      const op1 = smoothstep((c - 0.44) / 0.46);
+      if (g.icon1) g.icon1.style.transform = `translate3d(${tx1.toFixed(2)}px, ${ty.toFixed(2)}px, 0) scale(${(1 + 0.1 * (1 - c)).toFixed(4)})`;
       if (g.lbl1) {
-        g.lbl1.style.transform = `translate3d(${(tx1 + 5 - 4 * (1 - op1)).toFixed(2)}px, 0, 0)`;
+        g.lbl1.style.transform = `translate3d(${(tx1 + 5 - 5 * (1 - op1)).toFixed(2)}px, ${ty.toFixed(2)}px, 0)`;
         g.lbl1.style.opacity = op1.toFixed(3);
       }
     }
@@ -359,14 +376,14 @@ export function createBottomSheetController(deps) {
     if (btn2) {
       const w2 = g.w2Peek + (38 - g.w2Peek) * c;
       const leftClip2 = Math.max(0, g.w2Peek - w2);
-      btn2.style.clipPath = `inset(${vClip.toFixed(2)}px 0px ${vClip.toFixed(2)}px ${leftClip2.toFixed(2)}px round ${rad.toFixed(2)}px)`;
+      btn2.style.clipPath = `inset(${tClip.toFixed(2)}px 0px ${bClip.toFixed(2)}px ${leftClip2.toFixed(2)}px round ${rad.toFixed(2)}px)`;
       const tx2Start = Math.max(10, (g.w2Peek - 2 - (16 + 7 + g.lbl2W)) * 0.5);
-      const tx2End = g.w2Peek - 27;
+      const tx2End = g.w2Peek - 28;
       const tx2 = tx2Start + (tx2End - tx2Start) * sc;
-      const op2 = clamp01((0.28 - c) / 0.26);
-      if (g.icon2) g.icon2.style.transform = `translate3d(${tx2.toFixed(2)}px, 0, 0) scale(${(1 + 0.1 * (1 - c)).toFixed(4)})`;
+      const op2 = smoothstep((0.36 - c) / 0.32);
+      if (g.icon2) g.icon2.style.transform = `translate3d(${tx2.toFixed(2)}px, ${ty.toFixed(2)}px, 0) scale(${(1 + 0.1 * (1 - c)).toFixed(4)})`;
       if (g.lbl2) {
-        g.lbl2.style.transform = `translate3d(${(tx2 + 7).toFixed(2)}px, 0, 0)`;
+        g.lbl2.style.transform = `translate3d(${(tx2 + 7).toFixed(2)}px, ${ty.toFixed(2)}px, 0)`;
         g.lbl2.style.opacity = op2.toFixed(3);
       }
     }
@@ -400,9 +417,12 @@ export function createBottomSheetController(deps) {
       const btn0 = document.getElementById('mobilePrimaryAddSpotBtn');
       const btn1 = document.getElementById('mobileOptimizeRouteBtn');
       const btn2 = document.getElementById('mobilePrimaryNavBtn');
+      const segNav = document.getElementById('mobileExpandedSegmentedNav');
       if (!btn0 || !btn1 || !btn2) return;
 
-      const W = Math.max(280, cachedViewportW - 32);
+      // 實測操作列真實寬度，確保終點寬度與 Flex 佈局 0px 誤差
+      const measuredRowW = actionRow.clientWidth;
+      const W = measuredRowW > 200 ? measuredRowW : Math.max(280, cachedViewportW - 32);
       const gap = 8;
       const avail = Math.max(120, W - 38 - gap * 2);
       const w0Exp = Math.round(avail * (1.2 / 2.2));
@@ -416,25 +436,28 @@ export function createBottomSheetController(deps) {
       const lbl1 = btn1.querySelector('.morph-label');
       const lbl2 = btn2.querySelector('.morph-label');
 
-      // 嚴格「先讀後寫」：在修改 --dock-w* 與加入 .is-dock-morphing 前先讀取快取／標籤寬度，杜絕冷啟動強制同步重排
-      const navText = lbl2 ? lbl2.textContent : '';
-      if (!cachedDockLbls || cachedDockLbls.navText !== navText || cachedDockLbls.viewportW !== cachedViewportW) {
-        cachedDockLbls = {
-          navText,
-          viewportW: cachedViewportW,
-          w0: (lbl0 && lbl0.offsetWidth) ? lbl0.offsetWidth : 54,
-          w1: (lbl1 && lbl1.offsetWidth) ? lbl1.offsetWidth : 54,
-          w2: (lbl2 && lbl2.offsetWidth) ? lbl2.offsetWidth : 78
-        };
-      }
-
       actionRow.style.setProperty('--dock-w0', `${w0Exp}px`);
       actionRow.style.setProperty('--dock-w1', `${w1Exp}px`);
       actionRow.style.setProperty('--dock-w2', `${w2Peek}px`);
       actionRow.classList.add('is-dock-morphing');
 
+      // 進入 .is-dock-morphing 後三標籤皆已顯示且字級鎖定（13px/13px/15px），單次批次實測並依視口快取，徹底消除 peek 態 display:none 讀成 0 造成的文字重對位
+      const navText = lbl2 ? lbl2.textContent : '';
+      if (!cachedDockLbls || cachedDockLbls.navText !== navText || cachedDockLbls.viewportW !== cachedViewportW) {
+        const r0 = lbl0 ? lbl0.getBoundingClientRect().width : 0;
+        const r1 = lbl1 ? lbl1.getBoundingClientRect().width : 0;
+        const r2 = lbl2 ? lbl2.getBoundingClientRect().width : 0;
+        cachedDockLbls = {
+          navText,
+          viewportW: cachedViewportW,
+          w0: r0 > 8 ? r0 : 52,
+          w1: r1 > 8 ? r1 : 52,
+          w2: r2 > 8 ? r2 : 76
+        };
+      }
+
       dockMorphGeom = {
-        btn0, btn1, btn2,
+        btn0, btn1, btn2, segNav,
         icon0, icon1, icon2,
         lbl0, lbl1, lbl2,
         lbl0W: cachedDockLbls.w0,

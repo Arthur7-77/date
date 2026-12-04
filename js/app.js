@@ -7,7 +7,10 @@
 import {
   restoreLastRoomWithoutReload,
   rememberRoomCode,
-  registerAppServiceWorker
+  registerAppServiceWorker,
+  initPwaInstallSupport,
+  triggerPwaInstall,
+  consumePwaShortcutAction
 } from './pwa.js';
 
 import {
@@ -60,7 +63,7 @@ function scheduleMapFocus(spot, immediate) {
   if (immediate) {
     run();
   } else {
-    mapFocusDebounceTimer = setTimeout(run, 220);
+    mapFocusDebounceTimer = setTimeout(run, 140);
   }
 }
 
@@ -104,6 +107,7 @@ function openSpotDetailFromList(spotId) {
   state.selectedId = spotId;
   renderSpotList();
   renderPreview({ smoothRail: true, animateContent: true, slideDirection: 1 });
+  syncMapPinFocusState(spotId);
   if (isMobileSheetViewport()) {
     const alreadyOnDetail = getMobileExpandedPane() === 'detail';
     if (getMobileSheetDetent() !== 'half') {
@@ -121,8 +125,9 @@ function openSpotDetailFromList(spotId) {
         fromUserGesture: true
       });
     }
+    updateMobileSheetSummary();
     const spot = state.spots.find(s => s.id === spotId);
-    if (spot) scheduleMapFocus(spot, false);
+    if (spot) scheduleMapFocus(spot, true);
   }
 }
 
@@ -278,6 +283,42 @@ function updateMobileSheetSummary() {
   const summaryEl = document.getElementById('mobileSheetSummaryText');
   const subtextEl = document.getElementById('mobileSheetSubtext');
   if (countEl) countEl.textContent = String(totalCount);
+
+  // 行動端半開／全開「詳情」分頁：頂部常駐把手動態顯示目前焦點店家名稱與摘要，即使自動捲動至資訊卡或收折操作列仍一眼辨識是哪家
+  const inMobileDetail = isMobileSheetViewport()
+    && getMobileExpandedPane() === 'detail'
+    && getMobileSheetDetent() !== 'peek'
+    && totalCount > 0;
+  const activeDetailSpot = inMobileDetail
+    ? (spots.find(s => s && s.id === state.selectedId) || includedSpots[0] || ordered[0] || null)
+    : null;
+
+  if (activeDetailSpot) {
+    const incIdx = includedSpots.findIndex(s => s && s.id === activeDetailSpot.id);
+    const prefix = incIdx >= 0 ? `#${incIdx + 1}` : '候選';
+    const cleanName = typeof toTraditionalTW === 'function'
+      ? toTraditionalTW(String(activeDetailSpot.name || '未命名地點').trim())
+      : String(activeDetailSpot.name || '未命名地點').trim();
+    if (summaryEl) {
+      summaryEl.textContent = `${prefix} ${cleanName}`;
+    }
+    updateDynamicHeaderTitle(false);
+    if (subtextEl) {
+      const metaBits = [];
+      const cleanCat = typeof stripUiEmoji === 'function' ? stripUiEmoji(activeDetailSpot.category || '') : (activeDetailSpot.category || '');
+      if (cleanCat) metaBits.push(cleanCat);
+      const dayH = typeof getSpotHoursForPlannedDate === 'function' ? getSpotHoursForPlannedDate(activeDetailSpot) : null;
+      const fmtH = dayH && typeof formatSpotHoursDisplay === 'function' ? formatSpotHoursDisplay(dayH) : null;
+      if (fmtH && fmtH.text) metaBits.push(fmtH.text);
+      else if (activeDetailSpot.address) {
+        const dist = typeof extractTaiwanDistrict === 'function' ? extractTaiwanDistrict(activeDetailSpot.address) : '';
+        if (dist) metaBits.push(dist);
+      }
+      if (activeDetailSpot.rating) metaBits.push(`★ ${activeDetailSpot.rating}`);
+      subtextEl.textContent = metaBits.length > 0 ? metaBits.join(' · ') : `${totalCount} 個地點`;
+    }
+    return;
+  }
 
   if (summaryEl) {
     summaryEl.textContent = `${totalCount} 個地點`;
@@ -643,7 +684,38 @@ function updateMobileSheetSummary() {
         const c = chips[0];
         return `<span class="rb-voter-chip whitespace-nowrap"><span class="rb-voter-chip-dot" style="background:${c.colorHex}" aria-hidden="true"></span><span class="rb-card-voter-name">${escapeHtml(c.name)}</span></span>`;
       }
-      return `<span class="rb-voter-chip whitespace-nowrap"><span>雙方</span></span>`;
+      return `<span class="rb-voter-chip whitespace-nowrap"><span class="rb-twin-dots" aria-hidden="true"><span class="rb-voter-chip-dot" style="background:${chips[0].colorHex}"></span><span class="rb-voter-chip-dot" style="background:${chips[1].colorHex}"></span></span><span>雙方</span></span>`;
+    }
+
+    async function handlePwaInstallClick() {
+      triggerHaptic('tick');
+      const res = await triggerPwaInstall();
+      closeAllCustomDropdowns();
+      if (res && res.outcome === 'accepted') {
+        showStatusPill('已加入主畫面，離線也能秒開', 2200, 'ok');
+      } else if (res && res.outcome === 'ios-hint') {
+        showStatusPill('點底部「分享」→「加入主畫面」即可全螢幕使用', 4200, 'neutral');
+      }
+    }
+
+    function handleHeaderLogoClick() {
+      triggerHaptic('tick');
+      const badge = document.getElementById('headerLogoBadge');
+      const svg = badge ? badge.querySelector('svg') : null;
+      if (svg && typeof svg.animate === 'function' && !prefersReducedMotion()) {
+        svg.getAnimations().forEach((a) => a.cancel());
+        svg.animate(
+          [
+            { transform: 'scale(1)' },
+            { transform: 'scale(1.24)', offset: 0.42 },
+            { transform: 'scale(0.95)', offset: 0.72 },
+            { transform: 'scale(1)' }
+          ],
+          { duration: 240, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' }
+        );
+      }
+      if (typeof setMobileSheetDetent === 'function') setMobileSheetDetent('peek');
+      if (typeof fitAllMapMarkers === 'function') fitAllMapMarkers();
     }
 
     function setMobileTab(tab) {
@@ -840,7 +912,35 @@ function updateMobileSheetSummary() {
         startShareQuickImport(shareIntent, earlyShareResolvePromise);
       }
       checkBackendHealth(false);
-      registerAppServiceWorker();
+      registerAppServiceWorker({
+        onUpdateReady() {
+          showStatusPill('已備妥新版約會地圖', 6500, 'ok', {
+            tag: 'pwa-update',
+            actionLabel: '套用',
+            onAction: () => window.location.reload()
+          });
+        }
+      });
+      initPwaInstallSupport({
+        onAvailabilityChange(installState) {
+          const wrap = document.getElementById('pwaInstallWrap');
+          if (wrap) wrap.classList.toggle('hidden', !(installState && installState.canInstall));
+        }
+      });
+      window.addEventListener('offline', () => {
+        setSyncStatus(false, '離線快取', '目前離線，行程已安全保留於本機');
+        showStatusPill('目前離線 · 行程已快取於本機', 2400, 'warn');
+      });
+      window.addEventListener('online', () => {
+        showStatusPill('網路已恢復 · 自動同步中', 1800, 'ok');
+        checkBackendHealth(false);
+      });
+      const shortcutAction = !shareIntent ? consumePwaShortcutAction() : '';
+      if (shortcutAction === 'add') {
+        setTimeout(() => { if (!isMemoryReadOnly()) openSpotModal(); }, 280);
+      } else if (shortcutAction === 'new') {
+        setTimeout(() => { createNewRoom(); }, 280);
+      }
       scheduleGpuLayerPrewarm();
 
       // 若是帶 ?room= 進房且本機未選過角色（例如旅伴收到連結），若未即時連上雲端也於 700ms 後展開角色引導氣泡
@@ -7233,9 +7333,19 @@ function updateMobileSheetSummary() {
 
       if (dateInput && dateInput.value !== info.dateStr) dateInput.value = info.dateStr;
       if (displayLabel) {
-        displayLabel.textContent = isMobileSheetViewport()
-          ? info.dateStr.replace(/-/g, '/')
-          : info.dateStr.replace(/-/g, ' / ');
+        const daysPast = getDaysDiffFromToday(info.dateStr);
+        const mmdd = info.dateStr.slice(5).replace(/-/g, '/');
+        if (daysPast === 0) {
+          displayLabel.innerHTML = `${escapeHtml(mmdd)} · <span class="rb-date-countdown-tag">今天</span>`;
+        } else if (daysPast === -1) {
+          displayLabel.innerHTML = `${escapeHtml(mmdd)} · <span class="rb-date-countdown-tag">明天</span>`;
+        } else if (daysPast < -1 && daysPast >= -7) {
+          displayLabel.innerHTML = `${escapeHtml(mmdd)} · <span class="rb-date-countdown-tag">倒數 ${Math.abs(daysPast)} 天</span>`;
+        } else {
+          displayLabel.textContent = isMobileSheetViewport()
+            ? info.dateStr.replace(/-/g, '/')
+            : info.dateStr.replace(/-/g, ' / ');
+        }
       }
       if (weekdayBadge) weekdayBadge.textContent = `${info.weekdayLabel}・${info.relativeLabel}`;
 
@@ -7647,8 +7757,10 @@ function updateMobileSheetSummary() {
           const voteBtn = rowEl.querySelector('[data-card-vote-btn]');
           if (voteBtn) {
             const hasAnyVote = voteInfo.count > 0;
-            voteBtn.classList.toggle('rb-vote-pill-liked', voteInfo.hasVoted);
-            voteBtn.classList.toggle('rb-vote-pill-idle', !voteInfo.hasVoted);
+            const isMutual = voteInfo.count >= 2;
+            voteBtn.classList.toggle('rb-vote-pill-liked', voteInfo.hasVoted || isMutual);
+            voteBtn.classList.toggle('rb-vote-pill-idle', !voteInfo.hasVoted && !isMutual);
+            voteBtn.classList.toggle('is-mutual-match', isMutual);
             voteBtn.setAttribute('aria-pressed', voteInfo.hasVoted ? 'true' : 'false');
             voteBtn.title = voteInfo.voterNames.length > 0
               ? `已投票：${voteInfo.voterNames.join('、')}`
@@ -7881,8 +7993,8 @@ function updateMobileSheetSummary() {
                     aria-pressed="${voteInfo.hasVoted ? 'true' : 'false'}"
                     title="${escapeHtml(voteTooltip)}"
                     class="rb-btn rb-toggle-btn h-7 px-2.5 rounded-[10px] text-[11.5px] font-semibold cursor-pointer inline-flex items-center gap-1 whitespace-nowrap shrink-0 tabular-nums ${
-                      voteInfo.hasVoted ? 'rb-vote-pill-liked' : 'rb-vote-pill-idle'
-                    }">
+                      (voteInfo.hasVoted || voteInfo.count >= 2) ? 'rb-vote-pill-liked' : 'rb-vote-pill-idle'
+                    }${voteInfo.count >= 2 ? ' is-mutual-match' : ''}">
                     <span class="rb-toggle-icon-wrap" data-ripple-tone="accent">
                       <span class="rb-toggle-ripple" aria-hidden="true"></span>
                       <svg class="rb-toggle-svg w-3.5 h-3.5 shrink-0 ${voteInfo.count > 0 ? 'text-[var(--accent-primary)]' : 'text-[var(--ink-secondary)]'}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -8250,11 +8362,13 @@ function updateMobileSheetSummary() {
       const voteInfo = getSpotVoteInfo(spot);
       if (voteBtn) {
         const hasAnyVote = voteInfo.count > 0;
+        const isMutual = voteInfo.count >= 2;
         const chips = voteInfo.voterChips || [];
-        voteBtn.classList.toggle('rb-vote-pill-liked', voteInfo.hasVoted);
-        voteBtn.classList.toggle('is-tinted-coral', voteInfo.hasVoted);
-        voteBtn.classList.toggle('lg-btn-tint-coral', voteInfo.hasVoted);
-        voteBtn.classList.toggle('rb-toggle-off', !voteInfo.hasVoted);
+        voteBtn.classList.toggle('rb-vote-pill-liked', voteInfo.hasVoted || isMutual);
+        voteBtn.classList.toggle('is-tinted-coral', voteInfo.hasVoted || isMutual);
+        voteBtn.classList.toggle('lg-btn-tint-coral', voteInfo.hasVoted || isMutual);
+        voteBtn.classList.toggle('is-mutual-match', isMutual);
+        voteBtn.classList.toggle('rb-toggle-off', !voteInfo.hasVoted && !isMutual);
         voteBtn.setAttribute('aria-pressed', voteInfo.hasVoted ? 'true' : 'false');
         voteBtn.title = voteInfo.voterNames.length > 0
           ? `已投票成員：${voteInfo.voterNames.join('、')}`
@@ -8281,7 +8395,7 @@ function updateMobileSheetSummary() {
               const c = chips[0];
               voteVotersInline.innerHTML = `<span class="rb-voter-chip whitespace-nowrap opacity-90"><span class="rb-voter-chip-dot" style="background:${c.colorHex}" aria-hidden="true"></span><span class="rb-card-voter-name">${escapeHtml(c.name)}</span></span>`;
             } else if (chips.length >= 2) {
-              voteVotersInline.innerHTML = `<span class="rb-voter-chip whitespace-nowrap opacity-90"><span class="inline-flex items-center gap-0.5" aria-hidden="true"><span class="rb-voter-chip-dot" style="background:${chips[0].colorHex}"></span><span class="rb-voter-chip-dot" style="background:${chips[1].colorHex}"></span></span><span>雙方</span></span>`;
+              voteVotersInline.innerHTML = `<span class="rb-voter-chip whitespace-nowrap opacity-95"><span class="rb-twin-dots" aria-hidden="true"><span class="rb-voter-chip-dot" style="background:${chips[0].colorHex}"></span><span class="rb-voter-chip-dot" style="background:${chips[1].colorHex}"></span></span><span>雙方</span></span>`;
             } else {
               voteVotersInline.replaceChildren();
             }
@@ -8382,6 +8496,12 @@ function updateMobileSheetSummary() {
       const comments = Array.isArray(spot.comments) ? spot.comments : [];
       const commentCountBadge = document.getElementById('commentCountBadge');
       const commentList = document.getElementById('commentList');
+      const partnerRoleId = getActiveRoleId() === 'p1' ? 'p2' : 'p1';
+      const partnerName = getRoleObj(partnerRoleId).name || '另一半';
+      const commentInputEl = document.getElementById('commentInput');
+      if (commentInputEl) {
+        commentInputEl.placeholder = `留一句給「${partnerName}」的小紙條...`;
+      }
       if (commentCountBadge) commentCountBadge.textContent = `${comments.length} 則留言`;
       if (commentList) {
         const sameSpotAsLast = lastRenderedCommentMeta.spotId === spot.id;
@@ -8389,7 +8509,7 @@ function updateMobileSheetSummary() {
         lastRenderedCommentMeta = { spotId: spot.id, count: comments.length };
 
         if (comments.length === 0) {
-          commentList.innerHTML = `<div class="rb-comment-empty-trough py-6 px-4 text-center">還沒有留言，快寫下這站的必吃或提醒給另一半吧</div>`;
+          commentList.innerHTML = `<div class="rb-comment-empty-trough py-6 px-4 text-center">還沒留下小紙條，寫下想一起吃的或給${escapeHtml(partnerName)}的小提醒吧</div>`;
         } else {
           commentList.innerHTML = comments.map((c, cIdx) => {
             const isMine = c.author === state.nickname;
@@ -8789,19 +8909,67 @@ function updateMobileSheetSummary() {
       }
     }
 
+    function buildPinFocusLabelHtml(spot, incNum) {
+      const rawName = typeof toTraditionalTW === 'function'
+        ? toTraditionalTW(String((spot && spot.name) || '').trim())
+        : String((spot && spot.name) || '').trim();
+      const shortName = rawName.split(/\s+[-–—]\s*|\s*[-–—]\s+|[｜|（(]/)[0].trim() || rawName || '未命名地點';
+      const numText = incNum > 0 ? `#${incNum}` : '候選';
+      return `<span class="rb-pin-focus-label" aria-hidden="true"><span class="rb-pin-focus-label-num">${escapeHtml(numText)}</span><span class="rb-pin-focus-label-name">${escapeHtml(shortName)}</span></span>`;
+    }
+
     function buildMapPinHtml(spot, incNum, isSelected) {
       const spotIdAttr = escapeHtml(spot && spot.id ? spot.id : '');
       const isIncluded = Boolean(spot && spot.checked && incNum > 0);
-      if (isIncluded) {
-        const cls = `pin-badge pin-checked${isSelected ? ' is-selected pin-selected' : ''}`;
-        return `<div class="${cls}" data-pin-kind="included" data-pin-spot-id="${spotIdAttr}">${incNum}</div>`;
-      }
       const voteCount = getSpotVoteInfo(spot).count;
+      const focusLabelHtml = buildPinFocusLabelHtml(spot, isIncluded ? incNum : 0);
+      if (isIncluded) {
+        const isMutualPin = voteCount >= 2;
+        const cls = `pin-badge pin-checked${isMutualPin ? ' is-mutual-pin' : ''}${isSelected ? ' is-selected pin-selected' : ''}`;
+        const mutualDot = isMutualPin
+          ? `<span class="rb-pin-mutual-dot" aria-hidden="true"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z" /></svg></span>`
+          : '';
+        return `<div class="${cls}" data-pin-kind="included" data-pin-spot-id="${spotIdAttr}">${incNum}${mutualDot}${focusLabelHtml}</div>`;
+      }
       const hasVotes = voteCount > 0;
       const cls = `pin-badge pin-candidate pin-unchecked${hasVotes ? ' has-votes' : ''}${isSelected ? ' is-selected pin-selected' : ''}`;
       const fillAttr = hasVotes || isSelected ? 'currentColor' : 'none';
       const heartSvg = `<svg viewBox="0 0 24 24" fill="${fillAttr}" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z" /></svg>`;
-      return `<div class="${cls}" data-pin-kind="candidate" data-pin-spot-id="${spotIdAttr}">${heartSvg}</div>`;
+      return `<div class="${cls}" data-pin-kind="candidate" data-pin-spot-id="${spotIdAttr}">${heartSvg}${focusLabelHtml}</div>`;
+    }
+
+    // 零重建原地同步地圖圖釘焦點狀態（右抽屜輪播滑動、點卡片、切入詳情時即時高亮對應圖釘與浮動店名標籤）
+    function syncMapPinFocusState(targetSpotId) {
+      const selId = targetSpotId || state.selectedId;
+      document.querySelectorAll('#interactiveMap .pin-badge[data-pin-spot-id]').forEach((pinEl) => {
+        const isSel = pinEl.getAttribute('data-pin-spot-id') === selId;
+        pinEl.classList.toggle('is-selected', isSel);
+        pinEl.classList.toggle('pin-selected', isSel);
+        if (pinEl.getAttribute('data-pin-kind') === 'candidate') {
+          const svg = pinEl.querySelector('svg');
+          if (svg) {
+            const hasVotes = pinEl.classList.contains('has-votes');
+            svg.setAttribute('fill', (hasVotes || isSel) ? 'currentColor' : 'none');
+          }
+        }
+      });
+      document.querySelectorAll('#interactiveMap .gmap-pin-anchor[data-marker-spot-id]').forEach((anchor) => {
+        anchor.classList.toggle('is-selected', anchor.getAttribute('data-marker-spot-id') === selId);
+      });
+      if (Array.isArray(gmapMarkers) && gmapMarkers.length > 0) {
+        gmapMarkers.forEach((m) => {
+          if (!m) return;
+          const isSel = m.__spotId === selId;
+          m.zIndex = isSel ? 3000 : (m.__baseZ || 500);
+        });
+      }
+      if (mapMarkerLayer && typeof mapMarkerLayer.eachLayer === 'function') {
+        mapMarkerLayer.eachLayer((layer) => {
+          if (!layer || typeof layer.setZIndexOffset !== 'function' || !layer.__spotId) return;
+          const isSel = layer.__spotId === selId;
+          layer.setZIndexOffset(isSel ? 3000 : (layer.__baseZ || 500));
+        });
+      }
     }
 
     function renderGoogleInteractiveMap() {
@@ -8849,6 +9017,7 @@ function updateMobileSheetSummary() {
           gmpClickable: true
         });
         marker.__spotId = spot.id;
+        marker.__baseZ = spot.checked ? (500 + incNum) : 100;
 
         if (typeof marker.addListener === 'function') {
           marker.addListener('gmp-click', () => {
@@ -8893,7 +9062,10 @@ function updateMobileSheetSummary() {
         if (!deferMapPanForModalClose) {
           lastFocusedSpotId = state.selectedId;
           const currentZoom = typeof map.getZoom === 'function' ? (map.getZoom() || 12) : 12;
-          panMapToLatLngSmart(map, selectedLatLng, Math.max(currentZoom, 14));
+          const initDetent = isMobileSheetViewport()
+            ? (getMobileSheetDetent() === 'peek' ? 'peek' : 'half')
+            : undefined;
+          panMapToLatLngSmart(map, selectedLatLng, Math.max(currentZoom, 14), initDetent);
         }
       }
     }
@@ -8950,6 +9122,8 @@ function updateMobileSheetSummary() {
           icon,
           zIndexOffset: isSelected ? 3000 : (spot.checked ? 500 + incNum : 100)
         });
+        marker.__spotId = spot.id;
+        marker.__baseZ = spot.checked ? (500 + incNum) : 100;
 
         marker.bindPopup(buildSpotMapPopupHtml(spot, incNum > 0 ? incNum - 1 : idx));
 
@@ -8976,7 +9150,10 @@ function updateMobileSheetSummary() {
       if (selectedLatLng && lastFocusedSpotId !== state.selectedId) {
         if (!deferMapPanForModalClose) {
           lastFocusedSpotId = state.selectedId;
-          panMapToLatLngSmart(map, selectedLatLng, Math.max(map.getZoom(), 14));
+          const initDetent = isMobileSheetViewport()
+            ? (getMobileSheetDetent() === 'peek' ? 'peek' : 'half')
+            : undefined;
+          panMapToLatLngSmart(map, selectedLatLng, Math.max(map.getZoom(), 14), initDetent);
         }
       }
     }
@@ -9172,21 +9349,35 @@ function updateMobileSheetSummary() {
       leafletCameraAnimRaf = requestAnimationFrame(step);
     }
 
-    // 計算手機端上方無遮擋地圖可視區域的上下內距（依三段式抽屜高度動態補償視覺中心）
+    // 計算手機端上方無遮擋地圖可視區域的上下內距（依實測地圖高度、頂欄高度與抽屜停靠位置精準補償視覺中心）
     function getMobileMapVisualInsets(detentOverride) {
       const m = getMobileSheetDetentMetrics();
       const curDetent = getMobileSheetDetent();
       const target = detentOverride || (curDetent === 'full' ? 'half' : curDetent);
+      const mapEl = document.getElementById('interactiveMap');
+      const mapH = (mapEl && mapEl.clientHeight > 200) ? mapEl.clientHeight : m.vh;
       const header = document.getElementById('appHeader');
-      let topPad = 96;
+      let topPad = 104;
       if (header && typeof header.getBoundingClientRect === 'function') {
         const rect = header.getBoundingClientRect();
-        if (rect && rect.bottom > 20 && rect.bottom < m.vh * 0.4) {
-          topPad = Math.round(rect.bottom + 10);
+        // 避開全開後縮時暫態 scale(0.94) 誤差，優先取未縮放實體高度 ＋ 頂部間距
+        const naturalBottom = (header.offsetHeight > 40) ? (header.offsetHeight + 12) : rect.bottom;
+        const measuredBottom = Math.max(rect.bottom, naturalBottom);
+        if (measuredBottom > 40 && measuredBottom < mapH * 0.35) {
+          topPad = Math.round(measuredBottom + 10);
         }
       }
-      const bottomPad = target === 'peek' ? m.peekVisible : m.halfVisible;
-      return { top: topPad, bottom: bottomPad };
+      let bottomPad = target === 'peek' ? m.peekVisible : m.halfVisible;
+      // 若抽屜已靜止於目標檔位（非拖曳／非切換中），直接採用實測抽屜上緣位置以相容 iOS 動態網址列與安全區
+      const sheetEl = document.getElementById('spotListSection');
+      const surfaceEl = document.getElementById('mobileSheetSurface');
+      if (curDetent === target && !detentOverride && sheetEl && !sheetEl.classList.contains('is-dragging') && surfaceEl) {
+        const surfRect = surfaceEl.getBoundingClientRect();
+        if (surfRect && surfRect.top > topPad + 60 && surfRect.top < mapH - 60) {
+          bottomPad = Math.round(mapH - surfRect.top);
+        }
+      }
+      return { top: topPad, bottom: bottomPad, mapH };
     }
 
     function panMapToLatLngSmart(map, pair, zoom, detentOverride) {
@@ -9194,20 +9385,25 @@ function updateMobileSheetSummary() {
       syncMapViewModeButtons('focus');
       const isGoogle = activeMapEngine === 'google' && map === gmapInstance;
       const currentZoom = typeof map.getZoom === 'function' ? (map.getZoom() || 12) : 12;
-      const targetZoom = typeof zoom === 'number' ? zoom : Math.max(currentZoom, 14);
+      const rawTargetZoom = typeof zoom === 'number' ? zoom : Math.max(currentZoom, 14);
+      // 先對齊地圖引擎實際縮放步進（Google Raster 整數級 / Leaflet 0.25 級），再換算像素中心偏移，杜絕縮放取整造成半展開定位跑偏
+      const effectiveZoom = isGoogle
+        ? (isGoogleVectorMap(map) ? rawTargetZoom : Math.round(rawTargetZoom))
+        : (Math.round(rawTargetZoom * 4) / 4);
       let targetPair = pair;
       if (isMobileSheetViewport()) {
         const insets = getMobileMapVisualInsets(detentOverride);
-        const dyPx = Math.round((insets.bottom - insets.top) / 2);
-        targetPair = offsetLatLngByPixels(pair[0], pair[1], 0, dyPx, targetZoom);
+        // 預留上方焦點店名標籤視覺平衡（-10px 讓「圖釘＋上方店名標籤」整體落於頂欄與半開抽屜正中央）
+        const dyPx = Math.round((insets.bottom - insets.top) / 2) - 10;
+        targetPair = offsetLatLngByPixels(pair[0], pair[1], 0, dyPx, effectiveZoom);
       }
 
       bounceSelectedMapPin();
       if (isGoogle) {
-        animateGoogleMapCamera(map, targetPair[0], targetPair[1], targetZoom, 600);
+        animateGoogleMapCamera(map, targetPair[0], targetPair[1], effectiveZoom, 540);
         return;
       }
-      animateLeafletMapCamera(map, targetPair[0], targetPair[1], targetZoom, 600);
+      animateLeafletMapCamera(map, targetPair[0], targetPair[1], effectiveZoom, 540);
     }
 
     function hasNearbyMapSpot(targetSpot, thresholdMeters = 220) {
@@ -9384,6 +9580,7 @@ function updateMobileSheetSummary() {
         smoothRail: true,
         animateContent: changed
       });
+      syncMapPinFocusState(spotId);
 
       if (!isMobile) {
         if (changed) scrollMobileListToSpot(spotId, true);
@@ -9406,6 +9603,7 @@ function updateMobileSheetSummary() {
           fromUserGesture: true
         });
       }
+      updateMobileSheetSummary();
       if (detailCarousel) detailCarousel.sync(getOrderedSpots(), spotId, true);
       const spot = state.spots.find(s => s.id === spotId);
       if (spot) focusSpotPairOnActiveMap(spot, 'half');
@@ -9428,6 +9626,8 @@ function updateMobileSheetSummary() {
       state.selectedId = id;
       renderSpotList();
       renderPreview();
+      syncMapPinFocusState(id);
+      updateMobileSheetSummary();
       if (isMobileSheetViewport()) {
         if (autoSwitchOnMobile) {
           if (getMobileSheetDetent() === 'peek') {
@@ -9597,6 +9797,10 @@ function updateMobileSheetSummary() {
       playMicroMotion('toggle', detailVoteBtn, { iconEl: detailHeartSvg, isOn: added, isMutualMatch, colorVar: 'var(--accent-primary)', checkPathEl: null });
       const detailVoteSlot = detailVoteBtn ? document.getElementById('menuVoteVotersInline') : null;
       if (detailVoteSlot) animateVoteCountOdometer(detailVoteSlot, added ? 1 : -1);
+      if (isMutualMatch) {
+        const shortName = toTraditionalTW(String(spot.name || '').trim()).slice(0, 12);
+        showStatusPill(`默契達成 · 兩人都想去「${shortName}」`, 1900, 'ok');
+      }
     }
 
     function toggleMenuSpotVote() {
@@ -10003,6 +10207,12 @@ function updateMobileSheetSummary() {
 
       if (heading) {
         heading.textContent = isOnboarding ? '選擇你的角色開始共編' : '切換共編角色';
+      }
+      const sigEl = document.getElementById('roleCoupleSignature');
+      if (sigEl) {
+        const r1 = getRoleObj('p1');
+        const r2 = getRoleObj('p2');
+        sigEl.innerHTML = `<span class="rb-twin-dots"><span class="rb-voter-chip-dot" style="background:var(--role-p1)"></span><span class="rb-voter-chip-dot" style="background:var(--role-p2)"></span></span><span class="rb-role-couple-sig-names">${escapeHtml(r1.name)} · ${escapeHtml(r2.name)}</span>`;
       }
 
       const activeId = getActiveRoleId();
@@ -13136,6 +13346,8 @@ function updateMobileSheetSummary() {
               speedFactor: Number(speedFactor) || 0
             });
           }
+          syncMapPinFocusState(spotId);
+          updateMobileSheetSummary();
           const curSpot = state.spots.find(s => s.id === spotId);
           if (curSpot) scheduleMapFocus(curSpot, false);
         },
@@ -13183,20 +13395,49 @@ function updateMobileSheetSummary() {
             if (pendingMapRenderAfterUnfreeze) {
               pendingMapRenderAfterUnfreeze = false;
               renderMapMarkers();
+              syncMapPinFocusState(state.selectedId);
+              const focusAfterUnfreeze = state.spots.find(s => s.id === state.selectedId);
+              if (focusAfterUnfreeze) {
+                const targetDet = getMobileSheetDetent() === 'peek' ? 'peek' : 'half';
+                focusSpotPairOnActiveMap(focusAfterUnfreeze, targetDet);
+              }
             }
           }
         },
         onPaneChanged(pane) {
           closeAllCustomDropdowns();
           closeSpotActionMenu();
-          if (pane === 'detail' && detailCarousel) {
-            detailCarousel.refreshMetrics();
-            detailCarousel.sync(getOrderedSpots(), state.selectedId, false);
+          updateMobileSheetSummary();
+          if (pane === 'detail') {
+            if (detailCarousel) {
+              detailCarousel.refreshMetrics();
+              detailCarousel.sync(getOrderedSpots(), state.selectedId, false);
+            }
+            if (state.selectedId) {
+              syncMapPinFocusState(state.selectedId);
+              const curSpot = state.spots.find(s => s.id === state.selectedId);
+              if (curSpot && !isMapFrozenByFullSheet && getMobileSheetDetent() !== 'full') {
+                scheduleMapFocus(curSpot, true);
+              }
+            }
+          }
+        },
+        onDetentSettled(nextDetent, opts) {
+          updateMobileSheetSummary();
+          if (nextDetent === 'half' && (!opts || opts.recenterMap !== false)) {
+            const spot = state.spots.find(s => s.id === state.selectedId);
+            if (spot && !opts?.recenterMap) {
+              syncMapPinFocusState(spot.id);
+              focusSpotPairOnActiveMap(spot, 'half');
+            }
           }
         },
         onRecenterMap(targetDetent) {
           const spot = state.spots.find(s => s.id === state.selectedId);
-          if (spot) focusSpotPairOnActiveMap(spot, targetDetent === 'peek' ? 'peek' : 'half');
+          if (spot) {
+            syncMapPinFocusState(spot.id);
+            focusSpotPairOnActiveMap(spot, targetDetent === 'peek' ? 'peek' : 'half');
+          }
         }
       });
       sheetController.init();
@@ -13472,6 +13713,7 @@ function updateMobileSheetSummary() {
       clearMultiStopMode,
       cloneTripAsNewRoom,
       closeAllCustomDropdowns,
+      closeLgScrubPicker,
       chooseNavProviderFromPrompt,
       closeNavProviderPrompt,
       closeShareQuickImport,
@@ -13487,6 +13729,8 @@ function updateMobileSheetSummary() {
       focusSelectedMapMarker,
       handleConnectorPillClick,
       handleDateHoursStatusClick,
+      handleHeaderLogoClick,
+      handlePwaInstallClick,
       handleJoinRoomSubmit,
       handleMobileSheetDetentBtnClick,
       handleMobileSheetHeaderClick,

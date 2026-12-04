@@ -1,6 +1,7 @@
 // 極簡放行型 Service Worker（Zero-API-Overhead Pass-Through Shell SW）
-// 僅輕量快取同源靜態殼層（Network-First），所有外部地圖／資料庫／解析 API 100% 原生直通不干預
-const CACHE_NAME = 'date-map-shell-v62';
+// 導覽頁採 Network-First（弱網 2.2s 快取保底），同源靜態殼層採 Stale-While-Revalidate，所有外部 API 100% 原生直通不干預
+const CACHE_NAME = 'date-map-shell-v65';
+const NAV_NETWORK_TIMEOUT_MS = 2200;
 
 const SHELL_ASSETS = [
   './',
@@ -68,19 +69,56 @@ self.addEventListener('fetch', (event) => {
     if (host.includes(EXTERNAL_BYPASS_DOMAINS[i])) return;
   }
 
-  // 同源靜態殼層：Network-First（部署更新立即生效，導覽請求帶 ?share_text=... 等參數皆以 ignoreSearch 命中快取）
-  event.respondWith(
-    fetch(req)
-      .then((networkRes) => {
-        if (networkRes && networkRes.ok && networkRes.type === 'basic') {
-          const clone = networkRes.clone();
-          const cacheKey = (req.mode === 'navigate' && url.search) ? './index.html' : req;
-          caches.open(CACHE_NAME).then((cache) => cache.put(cacheKey, clone)).catch(() => {});
-        }
-        return networkRes;
+  // 1. 頁面導覽（index.html）：Network-First ＋ 2.2s 弱網逾時快取保底（部署即生效，捷運／弱網絕不白屏，且以 ignoreSearch 保護 share_target 與 ?room=）
+  if (req.mode === 'navigate') {
+    event.respondWith(
+      new Promise((resolve) => {
+        let settled = false;
+        const finish = (res) => {
+          if (settled) return;
+          settled = true;
+          resolve(res);
+        };
+        const timer = setTimeout(() => {
+          caches.match('./index.html', { ignoreSearch: true }).then((cached) => {
+            if (cached) finish(cached);
+          }).catch(() => {});
+        }, NAV_NETWORK_TIMEOUT_MS);
+
+        fetch(req)
+          .then((networkRes) => {
+            clearTimeout(timer);
+            if (networkRes && networkRes.ok && networkRes.type === 'basic') {
+              const clone = networkRes.clone();
+              caches.open(CACHE_NAME).then((cache) => cache.put('./index.html', clone)).catch(() => {});
+            }
+            finish(networkRes);
+          })
+          .catch(() => {
+            clearTimeout(timer);
+            caches.match(req, { ignoreSearch: true })
+              .then((cached) => cached || caches.match('./index.html', { ignoreSearch: true }))
+              .then((fallback) => finish(fallback || Response.error()));
+          });
       })
-      .catch(() => caches.match(req, { ignoreSearch: req.mode === 'navigate' })
-        .then((cached) => cached || (req.mode === 'navigate' ? caches.match('./index.html', { ignoreSearch: true }) : Response.error()))
-      )
+    );
+    return;
+  }
+
+  // 2. 同源靜態殼層（CSS / JS / Icons / Manifest）：Stale-While-Revalidate（秒開零延遲，背景靜默更新）
+  event.respondWith(
+    caches.match(req).then((cached) => {
+      const networkUpdate = fetch(req)
+        .then((networkRes) => {
+          if (networkRes && networkRes.ok && networkRes.type === 'basic') {
+            const clone = networkRes.clone();
+            caches.open(CACHE_NAME).then((cache) => cache.put(req, clone)).catch(() => {});
+          }
+          return networkRes;
+        })
+        .catch(() => cached || Response.error());
+
+      return cached || networkUpdate;
+    })
   );
 });

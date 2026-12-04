@@ -17,6 +17,7 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="apple-mobile-web-app-title" content="約會地圖" />
   <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="format-detection" content="telephone=no" />
   <link rel="manifest" href="./manifest.webmanifest" />
   <link rel="icon" type="image/png" sizes="192x192" href="./icons/icon-192.png" />
   <link rel="apple-touch-icon" sizes="180x180" href="./icons/apple-touch-icon.png" />
@@ -62,7 +63,7 @@
     <div class="rb-header-inner max-w-7xl mx-auto px-3.5 sm:px-6 py-2.5 sm:py-3 flex items-center justify-between gap-2 sm:gap-4">
       <!-- 左側：旅程空間與狀態 -->
       <div class="flex items-center gap-2 sm:gap-3 min-w-0 flex-1">
-        <button type="button" id="headerLogoBadge" onclick="if (typeof setMobileSheetDetent === 'function') setMobileSheetDetent('peek'); if (typeof fitAllMapMarkers === 'function') fitAllMapMarkers();"
+        <button type="button" id="headerLogoBadge" onclick="handleHeaderLogoClick()"
           aria-label="回到全覽地圖" title="回到全覽地圖"
           class="rb-btn rb-header-logo-badge w-8 h-8 rounded-[10px] bg-[var(--accent-primary)] text-white flex items-center justify-center shadow-[var(--shadow-accent)] shrink-0 cursor-pointer">
           <svg class="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="currentColor" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -186,6 +187,17 @@
         </button>
       </div>
 
+      <!-- PWA 加入主畫面低調入口（僅非獨立安裝且支援裝置時顯示，絕不首載彈擾民橫幅） -->
+      <div id="pwaInstallWrap" class="hidden pt-1 border-t border-[var(--border-hairline)]">
+        <button type="button" id="pwaInstallBtn" onclick="handlePwaInstallClick()"
+          class="rb-btn rb-btn-secondary w-full h-8 px-2.5 rounded-[12px] text-[11.5px] font-semibold text-[var(--ink-primary)] cursor-pointer inline-flex items-center justify-center gap-1.5">
+          <svg class="w-3.5 h-3.5 shrink-0 text-[var(--accent-primary)]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" /><polyline points="7 10 12 15 17 10" /><line x1="12" x2="12" y1="15" y2="3" />
+          </svg>
+          <span>加入主畫面 · 離線秒開</span>
+        </button>
+      </div>
+
       <!-- 回憶模式防呆逃生門：僅於檢視 >30 天歷史回憶行程時顯示 -->
       <div id="memoryUnlockWrap" class="hidden pt-1 border-t border-[var(--border-hairline)]">
         <button type="button" id="memoryUnlockBtn" onclick="toggleMemoryEditUnlock()"
@@ -266,7 +278,8 @@
       class="rb-dropdown-panel rb-header-popover rb-role-popover-shell text-[var(--ink-primary)]">
       <div class="rb-role-popover-main">
         <div class="flex items-center justify-between gap-2 mb-2.5">
-          <p id="roleSwitcherHeading" class="text-[13px] font-bold text-[var(--ink-primary)] tracking-tight">切換共編角色</p>
+          <p id="roleSwitcherHeading" class="text-[13px] font-bold text-[var(--ink-primary)] tracking-tight shrink-0">切換共編角色</p>
+          <span id="roleCoupleSignature" class="rb-role-couple-sig" aria-hidden="true"></span>
         </div>
         <div id="roleCardsGrid" class="rb-role-cards-grid"></div>
       </div>
@@ -1012,7 +1025,7 @@
           <div id="singleSpotNoteWrap">
             <label for="inputNote" class="rb-modal-label">約會筆記 <span class="font-normal text-latte">（選填）</span></label>
             <div class="rb-modal-input-box">
-              <textarea id="inputNote" rows="2" maxlength="200" placeholder="例如：必點提拉米蘇、記得訂位（選填）"
+              <textarea id="inputNote" rows="2" maxlength="200" placeholder="例如：一起吃提拉米蘇、記得靠窗訂位（選填）"
                 class="rb-input w-full min-h-[64px] px-3 py-2.5 text-[13px] text-cocoa leading-relaxed resize-none"></textarea>
             </div>
           </div>
