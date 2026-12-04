@@ -554,15 +554,6 @@ export function playMicroMotion(kind, target, opts) {
             { transform: 'scale(1.12)', offset: 0.48, easing: 'cubic-bezier(0.23, 1, 0.32, 1)' },
             { transform: 'scale(1)', offset: 1 }
           ], { duration: 220, delay: 0, fill: 'backwards' });
-        } else if (o.isMutualMatch) {
-          // 雙方共識達成（votes === 2）：專屬克制雙脈衝微心跳（Delight）
-          iconEl.animate([
-            { transform: 'scale(0.82)', offset: 0, easing: 'cubic-bezier(0.23, 1, 0.32, 1)' },
-            { transform: 'scale(1.24)', offset: 0.32, easing: 'cubic-bezier(0.23, 1, 0.32, 1)' },
-            { transform: 'scale(0.95)', offset: 0.56, easing: 'cubic-bezier(0.23, 1, 0.32, 1)' },
-            { transform: 'scale(1.13)', offset: 0.78, easing: 'cubic-bezier(0.23, 1, 0.32, 1)' },
-            { transform: 'scale(1)', offset: 1 }
-          ], { duration: 320, delay: 0, fill: 'backwards' });
         } else {
           // 想去愛心克制 3 段彈跳（scale: 0.78 -> 1.18 -> 1）
           iconEl.animate([

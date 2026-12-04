@@ -6324,67 +6324,7 @@ body.is-memory-mode #roleCardsGrid .rb-role-card:not(.is-selected) {
   box-shadow: var(--lg-light-primary-shadow);
 }
 
-/* 2. 雙人克制微浪漫細節 */
-
-/* 2A. 並肩交會雙色點（兩顆 6.5px 角色圓點微重疊 2px＋白邊光環） */
-.rb-twin-dots {
-  display: inline-flex;
-  align-items: center;
-  flex-shrink: 0;
-}
-.rb-twin-dots .rb-voter-chip-dot {
-  width: 6.5px;
-  height: 6.5px;
-  box-shadow: 0 0 0 1.25px #FFFFFF;
-}
-.rb-twin-dots .rb-voter-chip-dot + .rb-voter-chip-dot {
-  margin-left: -2.2px;
-}
-
-/* 2B. 雙方都想去（Mutual Match）：珊瑚微粉 → 霧海微藍水平雙色漸層 */
-.rb-vote-pill-liked.is-mutual-match,
-#menuVoteBtn.is-mutual-match {
-  background: var(--lg-mutual-bg) !important;
-  border-color: var(--lg-mutual-border) !important;
-  box-shadow: var(--lg-mutual-shadow) !important;
-  color: var(--tint-coral-ink) !important;
-}
-body.is-memory-mode .rb-vote-pill-liked.is-mutual-match,
-body.is-memory-mode #menuVoteBtn.is-mutual-match {
-  background: var(--lg-mutual-bg) !important;
-  border-color: var(--lg-mutual-border) !important;
-  box-shadow: var(--lg-mutual-shadow) !important;
-}
-
-/* 2C. 地圖編號圖釘右上角極簡「雙方默契愛心點」（13px 零無限動畫，僅靜謐點亮） */
-.pin-badge.pin-checked.is-mutual-pin {
-  overflow: visible;
-}
-.rb-pin-mutual-dot {
-  position: absolute;
-  top: -4px;
-  right: -4px;
-  width: 13px;
-  height: 13px;
-  border-radius: 999px;
-  background: #FFFFFF;
-  color: var(--accent-primary);
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.22);
-  pointer-events: none;
-}
-.rb-pin-mutual-dot svg {
-  width: 8px !important;
-  height: 8px !important;
-  display: block;
-}
-body.is-memory-mode .rb-pin-mutual-dot {
-  color: #C47F35;
-}
-
-/* 2D. 頂欄日期倒數微語（今天／明天／倒數 N 天） */
+/* 2. 頂欄日期倒數（今天／明天／倒數 N 天） */
 .rb-date-countdown-tag {
   font-family: -apple-system, BlinkMacSystemFont, 'PingFang TC', 'Noto Sans TC', sans-serif;
   font-weight: 700;
@@ -6393,23 +6333,6 @@ body.is-memory-mode .rb-pin-mutual-dot {
 }
 body.is-memory-mode .rb-date-countdown-tag {
   color: #9A5F21;
-}
-
-/* 2E. 角色彈窗右上角靜謐雙人徽記（我 · 另一半） */
-.rb-role-couple-sig {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  font-size: 11px;
-  font-weight: 600;
-  color: var(--ink-secondary);
-  max-width: 58%;
-  min-width: 0;
-}
-.rb-role-couple-sig-names {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 
 /* 3. 地圖焦點圖釘上方靜謐店名標籤（半展開／右抽屜瀏覽即時顯示目前焦點店家，零 backdrop-filter 保持 120Hz 拖曳流暢） */

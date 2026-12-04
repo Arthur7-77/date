@@ -111,19 +111,6 @@
     0 0 0 0.5px rgba(225, 29, 72, 0.14),
     0 1px 3px rgba(15, 23, 42, 0.06);
 
-  /* 雙人默契專屬（雙方都想去）：日落珊瑚 → 霧海藍極輕水平微光過渡 */
-  --lg-mutual-bg: linear-gradient(
-    115deg,
-    rgba(255, 241, 244, 0.98) 0%,
-    rgba(250, 242, 249, 0.96) 56%,
-    rgba(239, 246, 255, 0.96) 100%
-  );
-  --lg-mutual-border: rgba(224, 72, 88, 0.30);
-  --lg-mutual-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.94),
-    0 1px 3px rgba(224, 72, 88, 0.10),
-    0 3px 10px -4px rgba(59, 130, 246, 0.14);
-
   --lg-tinted-emerald-bg: linear-gradient(
     180deg,
     rgba(240, 253, 247, 0.96) 0%,

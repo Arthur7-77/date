@@ -707,7 +707,7 @@ function updateMobileSheetSummary() {
         const c = chips[0];
         return `<span class="rb-voter-chip whitespace-nowrap"><span class="rb-voter-chip-dot" style="background:${c.colorHex}" aria-hidden="true"></span><span class="rb-card-voter-name">${escapeHtml(c.name)}</span></span>`;
       }
-      return `<span class="rb-voter-chip whitespace-nowrap"><span class="rb-twin-dots" aria-hidden="true"><span class="rb-voter-chip-dot" style="background:${chips[0].colorHex}"></span><span class="rb-voter-chip-dot" style="background:${chips[1].colorHex}"></span></span><span>雙方</span></span>`;
+      return `<span class="rb-voter-chip whitespace-nowrap"><span>雙方</span></span>`;
     }
 
     async function handlePwaInstallClick() {
@@ -1184,6 +1184,120 @@ function updateMobileSheetSummary() {
       openRoleSwitcherPopover(true);
     }
 
+    const LOCAL_CLIENT_ID = 'c_' + Math.random().toString(36).slice(2, 10) + '_' + Date.now().toString(36);
+    let pendingLocalActorMeta = null;
+    let lastSyncedActorMeta = null;
+    let lastSeenRemoteActorTs = 0;
+
+    function recordLocalActor(action, spot) {
+      if (!action || !spot || !spot.id) return;
+      const roleId = getActiveRoleId();
+      const actorName = String((getRoleObj(roleId) && getRoleObj(roleId).name) || state.nickname || '').trim();
+      pendingLocalActorMeta = {
+        roleId,
+        actorName,
+        clientId: LOCAL_CLIENT_ID,
+        action: String(action),
+        spotId: String(spot.id),
+        spotName: smartShortSpotName(spot.name || '').slice(0, 14),
+        ts: Date.now()
+      };
+    }
+
+    function isProtectedStatusPillActive() {
+      if (!islandIsVisible) return false;
+      return activeStatusPillTag === 'undo-delete'
+        || activeStatusPillTag === 'undo-optimize'
+        || activeStatusPillTag === 'pwa-update';
+    }
+
+    function focusSpotFromPartnerToast(spotId, action) {
+      const target = state.spots.find((s) => s && s.id === spotId);
+      if (!target) return;
+      if (isMobileSheetViewport()) {
+        openSpotDetailFromList(target.id);
+        if (action === 'comment-spot') {
+          setTimeout(() => {
+            const commentSection = document.getElementById('commentList');
+            if (commentSection && typeof commentSection.scrollIntoView === 'function') {
+              commentSection.scrollIntoView({ behavior: prefersReducedMotion() ? 'auto' : 'smooth', block: 'center' });
+            }
+          }, 260);
+        }
+      } else {
+        selectSpot(target.id);
+        focusSpotPairOnActiveMap(target);
+      }
+    }
+
+    function maybeShowMutualIncludePill(spot) {
+      if (!spot || spot.checked || isMemoryReadOnly()) return false;
+      if (getSpotVoteInfo(spot).count < 2) return false;
+      if (isProtectedStatusPillActive() || (quickImportState && quickImportState.active)) return false;
+      const shortName = smartShortSpotName(spot.name || '').slice(0, 14);
+      const targetSpotId = spot.id;
+      showStatusPill(`兩人都想去「${shortName}」`, 2800, 'ok', {
+        tag: 'mutual-include',
+        actionLabel: '排入路線',
+        showProgress: true,
+        onAction: () => {
+          const liveSpot = state.spots.find((s) => s && s.id === targetSpotId);
+          if (liveSpot && !liveSpot.checked) {
+            toggleSpotCheck(liveSpot.id);
+          }
+        }
+      });
+      return true;
+    }
+
+    function maybeNotifyRemotePartnerActivity(remoteActor) {
+      if (!remoteActor || typeof remoteActor !== 'object') return;
+      const ts = Number(remoteActor.ts || 0);
+      if (!ts || ts <= lastSeenRemoteActorTs) return;
+      lastSeenRemoteActorTs = ts;
+      if (!remoteActor.clientId || remoteActor.clientId === LOCAL_CLIENT_ID) return;
+      if (document.hidden || (Date.now() - ts) > 15000) return;
+      if (isMotionBusy() || isReorderLocked() || isProtectedStatusPillActive() || (quickImportState && quickImportState.active)) return;
+      const modalBackdrop = document.getElementById('spotModal');
+      if (modalBackdrop && modalBackdrop.classList.contains('is-open')) return;
+
+      const targetSpot = remoteActor.spotId
+        ? state.spots.find((s) => s && s.id === remoteActor.spotId)
+        : null;
+      if (!targetSpot) return;
+
+      const roleObj = remoteActor.roleId ? getRoleObj(remoteActor.roleId) : null;
+      const rawActor = String((roleObj && roleObj.name) || remoteActor.actorName || '').trim();
+      const actorLabel = (rawActor && !/^(我|另一半|旅伴|成員[12]|P[12])$/i.test(rawActor)) ? rawActor : '對方';
+      const spotName = smartShortSpotName(targetSpot.name || remoteActor.spotName || '').slice(0, 14);
+      const action = String(remoteActor.action || '');
+
+      if (action === 'vote-spot' && !targetSpot.checked && getSpotVoteInfo(targetSpot).count >= 2) {
+        maybeShowMutualIncludePill(targetSpot);
+        return;
+      }
+
+      let message = '';
+      if (action === 'add-spot') {
+        message = `${actorLabel} 新增了「${spotName}」`;
+      } else if (action === 'include-spot') {
+        message = `${actorLabel} 將「${spotName}」排入路線`;
+      } else if (action === 'comment-spot') {
+        message = `${actorLabel} 在「${spotName}」留了言`;
+      } else if (action === 'vote-spot') {
+        message = `${actorLabel} 想去「${spotName}」`;
+      }
+      if (!message) return;
+
+      const targetSpotId = targetSpot.id;
+      showStatusPill(message, 2800, 'neutral', {
+        tag: 'partner-activity',
+        actionLabel: '查看',
+        showProgress: true,
+        onAction: () => focusSpotFromPartnerToast(targetSpotId, action)
+      });
+    }
+
     function applyRemoteRoomSnapshot(data, opts) {
       const options = opts || {};
       if (!data) {
@@ -1219,6 +1333,10 @@ function updateMobileSheetSummary() {
         }));
       }
       if (incomingFingerprint && (incomingFingerprint === lastAppliedSnapshotFingerprint || incomingFingerprint === currentFingerprint)) {
+        if (data.lastActor && typeof data.lastActor === 'object') {
+          lastSyncedActorMeta = data.lastActor;
+          lastSeenRemoteActorTs = Math.max(lastSeenRemoteActorTs, Number(data.lastActor.ts || 0));
+        }
         lastAppliedSnapshotFingerprint = incomingFingerprint;
         hydratedRoomId = state.roomId || hydratedRoomId;
         if (options.shouldPromptRoleOnFirstLoad) {
@@ -1230,6 +1348,13 @@ function updateMobileSheetSummary() {
 
       // 偵測背景期間（或剛切回前景 WebSocket 重連瞬間）由外部／Worker 新增的收藏站點
       const isRoomHydrated = hydratedRoomId === state.roomId;
+      const incomingActor = (data.lastActor && typeof data.lastActor === 'object') ? data.lastActor : null;
+      if (incomingActor) {
+        lastSyncedActorMeta = incomingActor;
+        if (!isRoomHydrated) {
+          lastSeenRemoteActorTs = Math.max(lastSeenRemoteActorTs, Number(incomingActor.ts || 0));
+        }
+      }
       let resumeNewlyAdded = false;
       if (isRoomHydrated) {
         if (document.hidden) {
@@ -1303,6 +1428,8 @@ function updateMobileSheetSummary() {
       }
       if (resumeNewlyAdded && !document.hidden) {
         scheduleBackgroundWakeupFeedback();
+      } else if (isRoomHydrated && incomingActor) {
+        maybeNotifyRemotePartnerActivity(incomingActor);
       }
     }
 
@@ -1403,7 +1530,12 @@ function updateMobileSheetSummary() {
     function saveState() {
       const nowTs = Date.now();
       lastLocalSavedAt = nowTs <= lastLocalSavedAt ? lastLocalSavedAt + 1 : nowTs;
-      const payloadJson = JSON.stringify({
+      if (pendingLocalActorMeta) {
+        lastSyncedActorMeta = { ...pendingLocalActorMeta, ts: lastLocalSavedAt };
+        lastSeenRemoteActorTs = Math.max(lastSeenRemoteActorTs, lastLocalSavedAt);
+        pendingLocalActorMeta = null;
+      }
+      const rawPayload = {
         roomName: state.roomName || '',
         plannedDate: state.plannedDate,
         backendUrl: getActiveBackendUrl(),
@@ -1411,7 +1543,11 @@ function updateMobileSheetSummary() {
         travelMode: state.travelMode,
         roles: state.roles,
         updatedAt: lastLocalSavedAt
-      });
+      };
+      if (lastSyncedActorMeta) {
+        rawPayload.lastActor = lastSyncedActorMeta;
+      }
+      const payloadJson = JSON.stringify(rawPayload);
       const payload = JSON.parse(payloadJson);
       safeSetStorage(`dp_room_${state.roomId}`, payloadJson);
       lastAppliedSnapshotFingerprint = computeRoomFingerprint(
@@ -7257,6 +7393,7 @@ function updateMobileSheetSummary() {
           lastFocusedSpotId = null;
           lastOrderBeforeOptimize = null;
 
+          recordLocalActor('add-spot', newSpot);
           saveState();
           triggerHaptic('confirm');
           closeSpotModal();
@@ -7790,7 +7927,11 @@ function updateMobileSheetSummary() {
             curIncIdx = incIdx++;
           } else {
             if (!dividerInserted && dividerEl) {
-              listEl.appendChild(dividerEl);
+              if (orderChanged) {
+                listEl.appendChild(dividerEl);
+              } else if (dividerEl.nextElementSibling !== rowEl) {
+                listEl.insertBefore(dividerEl, rowEl);
+              }
               dividerInserted = true;
             }
             curCandIdx = candIdx++;
@@ -7832,7 +7973,6 @@ function updateMobileSheetSummary() {
             const isMutual = voteInfo.count >= 2;
             voteBtn.classList.toggle('rb-vote-pill-liked', voteInfo.hasVoted || isMutual);
             voteBtn.classList.toggle('rb-vote-pill-idle', !voteInfo.hasVoted && !isMutual);
-            voteBtn.classList.toggle('is-mutual-match', isMutual);
             voteBtn.setAttribute('aria-pressed', voteInfo.hasVoted ? 'true' : 'false');
             voteBtn.title = voteInfo.voterNames.length > 0
               ? `已投票：${voteInfo.voterNames.join('、')}`
@@ -8074,7 +8214,7 @@ function updateMobileSheetSummary() {
                     title="${escapeHtml(voteTooltip)}"
                     class="rb-btn rb-toggle-btn h-7 px-2.5 rounded-[10px] text-[11.5px] font-semibold cursor-pointer inline-flex items-center gap-1 whitespace-nowrap shrink-0 tabular-nums ${
                       (voteInfo.hasVoted || voteInfo.count >= 2) ? 'rb-vote-pill-liked' : 'rb-vote-pill-idle'
-                    }${voteInfo.count >= 2 ? ' is-mutual-match' : ''}">
+                    }">
                     <span class="rb-toggle-icon-wrap" data-ripple-tone="accent">
                       <span class="rb-toggle-ripple" aria-hidden="true"></span>
                       <svg class="rb-toggle-svg w-3.5 h-3.5 shrink-0 ${voteInfo.count > 0 ? 'text-[var(--accent-primary)]' : 'text-[var(--ink-secondary)]'}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -8447,7 +8587,6 @@ function updateMobileSheetSummary() {
         voteBtn.classList.toggle('rb-vote-pill-liked', voteInfo.hasVoted || isMutual);
         voteBtn.classList.toggle('is-tinted-coral', voteInfo.hasVoted || isMutual);
         voteBtn.classList.toggle('lg-btn-tint-coral', voteInfo.hasVoted || isMutual);
-        voteBtn.classList.toggle('is-mutual-match', isMutual);
         voteBtn.classList.toggle('rb-toggle-off', !voteInfo.hasVoted && !isMutual);
         voteBtn.setAttribute('aria-pressed', voteInfo.hasVoted ? 'true' : 'false');
         voteBtn.title = voteInfo.voterNames.length > 0
@@ -8475,7 +8614,7 @@ function updateMobileSheetSummary() {
               const c = chips[0];
               voteVotersInline.innerHTML = `<span class="rb-voter-chip whitespace-nowrap opacity-90"><span class="rb-voter-chip-dot" style="background:${c.colorHex}" aria-hidden="true"></span><span class="rb-card-voter-name">${escapeHtml(c.name)}</span></span>`;
             } else if (chips.length >= 2) {
-              voteVotersInline.innerHTML = `<span class="rb-voter-chip whitespace-nowrap opacity-95"><span class="rb-twin-dots" aria-hidden="true"><span class="rb-voter-chip-dot" style="background:${chips[0].colorHex}"></span><span class="rb-voter-chip-dot" style="background:${chips[1].colorHex}"></span></span><span>雙方</span></span>`;
+              voteVotersInline.innerHTML = `<span class="rb-voter-chip whitespace-nowrap opacity-95"><span>雙方</span></span>`;
             } else {
               voteVotersInline.replaceChildren();
             }
@@ -8577,10 +8716,13 @@ function updateMobileSheetSummary() {
       const commentCountBadge = document.getElementById('commentCountBadge');
       const commentList = document.getElementById('commentList');
       const partnerRoleId = getActiveRoleId() === 'p1' ? 'p2' : 'p1';
-      const partnerName = getRoleObj(partnerRoleId).name || '另一半';
+      const rawPartnerName = String(getRoleObj(partnerRoleId).name || '').trim();
+      const hasCustomPartnerName = Boolean(rawPartnerName) && !/^(我|另一半|旅伴|成員[12]|P[12])$/i.test(rawPartnerName);
       const commentInputEl = document.getElementById('commentInput');
       if (commentInputEl) {
-        commentInputEl.placeholder = `留一句給「${partnerName}」的小紙條...`;
+        commentInputEl.placeholder = hasCustomPartnerName
+          ? `留言給 ${rawPartnerName}（訂位、公休或必點...）`
+          : '新增備註或留言（訂位、公休或必點...）';
       }
       if (commentCountBadge) commentCountBadge.textContent = `${comments.length} 則留言`;
       if (commentList) {
@@ -8589,7 +8731,7 @@ function updateMobileSheetSummary() {
         lastRenderedCommentMeta = { spotId: spot.id, count: comments.length };
 
         if (comments.length === 0) {
-          commentList.innerHTML = `<div class="rb-comment-empty-trough py-6 px-4 text-center">還沒留下小紙條，寫下想一起吃的或給${escapeHtml(partnerName)}的小提醒吧</div>`;
+          commentList.innerHTML = `<div class="rb-comment-empty-trough py-6 px-4 text-center">尚無留言，可記下訂位資訊、想點品項或提醒</div>`;
         } else {
           commentList.innerHTML = comments.map((c, cIdx) => {
             const isMine = c.author === state.nickname;
@@ -9011,12 +9153,8 @@ function updateMobileSheetSummary() {
       const voteCount = getSpotVoteInfo(spot).count;
       const focusLabelHtml = buildPinFocusLabelHtml(spot, isIncluded ? incNum : 0);
       if (isIncluded) {
-        const isMutualPin = voteCount >= 2;
-        const cls = `pin-badge pin-checked${isMutualPin ? ' is-mutual-pin' : ''}${isSelected ? ' is-selected pin-selected' : ''}`;
-        const mutualDot = isMutualPin
-          ? `<span class="rb-pin-mutual-dot" aria-hidden="true"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z" /></svg></span>`
-          : '';
-        return `<div class="${cls}" data-pin-kind="included" data-pin-spot-id="${spotIdAttr}">${incNum}${mutualDot}${focusLabelHtml}</div>`;
+        const cls = `pin-badge pin-checked${isSelected ? ' is-selected pin-selected' : ''}`;
+        return `<div class="${cls}" data-pin-kind="included" data-pin-spot-id="${spotIdAttr}">${incNum}${focusLabelHtml}</div>`;
       }
       const hasVotes = voteCount > 0;
       const cls = `pin-badge pin-candidate pin-unchecked${hasVotes ? ' has-votes' : ''}${isSelected ? ' is-selected pin-selected' : ''}`;
@@ -9878,6 +10016,7 @@ function updateMobileSheetSummary() {
       spot.checked = !spot.checked;
       const isIncluded = spot.checked;
       triggerHaptic('damped');
+      if (isIncluded) recordLocalActor('include-spot', spot);
       renderAll();
       saveState();
       const escId = cssEscapeId(id);
@@ -9955,8 +10094,8 @@ function updateMobileSheetSummary() {
         spot.lastVotedAt = 0;
       }
       delete spot.votedByMe;
-      const isMutualMatch = Boolean(added && spot.votes >= 2);
-      triggerHaptic(isMutualMatch ? 'confirm' : 'damped');
+      triggerHaptic('damped');
+      if (added) recordLocalActor('vote-spot', spot);
       renderAll();
       saveState();
       const escId = cssEscapeId(id);
@@ -9964,13 +10103,12 @@ function updateMobileSheetSummary() {
       const cardHeartSvg = cardVoteBtn ? cardVoteBtn.querySelector('.rb-toggle-svg') : null;
       const detailVoteBtn = state.selectedId === id ? document.getElementById('menuVoteBtn') : null;
       const detailHeartSvg = detailVoteBtn ? document.getElementById('menuVoteSvg') : null;
-      playMicroMotion('toggle', cardVoteBtn, { iconEl: cardHeartSvg, isOn: added, isMutualMatch, colorVar: 'var(--accent-primary)', checkPathEl: null });
-      playMicroMotion('toggle', detailVoteBtn, { iconEl: detailHeartSvg, isOn: added, isMutualMatch, colorVar: 'var(--accent-primary)', checkPathEl: null });
+      playMicroMotion('toggle', cardVoteBtn, { iconEl: cardHeartSvg, isOn: added, colorVar: 'var(--accent-primary)', checkPathEl: null });
+      playMicroMotion('toggle', detailVoteBtn, { iconEl: detailHeartSvg, isOn: added, colorVar: 'var(--accent-primary)', checkPathEl: null });
       const detailVoteSlot = detailVoteBtn ? document.getElementById('menuVoteVotersInline') : null;
       if (detailVoteSlot) animateVoteCountOdometer(detailVoteSlot, added ? 1 : -1);
-      if (isMutualMatch) {
-        const shortName = toTraditionalTW(String(spot.name || '').trim()).slice(0, 12);
-        showStatusPill(`默契達成 · 兩人都想去「${shortName}」`, 1900, 'ok');
+      if (added && spot.votes >= 2 && !spot.checked) {
+        maybeShowMutualIncludePill(spot);
       }
     }
 
@@ -10168,6 +10306,7 @@ function updateMobileSheetSummary() {
       });
       input.value = '';
       triggerHaptic('tap');
+      recordLocalActor('comment-spot', spot);
       saveState();
       renderSpotList();
       renderPreview();
@@ -10281,9 +10420,10 @@ function updateMobileSheetSummary() {
         return;
       }
       const dateInfo = getPlannedDateInfo(state.plannedDate);
-      const modeMap = { transit: '🚇 大眾運輸', walking: '🚶 浪漫步行', driving: '🚗 開車 / 騎車' };
+      const modeMap = { transit: '🚇 大眾運輸', walking: '🚶 步行', driving: '🚗 開車 / 騎車' };
+      const titleText = String(state.roomName || '').trim() || '行程規劃';
       const lines = [
-        `💕 約會行程規劃（${dateInfo.dateStr} ${dateInfo.weekdayLabel}）`,
+        `${titleText}（${dateInfo.dateStr} ${dateInfo.weekdayLabel}）`,
         `交通方式：${modeMap[state.travelMode] || '🚇 大眾運輸'}`,
         '━━━━━━━━━━━━━━'
       ];
@@ -10308,7 +10448,7 @@ function updateMobileSheetSummary() {
       });
 
       lines.push('━━━━━━━━━━━━━━');
-      lines.push(`🔗 雙人共編連結：${window.location.href}`);
+      lines.push(`🔗 共編連結：${window.location.href}`);
 
       if (copyTextToClipboard(lines.join('\n'))) {
         triggerHaptic('tick');
@@ -10323,6 +10463,9 @@ function updateMobileSheetSummary() {
       if (db && state.roomId) {
         try { db.ref(`rooms/${state.roomId}`).off(); } catch (e) {}
       }
+      pendingLocalActorMeta = null;
+      lastSyncedActorMeta = null;
+      lastSeenRemoteActorTs = 0;
       resetBackgroundSyncTracker();
     }
 
@@ -10379,12 +10522,6 @@ function updateMobileSheetSummary() {
 
       if (heading) {
         heading.textContent = isOnboarding ? '選擇你的角色開始共編' : '切換共編角色';
-      }
-      const sigEl = document.getElementById('roleCoupleSignature');
-      if (sigEl) {
-        const r1 = getRoleObj('p1');
-        const r2 = getRoleObj('p2');
-        sigEl.innerHTML = `<span class="rb-twin-dots"><span class="rb-voter-chip-dot" style="background:var(--role-p1)"></span><span class="rb-voter-chip-dot" style="background:var(--role-p2)"></span></span><span class="rb-role-couple-sig-names">${escapeHtml(r1.name)} · ${escapeHtml(r2.name)}</span>`;
       }
 
       const activeId = getActiveRoleId();
@@ -13404,6 +13541,7 @@ function updateMobileSheetSummary() {
       state.selectedId = newSpot.id;
       if (lastOrderBeforeOptimize) clearUndoOptimizeState(true);
       const shortName = smartShortSpotName(newSpot.name);
+      recordLocalActor('add-spot', newSpot);
       saveState();
 
       // 先於原地完成清單與標點渲染（暫緩運鏡，等待第 2 拍浮島退場後由第 3 拍聚焦）
