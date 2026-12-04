@@ -150,20 +150,23 @@ export function createBottomSheetController(deps) {
   });
 
   const dockSpring = createSpringDriver({
-    stiffness: 340,
-    damping: 24,
+    stiffness: 420,
+    damping: 28,
     mass: 1,
     maxVelocityPxPerSec: 16,
-    settlePosEps: 0.004,
-    settleVelEps: 0.03,
-    tailDownshiftVelPxPerSec: 0.5,
+    settlePosEps: 0.008,
+    settleVelEps: 0.08,
+    tailDownshiftVelPxPerSec: 0.6,
     motionToken: 'dock-morph'
   });
+  const DOCK_PAD_X = 8;
+  const DOCK_PAD_Y = 4;
   let dockMorphT = 0;
   let dockMorphVel = 0;
   let dockMorphGeom = null;
   let dockTargetPeek = true;
   let cachedDockLbls = null;
+  let hintExitTimer = null;
 
   function isMobileViewport() {
     return cachedIsMobile;
@@ -293,14 +296,63 @@ export function createBottomSheetController(deps) {
     return Math.max(0.5, Math.min(1, 0.5 + 0.5 * (1 - (y - m.yFull) / span)));
   }
 
-  // Batch 8（V66 雙軸彈性交棒進化）：寬度伸縮 × 雙尺寸高度（54px ⇄ 38px）統一由欠阻尼彈簧驅動（stiffness 340 / damping 24）
-  // 1. 寬度與高度共享同一顆欠阻尼彈簧，展開／收合皆具自然果凍彈性回彈且按鈕間距 >= 6px 零碰撞
-  // 2. 頂緣高光（::before）與底緣輪廓（::after）隨 tClip/bClip 純 GPU 同步貼邊，杜絕無邊框扁平感與結束突變
-  // 3. 下方「清單｜詳情」分頁列直接掛載同一彈簧同步彈性浮升，結束 0.0px 誤差銜接靜態排版
+  // Batch 9（V70 影殼分離 ＋ 預留緩衝墊純 clip-path 連續過衝 ＋ 1:1 拖曳跟手交棒）：
+  // 1. 按鈕外殼預留上下各 4px（高 62px）與水平 8px 隱形緩衝墊，欠阻尼過衝全程由 clip-path 連續滑動，文字與 SVG 零壓扁、零拐點
+  // 2. 柔邊外陰影獨立掛載於 3 片底墊（.rb-dock-shadow-pad），純 GPU translate3d + scale3d + opacity 連續跟隨，消滅收尾閃影
+  // 3. 拖曳期 1:1 隨抽屜進度連續跟手，放手時以真實手速交棒 dockSpring（~340ms 俐落收尾），空中攔截同步停止 dockSpring
+  function ensureDockShadowPads(actionRow) {
+    if (!actionRow) return [null, null, null];
+    const pads = [0, 1, 2].map((idx) => {
+      let pad = actionRow.querySelector(`:scope > .rb-dock-shadow-pad[data-dock-shadow="${idx}"]`);
+      if (!pad) {
+        pad = document.createElement('span');
+        pad.className = 'rb-dock-shadow-pad';
+        pad.setAttribute('data-dock-shadow', String(idx));
+        pad.setAttribute('aria-hidden', 'true');
+        actionRow.insertBefore(pad, actionRow.firstChild);
+      }
+      return pad;
+    });
+    return pads;
+  }
+
+  function updateCachedDockLabels(lbl0, lbl1, lbl2) {
+    const navText = lbl2 ? lbl2.textContent : '';
+    if (!cachedDockLbls || cachedDockLbls.navText !== navText || cachedDockLbls.viewportW !== cachedViewportW) {
+      cachedDockLbls = {
+        navText,
+        viewportW: cachedViewportW,
+        w0: 52,
+        w1: 52,
+        w2: 60,
+        m0: false,
+        m1: false,
+        m2: false
+      };
+    }
+    if (!cachedDockLbls.m0 && lbl0 && lbl0.offsetWidth > 8) {
+      cachedDockLbls.w0 = lbl0.getBoundingClientRect().width;
+      cachedDockLbls.m0 = true;
+    }
+    if (!cachedDockLbls.m1 && lbl1 && lbl1.offsetWidth > 8) {
+      cachedDockLbls.w1 = lbl1.getBoundingClientRect().width;
+      cachedDockLbls.m1 = true;
+    }
+    if (!cachedDockLbls.m2 && lbl2 && lbl2.offsetWidth > 8) {
+      cachedDockLbls.w2 = lbl2.getBoundingClientRect().width;
+      cachedDockLbls.m2 = true;
+    }
+    return cachedDockLbls;
+  }
+
   function cleanupDockBatonMorph(actionRow) {
     if (!actionRow) return;
     actionRow.classList.remove('is-dock-morphing');
     ['--dock-w0', '--dock-w1', '--dock-w2'].forEach((k) => actionRow.style.removeProperty(k));
+    actionRow.querySelectorAll(':scope > .rb-dock-shadow-pad').forEach((pad) => {
+      pad.style.transform = '';
+      pad.style.opacity = '';
+    });
     actionRow.querySelectorAll(':scope > button.rb-action-pill').forEach((btn) => {
       btn.style.transform = '';
       btn.style.transformOrigin = '';
@@ -321,7 +373,66 @@ export function createBottomSheetController(deps) {
       segNav.style.transform = '';
       segNav.style.opacity = '';
     }
+    const g = dockMorphGeom;
     dockMorphGeom = null;
+    // 回到靜止態後順手記帳當前可見的真實標籤寬度（如剛收合至 peek 即實測「開始導航」真實寬度）
+    if (g && (!cachedDockLbls || !cachedDockLbls.m0 || !cachedDockLbls.m1 || !cachedDockLbls.m2)) {
+      updateCachedDockLabels(g.lbl0, g.lbl1, g.lbl2);
+    }
+  }
+
+  function ensureDockMorphActive(actionRow) {
+    if (!actionRow || !isMobileViewport()) return null;
+    if (dockMorphGeom && actionRow.classList.contains('is-dock-morphing')) return dockMorphGeom;
+    const btn0 = document.getElementById('mobilePrimaryAddSpotBtn');
+    const btn1 = document.getElementById('mobileOptimizeRouteBtn');
+    const btn2 = document.getElementById('mobilePrimaryNavBtn');
+    const segNav = document.getElementById('mobileExpandedSegmentedNav');
+    if (!btn0 || !btn1 || !btn2) return null;
+
+    // 先批次讀取（在任何寫入之前），杜絕強制同步重排
+    const rowRectW = actionRow.getBoundingClientRect().width;
+    const W = rowRectW > 200 ? rowRectW : Math.max(280, cachedViewportW - 32);
+    const gap = 8;
+    const avail = Math.max(120, W - 38 - gap * 2);
+    const w0Exp = avail * (1.2 / 2.2);
+    const w1Exp = avail - w0Exp;
+    const w2Peek = Math.max(88, W - 54 * 2 - gap * 2);
+
+    const icon0 = btn0.querySelector('svg');
+    const icon1 = btn1.querySelector('svg');
+    const icon2 = btn2.querySelector('svg');
+    const lbl0 = btn0.querySelector('.morph-label');
+    const lbl1 = btn1.querySelector('.morph-label');
+    const lbl2 = btn2.querySelector('.morph-label');
+    const lbls = updateCachedDockLabels(lbl0, lbl1, lbl2);
+
+    const pads = ensureDockShadowPads(actionRow);
+    const w0Total = w0Exp + DOCK_PAD_X;
+    const w1Total = w1Exp + DOCK_PAD_X;
+    const w2Total = w2Peek + DOCK_PAD_X;
+
+    // 統一批次寫入 class 與 CSS 變數
+    actionRow.style.setProperty('--dock-w0', `${w0Total.toFixed(2)}px`);
+    actionRow.style.setProperty('--dock-w1', `${w1Total.toFixed(2)}px`);
+    actionRow.style.setProperty('--dock-w2', `${w2Total.toFixed(2)}px`);
+    actionRow.classList.add('is-dock-morphing');
+    if (segNav) segNav.classList.add('is-dock-synced');
+
+    dockMorphGeom = {
+      W,
+      btn0, btn1, btn2, segNav,
+      pad0: pads[0], pad1: pads[1], pad2: pads[2],
+      icon0, icon1, icon2,
+      lbl0, lbl1, lbl2,
+      lbl0W: lbls.w0,
+      lbl1W: lbls.w1,
+      lbl2W: lbls.w2,
+      w0Exp, w1Exp, w2Peek,
+      w0Total, w1Total, w2Total,
+      lastRimClip: -1
+    };
+    return dockMorphGeom;
   }
 
   function renderDockBatonFrame(actionRow, rawT, g) {
@@ -329,18 +440,22 @@ export function createBottomSheetController(deps) {
     const u = Number(rawT) || 0;
     const c = clamp01(u);
     const sc = smoothstep(c);
-    const overHigh = Math.max(0, Math.min(0.14, u - 1));
-    const overLow = Math.max(0, Math.min(0.14, -u));
+    // 欠阻尼過衝經柔和阻尼直接滑入預留緩衝墊（零截斷拐點、零文字壓扁）
+    const uEff = u > 1
+      ? 1 + Math.min(0.055, (u - 1) * 0.52)
+      : (u < 0 ? Math.max(-0.055, u * 0.52) : u);
 
-    // 外框 #mobileSheetActionRowWrap 恆高 54px（中心 27px）；靜止態 38px 膠囊上下各留 8px 對稱置中於 y = 8..46px（同中心 27px）
-    const tClip = 8 * c;
-    const bClip = 8 * c; // 54 - 8 - 8 = 38px 對稱收縮，全程垂直中心固定 27px（結束 0.0px 垂直跳動）
-    const rad = 18 + 1 * c;
+    // 按鈕高度 62px（top: -4px, 中心恆定 27px）；u=0 -> tClip=4px (54px), u=1 -> tClip=12px (38px)
+    const tClip = Math.max(0.5, DOCK_PAD_Y + 8 * uEff);
+    const bClip = tClip;
+    const visH = Math.max(34, 62 - tClip - bClip);
+    const rad = Math.max(17, Math.min(20, 18 + 1 * uEff));
     const gap = 8;
 
-    // 僅在 tClip 實際變化時直接寫入三顆葉節點按鈕（不寫在父容器 #mobileSheetActionRow 避免觸發整棵子樹繼承重算）
-    if (g.lastRimClip !== tClip) {
-      g.lastRimClip = tClip;
+    // 僅在 tClip 變化時更新葉節點高光貼邊偏移
+    const rimKey = Math.round(tClip * 100);
+    if (g.lastRimClip !== rimKey) {
+      g.lastRimClip = rimKey;
       const rimY = `${tClip.toFixed(2)}px`;
       const botY = `${(-bClip).toFixed(2)}px`;
       if (g.btn0) { g.btn0.style.setProperty('--dock-rim-y', rimY); g.btn0.style.setProperty('--dock-bot-y', botY); }
@@ -348,14 +463,39 @@ export function createBottomSheetController(deps) {
       if (g.btn2) { g.btn2.style.setProperty('--dock-rim-y', rimY); g.btn2.style.setProperty('--dock-bot-y', botY); }
     }
 
-    // 下方「清單｜詳情」分頁列直接掛載同一欠阻尼彈簧，彈性浮升縮放並以 0.0px 誤差銜接靜態排版（外框 #mobileSheetActionRowWrap 恆高 54px）
+    // 下方「清單｜詳情」分頁列直接掛載同一進度同步浮升（0.0px 誤差銜接靜態排版）
     if (g.segNav) {
       const segOp = smoothstep((c - 0.10) / 0.65);
-      const segTy = 7 * (1 - u);
-      const segSx = 0.90 + 0.10 * u;
-      const segSy = 0.86 + 0.14 * u;
+      const segTy = 7 * (1 - uEff);
+      const segS = 0.92 + 0.08 * uEff;
       g.segNav.style.opacity = segOp.toFixed(3);
-      g.segNav.style.transform = `translate3d(0, ${segTy.toFixed(2)}px, 0) scale3d(${segSx.toFixed(4)}, ${segSy.toFixed(4)}, 1)`;
+      g.segNav.style.transform = `translate3d(0, ${segTy.toFixed(2)}px, 0) scale3d(${segS.toFixed(4)}, ${segS.toFixed(4)}, 1)`;
+    }
+
+    // 三顆按鈕寬度嚴格守恆 w0 + gap + w1 + gap + w2 === g.W（間距恆為 8.0px 絕不碰撞）
+    let w2 = g.w2Peek + (38 - g.w2Peek) * uEff;
+    if (w2 < 35) w2 = 35;
+    if (w2 > g.w2Total) w2 = g.w2Total;
+    const remW = Math.max(100, g.W - w2 - gap * 2);
+    const ratio0 = (54 + (g.w0Exp - 54) * uEff) / Math.max(1, (108 + (g.w0Exp + g.w1Exp - 108) * uEff));
+    const w0 = Math.min(g.w0Total, Math.max(46, remW * ratio0));
+    const w1 = Math.min(g.w1Total, Math.max(46, remW - w0));
+    const x1 = w0 + gap;
+    const x2 = g.W - w2;
+    const hScale = visH / 54;
+
+    // 影殼分離：三片柔影底墊純 GPU 跟隨縮放（零 box-shadow 動畫、零收尾閃現）
+    if (g.pad0) {
+      g.pad0.style.transform = `translate3d(0px, 0px, 0) scale3d(${(w0 / 100).toFixed(4)}, ${hScale.toFixed(4)}, 1)`;
+      g.pad0.style.opacity = (0.78 + 0.22 * c).toFixed(3);
+    }
+    if (g.pad1) {
+      g.pad1.style.transform = `translate3d(${x1.toFixed(2)}px, 0px, 0) scale3d(${(w1 / 100).toFixed(4)}, ${hScale.toFixed(4)}, 1)`;
+      g.pad1.style.opacity = (0.72 + 0.28 * c).toFixed(3);
+    }
+    if (g.pad2) {
+      g.pad2.style.transform = `translate3d(${x2.toFixed(2)}px, 0px, 0) scale3d(${(w2 / 100).toFixed(4)}, ${hScale.toFixed(4)}, 1)`;
+      g.pad2.style.opacity = (0.98 - 0.36 * c).toFixed(3);
     }
 
     const btn0 = g.btn0;
@@ -363,74 +503,41 @@ export function createBottomSheetController(deps) {
     const btn2 = g.btn2;
 
     if (btn0) {
-      const w0 = 54 + (g.w0Exp - 54) * c;
-      const rightClip0 = Math.max(0, g.w0Exp - w0);
+      const rightClip0 = Math.max(0, g.w0Total - w0);
       btn0.style.clipPath = `inset(${tClip.toFixed(2)}px ${rightClip0.toFixed(2)}px ${bClip.toFixed(2)}px 0px round ${rad.toFixed(2)}px)`;
-      if (overHigh > 0.0005) {
-        btn0.style.transformOrigin = '50% 27px';
-        btn0.style.transform = `scale3d(${(1 + 0.28 * overHigh).toFixed(4)}, ${(1 - 0.72 * overHigh).toFixed(4)}, 1)`;
-      } else if (overLow > 0.0005) {
-        btn0.style.transformOrigin = '27px 27px';
-        btn0.style.transform = `scale3d(${(1 - 0.70 * overLow).toFixed(4)}, ${(1 + 0.56 * overLow).toFixed(4)}, 1)`;
-      } else {
-        btn0.style.transform = 'translate3d(0, 0, 0)';
-      }
+      btn0.style.transform = 'translate3d(0, 0, 0)';
       const tx0End = Math.max(10, (g.w0Exp - 2 - (16 + 5 + g.lbl0W)) * 0.5);
-      const tx0 = 18 + (tx0End - 18) * sc;
-      const op0 = smoothstep((c - 0.40) / 0.48);
+      const tx0 = 18 + (tx0End - 18) * sc + (w0 - (54 + (g.w0Exp - 54) * c)) * 0.5;
+      const op0 = smoothstep((c - 0.38) / 0.46);
       if (g.icon0) g.icon0.style.transform = `translate3d(${tx0.toFixed(2)}px, 0, 0) scale(${(1 + 0.1 * (1 - c)).toFixed(4)})`;
       if (g.lbl0) {
-        g.lbl0.style.transform = `translate3d(${(tx0 + 5 - 5 * (1 - op0)).toFixed(2)}px, 0, 0)`;
+        g.lbl0.style.transform = `translate3d(${(tx0 + 5 - 4 * (1 - op0)).toFixed(2)}px, 0, 0)`;
         g.lbl0.style.opacity = op0.toFixed(3);
       }
     }
 
     if (btn1) {
-      const x1Start = 54 + gap;
-      const x1End = g.w0Exp + gap;
-      const x1 = x1Start + (x1End - x1Start) * c;
-      const w1 = 54 + (g.w1Exp - 54) * c;
-      const rightClip1 = Math.max(0, g.w1Exp - w1);
+      const rightClip1 = Math.max(0, g.w1Total - w1);
       btn1.style.clipPath = `inset(${tClip.toFixed(2)}px ${rightClip1.toFixed(2)}px ${bClip.toFixed(2)}px 0px round ${rad.toFixed(2)}px)`;
-      if (overHigh > 0.0005) {
-        btn1.style.transformOrigin = '50% 27px';
-        const tx1Extra = 22 * overHigh;
-        btn1.style.transform = `translate3d(${(x1 + tx1Extra).toFixed(2)}px, 0, 0) scale3d(${(1 + 0.28 * overHigh).toFixed(4)}, ${(1 - 0.72 * overHigh).toFixed(4)}, 1)`;
-      } else if (overLow > 0.0005) {
-        btn1.style.transformOrigin = '27px 27px';
-        const tx1Extra = -16 * overLow;
-        btn1.style.transform = `translate3d(${(x1 + tx1Extra).toFixed(2)}px, 0, 0) scale3d(${(1 - 0.70 * overLow).toFixed(4)}, ${(1 + 0.56 * overLow).toFixed(4)}, 1)`;
-      } else {
-        btn1.style.transform = `translate3d(${x1.toFixed(2)}px, 0, 0)`;
-      }
+      btn1.style.transform = `translate3d(${x1.toFixed(2)}px, 0, 0)`;
       const tx1End = Math.max(8, (g.w1Exp - 2 - (16 + 5 + g.lbl1W)) * 0.5);
-      const tx1 = 18 + (tx1End - 18) * sc;
-      const op1 = smoothstep((c - 0.44) / 0.46);
+      const tx1 = 18 + (tx1End - 18) * sc + (w1 - (54 + (g.w1Exp - 54) * c)) * 0.5;
+      const op1 = smoothstep((c - 0.42) / 0.44);
       if (g.icon1) g.icon1.style.transform = `translate3d(${tx1.toFixed(2)}px, 0, 0) scale(${(1 + 0.1 * (1 - c)).toFixed(4)})`;
       if (g.lbl1) {
-        g.lbl1.style.transform = `translate3d(${(tx1 + 5 - 5 * (1 - op1)).toFixed(2)}px, 0, 0)`;
+        g.lbl1.style.transform = `translate3d(${(tx1 + 5 - 4 * (1 - op1)).toFixed(2)}px, 0, 0)`;
         g.lbl1.style.opacity = op1.toFixed(3);
       }
     }
 
     if (btn2) {
-      const w2 = g.w2Peek + (38 - g.w2Peek) * c;
-      const leftClip2 = Math.max(0, g.w2Peek - w2);
+      const leftClip2 = Math.max(0, g.w2Total - w2);
       btn2.style.clipPath = `inset(${tClip.toFixed(2)}px 0px ${bClip.toFixed(2)}px ${leftClip2.toFixed(2)}px round ${rad.toFixed(2)}px)`;
-      if (overHigh > 0.0005) {
-        btn2.style.transformOrigin = 'calc(100% - 19px) 27px';
-        const s2 = 1 - 0.92 * overHigh;
-        btn2.style.transform = `scale3d(${s2.toFixed(4)}, ${s2.toFixed(4)}, 1)`;
-      } else if (overLow > 0.0005) {
-        btn2.style.transformOrigin = '100% 27px';
-        btn2.style.transform = `scale3d(${(1 + 0.24 * overLow).toFixed(4)}, ${(1 + 0.52 * overLow).toFixed(4)}, 1)`;
-      } else {
-        btn2.style.transform = 'translate3d(0, 0, 0)';
-      }
-      const tx2Start = Math.max(10, (g.w2Peek - 2 - (16 + 7 + g.lbl2W)) * 0.5);
-      const tx2End = g.w2Peek - 28;
-      const tx2 = tx2Start + (tx2End - tx2Start) * sc;
-      const op2 = smoothstep((0.36 - c) / 0.32);
+      btn2.style.transform = 'translate3d(0, 0, 0)';
+      const tx2Start = DOCK_PAD_X + Math.max(8, (g.w2Peek - 2 - (16 + 7 + g.lbl2W)) * 0.5);
+      const tx2End = g.w2Total - 28;
+      const tx2 = tx2Start + (tx2End - tx2Start) * sc - (w2 - (g.w2Peek + (38 - g.w2Peek) * c)) * 0.5;
+      const op2 = smoothstep((0.36 - c) / 0.30);
       if (g.icon2) g.icon2.style.transform = `translate3d(${tx2.toFixed(2)}px, 0, 0) scale(${(1 + 0.1 * (1 - c)).toFixed(4)})`;
       if (g.lbl2) {
         g.lbl2.style.transform = `translate3d(${(tx2 + 7).toFixed(2)}px, 0, 0)`;
@@ -458,72 +565,18 @@ export function createBottomSheetController(deps) {
       cleanupDockBatonMorph(actionRow);
       return;
     }
-    if (Math.abs(dockMorphT - targetT) < 0.004 && !actionRow.classList.contains('is-dock-morphing')) {
+    if (Math.abs(dockMorphT - targetT) < 0.006 && !actionRow.classList.contains('is-dock-morphing')) {
       dockMorphT = targetT;
       return;
     }
 
-    if (!dockMorphGeom || !actionRow.classList.contains('is-dock-morphing')) {
-      const btn0 = document.getElementById('mobilePrimaryAddSpotBtn');
-      const btn1 = document.getElementById('mobileOptimizeRouteBtn');
-      const btn2 = document.getElementById('mobilePrimaryNavBtn');
-      const segNav = document.getElementById('mobileExpandedSegmentedNav');
-      if (!btn0 || !btn1 || !btn2) return;
+    const g = ensureDockMorphActive(actionRow);
+    if (!g) return;
 
-      // 先讀取（在寫入任何 class/style 之前！），杜絕拖曳中強制同步重排（9.9ms forcedLayout）
-      const measuredRowW = actionRow.clientWidth;
-      const W = measuredRowW > 200 ? measuredRowW : Math.max(280, cachedViewportW - 32);
-      const gap = 8;
-      const avail = Math.max(120, W - 38 - gap * 2);
-      const w0Exp = Math.round(avail * (1.2 / 2.2));
-      const w1Exp = avail - w0Exp;
-      const w2Peek = Math.max(88, W - 54 * 2 - gap * 2);
-
-      const icon0 = btn0.querySelector('svg');
-      const icon1 = btn1.querySelector('svg');
-      const icon2 = btn2.querySelector('svg');
-      const lbl0 = btn0.querySelector('.morph-label');
-      const lbl1 = btn1.querySelector('.morph-label');
-      const lbl2 = btn2.querySelector('.morph-label');
-
-      const navText = lbl2 ? lbl2.textContent : '';
-      if (!cachedDockLbls || !cachedDockLbls.measured || cachedDockLbls.navText !== navText || cachedDockLbls.viewportW !== cachedViewportW) {
-        // 先在未變動 DOM 狀態下讀取目前可見標籤（peek 時 lbl2 可見；half/full 時 lbl0/lbl1 可見），缺值採 13px 4 中文字精確寬度 52px，零強制重排
-        const r0 = lbl0 ? lbl0.offsetWidth : 0;
-        const r1 = lbl1 ? lbl1.offsetWidth : 0;
-        const r2 = lbl2 ? lbl2.offsetWidth : 0;
-        cachedDockLbls = {
-          measured: true,
-          navText,
-          viewportW: cachedViewportW,
-          w0: r0 > 8 ? r0 : 52,
-          w1: r1 > 8 ? r1 : 52,
-          w2: r2 > 8 ? r2 : 76
-        };
-      }
-
-      // 統一批次寫入 class 與 CSS 變數
-      actionRow.style.setProperty('--dock-w0', `${w0Exp}px`);
-      actionRow.style.setProperty('--dock-w1', `${w1Exp}px`);
-      actionRow.style.setProperty('--dock-w2', `${w2Peek}px`);
-      actionRow.classList.add('is-dock-morphing');
-      if (segNav) segNav.classList.add('is-dock-synced');
-
-      dockMorphGeom = {
-        btn0, btn1, btn2, segNav,
-        icon0, icon1, icon2,
-        lbl0, lbl1, lbl2,
-        lbl0W: cachedDockLbls.w0,
-        lbl1W: cachedDockLbls.w1,
-        lbl2W: cachedDockLbls.w2,
-        w0Exp, w1Exp, w2Peek
-      };
-    }
-
-    const boostVel = (typeof impulseVel === 'number' && Math.abs(impulseVel) > 0.05 && Math.abs(dockMorphVel) < 0.8)
+    const boostVel = (typeof impulseVel === 'number' && Math.abs(impulseVel) > 0.05)
       ? impulseVel
       : dockMorphVel;
-    renderDockBatonFrame(actionRow, dockMorphT, dockMorphGeom);
+    renderDockBatonFrame(actionRow, dockMorphT, g);
     dockSpring.start({
       from: dockMorphT,
       to: targetT,
@@ -565,21 +618,20 @@ export function createBottomSheetController(deps) {
         lastFullZone = nextFullZone;
         n.sheet.classList.toggle('is-full-zone', nextFullZone);
       }
-      if (isMobileViewport() && n.sheet.classList.contains('is-dragging')) {
-        if (dockTargetPeek && p >= 0.24) {
-          n.sheet.setAttribute('data-detent', 'half');
-          if (n.actionRow) {
-            lastBarMode = 'half';
-            n.actionRow.setAttribute('data-bar-mode', 'half');
+      if (isMobileViewport() && n.sheet.classList.contains('is-dragging') && n.actionRow) {
+        if (!document.body.classList.contains('is-memory-mode') && !prefersReducedMotion()) {
+          const dragDockT = clamp01(p / 0.5);
+          const alreadyMorphing = n.actionRow.classList.contains('is-dock-morphing');
+          if (alreadyMorphing || Math.abs(dragDockT - dockMorphT) > 0.006) {
+            dockSpring.stop();
+            const g = ensureDockMorphActive(n.actionRow);
+            if (g) {
+              const stepVel = dt > 0 ? ((dragDockT - dockMorphT) * 1000) / dt : 0;
+              dockMorphVel = dockMorphVel * 0.5 + Math.max(-7.5, Math.min(7.5, stepVel)) * 0.5;
+              dockMorphT = dragDockT;
+              renderDockBatonFrame(n.actionRow, dragDockT, g);
+            }
           }
-          startDockBatonPass(false, false);
-        } else if (!dockTargetPeek && p <= 0.16) {
-          n.sheet.setAttribute('data-detent', 'peek');
-          if (n.actionRow) {
-            lastBarMode = 'peek';
-            n.actionRow.setAttribute('data-bar-mode', 'peek');
-          }
-          startDockBatonPass(true, false);
         }
       }
     }
@@ -1184,8 +1236,8 @@ export function createBottomSheetController(deps) {
     const prevDetent = detent;
     const detentChanged = prevDetent !== nextDetent;
     detent = nextDetent;
-    // 離開 FULL 瞬間強制展開操作群組
-    if (nextDetent === 'peek') setActionsTucked(false);
+    // 離開 FULL（回 HALF 或 PEEK）立即恢復操作列，避免半開態操作列與分頁列消失
+    if (nextDetent !== 'full') setActionsTucked(false);
     if (detentChanged && !opts.immediate) {
       triggerHaptic('snap', { syncGesture: Boolean(opts.fromUserGesture) });
     }
@@ -1210,14 +1262,27 @@ export function createBottomSheetController(deps) {
       if (nextDetent !== 'full') n.sheet.classList.remove('is-full-zone');
       n.sheet.setAttribute('data-detent', nextDetent);
     }
+    if (n.handle) {
+      if (hintExitTimer) { clearTimeout(hintExitTimer); hintExitTimer = null; }
+      if (prevDetent === 'full' && nextDetent !== 'full' && !opts.immediate && !prefersReducedMotion()) {
+        n.handle.classList.add('is-hint-exiting');
+        hintExitTimer = setTimeout(() => {
+          hintExitTimer = null;
+          n.handle.classList.remove('is-hint-exiting');
+        }, 165);
+      } else {
+        n.handle.classList.remove('is-hint-exiting');
+      }
+    }
     if (n.actionRow) {
       if (lastBarMode !== nextDetent) {
         lastBarMode = nextDetent;
         n.actionRow.setAttribute('data-bar-mode', nextDetent);
       }
-      const dockImpulse = (!opts.immediate && typeof vyPxPerMs === 'number' && Math.abs(vyPxPerMs) > 0.25)
-        ? (nextDetent === 'peek' ? -Math.min(4.2, Math.abs(vyPxPerMs) * 1.45) : Math.min(4.2, Math.abs(vyPxPerMs) * 1.45))
-        : 0;
+      const peekSpan = Math.max(120, m.yPeek - m.yHalf);
+      const dockImpulse = (!opts.immediate && typeof vyPxPerMs === 'number' && Math.abs(vyPxPerMs) > 0.08)
+        ? Math.max(-7.5, Math.min(7.5, (-vyPxPerMs * 1000) / peekSpan))
+        : dockMorphVel;
       startDockBatonPass(nextDetent === 'peek', Boolean(opts.immediate), dockImpulse);
     }
     if (nextDetent !== lastBodyDetent) {
@@ -1577,8 +1642,10 @@ export function createBottomSheetController(deps) {
 
     const enterSheetDrag = (curY, now) => {
       spring.stop();
+      dockSpring.stop();
       cancelScrollToTop();
       setMapFrozen(false);
+      if (actionsTucked) setActionsTucked(false);
       mode = 'sheet-drag';
       dragOriginY = curY;
       dragStartSheetY = currentY;
@@ -1597,11 +1664,12 @@ export function createBottomSheetController(deps) {
 
     const isAtBottom = (pane) => !pane || pane.scrollTop + pane.clientHeight >= pane.scrollHeight - 2;
 
-    // 0ms 可打斷物理：手指觸碰瞬間立刻停止飛行中的抽屜彈簧與回頂動畫，並讓排序退場動畫優先讓道
+    // 0ms 可打斷物理：手指觸碰瞬間立刻停止飛行中的抽屜彈簧、操作列交棒彈簧與回頂動畫，並讓排序退場動畫優先讓道
     el.addEventListener('pointerdown', () => {
       if (!isReorderLocked()) callHook('onBeforeSheetDragStart');
-      if (spring.isActive()) wasSheetMidFlight = true;
+      if (spring.isActive() || dockSpring.isActive()) wasSheetMidFlight = true;
       spring.stop();
+      dockSpring.stop();
       cancelScrollToTop();
     }, { passive: true });
 
@@ -1619,8 +1687,9 @@ export function createBottomSheetController(deps) {
         }
         startedInHorizontalZone = Boolean(targetEl.closest(`${CAROUSEL_ZONE_SELECTOR}, #mobileExpandedSegmented`));
       }
-      if (spring.isActive()) wasSheetMidFlight = true;
+      if (spring.isActive() || dockSpring.isActive()) wasSheetMidFlight = true;
       spring.stop();
+      dockSpring.stop();
       cancelScrollToTop();
       if (dragRafId) { cancelAnimationFrame(dragRafId); dragRafId = 0; }
       tracking = true;
