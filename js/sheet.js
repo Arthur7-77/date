@@ -51,9 +51,9 @@ const smoothstep = (t) => {
   return c * c * (3 - 2 * c);
 };
 
-// 水平切頁／垂直拖曳共用的排除目標（輪播區 ＋ 互動控制項）
+// 水平切頁／垂直拖曳共用的排除目標（輪播區 ＋ 互動控制項 ＋ 頂部回地圖膠囊按鈕）
 const CAROUSEL_ZONE_SELECTOR = '.detail-carousel-stage, .detail-carousel-wrap, .detail-spot-rail';
-const INTERACTIVE_EXCLUDE_SELECTOR = '[data-drag-grip], .rb-drag-handle, input, textarea, select, .rb-dropdown-panel.is-open';
+const INTERACTIVE_EXCLUDE_SELECTOR = '[data-drag-grip], .rb-drag-handle, #mobileSheetHandleHint, input, textarea, select, .rb-dropdown-panel.is-open';
 
 function resolveTargetSheetDetent(currentY, vy, startDetent, metrics, startY) {
   const m = metrics;
@@ -103,7 +103,25 @@ export function createBottomSheetController(deps) {
   let lastBarMode = '';
   const savedScrollTop = { list: 0, detail: 0 };
   let suppressNextClick = false;
+  let suppressNextClickTimer = null;
   let hintSwapTimer = null;
+
+  function armSuppressNextClick(durationMs) {
+    suppressNextClick = true;
+    if (suppressNextClickTimer) clearTimeout(suppressNextClickTimer);
+    suppressNextClickTimer = setTimeout(() => {
+      suppressNextClickTimer = null;
+      suppressNextClick = false;
+    }, Math.max(80, Number(durationMs) || 160));
+  }
+
+  function clearSuppressNextClick() {
+    suppressNextClick = false;
+    if (suppressNextClickTimer) {
+      clearTimeout(suppressNextClickTimer);
+      suppressNextClickTimer = null;
+    }
+  }
   let cachedSafeAreaBottomPx = 0;
   let cachedBasePeekVisiblePx = 192;
   let lastResizeW = 0;
@@ -897,7 +915,8 @@ export function createBottomSheetController(deps) {
     } else if (delta > 0) {
       tuckDownAccum += delta;
       tuckUpAccum = 0;
-      if (!actionsTucked && st > 28 && tuckDownAccum >= 18) nextTucked = true;
+      // 僅於 FULL 態捲動時自動收折操作列（HALF 態詳情自動對焦由 setActionsTucked 顯式控制，避免誤收）
+      if (detent === 'full' && !actionsTucked && st > 28 && tuckDownAccum >= 18) nextTucked = true;
     } else if (delta < 0) {
       tuckUpAccum += -delta;
       tuckDownAccum = 0;
@@ -1584,12 +1603,16 @@ export function createBottomSheetController(deps) {
   function bindVerticalDrag(el, scrollPaneEl) {
     if (!el) return;
     const n = getNodes();
+    const isFloatHeaderZone = !scrollPaneEl && el === n.floatHeader;
+    const isHandleZone = !scrollPaneEl && !isFloatHeaderZone;
     let tracking = false;
+    let activeTouchId = null;
     let mode = 'undecided';
     let startedInHorizontalZone = false;
     let startX = 0;
     let startY = 0;
     let lastY = 0;
+    let holdMinY = 0;
     let dragOriginY = 0;
     let dragStartSheetY = 0;
     let startDetent = 'peek';
@@ -1597,7 +1620,6 @@ export function createBottomSheetController(deps) {
     let pendingY = 0;
     let dragRafId = 0;
     let movedSheet = false;
-    let movedBeyondTap = false;
     let suppressLocalClick = false;
     let suppressLocalTimer = null;
     let floatHorizSwiping = false;
@@ -1605,6 +1627,15 @@ export function createBottomSheetController(deps) {
     let floatSwipeStartTs = 0;
     const floatHorizVel = createVelocityTracker({ maxSamples: 4, maxAgeMs: 50 });
     const velTracker = createVelocityTracker({ maxSamples: 4, maxAgeMs: 50 });
+
+    const findTrackedTouch = (touchList, touchId) => {
+      if (!touchList || touchList.length === 0) return null;
+      if (touchId === null) return touchList[0];
+      for (let i = 0; i < touchList.length; i++) {
+        if (touchList[i].identifier === touchId) return touchList[i];
+      }
+      return null;
+    };
 
     const armLocalClickShield = () => {
       suppressLocalClick = true;
@@ -1615,11 +1646,23 @@ export function createBottomSheetController(deps) {
       }, 260);
     };
 
+    const clearLocalClickShield = () => {
+      suppressLocalClick = false;
+      if (suppressLocalTimer) {
+        clearTimeout(suppressLocalTimer);
+        suppressLocalTimer = null;
+      }
+    };
+
     el.addEventListener('click', (e) => {
       if (suppressLocalClick || suppressNextClick) {
+        // 放行「回地圖」按鈕（除非本區確實剛完成抽屜拖曳），避免回頂點擊或微滑誤吞按鈕
+        const isHintBtn = e.target && typeof e.target.closest === 'function' && e.target.closest('#mobileSheetHandleHint');
+        if (isHintBtn && !suppressLocalClick) return;
         e.preventDefault();
         e.stopPropagation();
-        suppressLocalClick = false;
+        clearLocalClickShield();
+        clearSuppressNextClick();
       }
     }, true);
 
@@ -1665,7 +1708,8 @@ export function createBottomSheetController(deps) {
     const isAtBottom = (pane) => !pane || pane.scrollTop + pane.clientHeight >= pane.scrollHeight - 2;
 
     // 0ms 可打斷物理：手指觸碰瞬間立刻停止飛行中的抽屜彈簧、操作列交棒彈簧與回頂動畫，並讓排序退場動畫優先讓道
-    el.addEventListener('pointerdown', () => {
+    el.addEventListener('pointerdown', (e) => {
+      if (e.target && typeof e.target.closest === 'function' && e.target.closest('#mobileSheetHandleHint')) return;
       if (!isReorderLocked()) callHook('onBeforeSheetDragStart');
       if (spring.isActive() || dockSpring.isActive()) wasSheetMidFlight = true;
       spring.stop();
@@ -1674,10 +1718,16 @@ export function createBottomSheetController(deps) {
     }, { passive: true });
 
     el.addEventListener('touchstart', (e) => {
-      if (isReorderLocked() || !isMobileViewport() || !e.touches || e.touches.length !== 1) { tracking = false; return; }
+      if (isReorderLocked() || !isMobileViewport() || !e.touches) {
+        if (tracking) finishDrag(e);
+        return;
+      }
+      // 拖曳中若有第二指／掌緣誤觸，維持原主指追蹤絕不中途清掉 tracking（防懸空凍結與鎖洩漏）
+      if (tracking && activeTouchId !== null) return;
+      if (e.touches.length !== 1) return;
       callHook('onBeforeSheetDragStart');
       const targetEl = e.target;
-      // 嚴格限定起點必須在抽屜本體內；地圖區域與 ≡ 排序把手 100% 交還各自引擎
+      // 嚴格限定起點必須在抽屜本體內；地圖區域、≡ 排序把手與「回地圖」鈕 100% 交還各自引擎
       if (n.surface && targetEl && !n.surface.contains(targetEl)) { tracking = false; return; }
       startedInHorizontalZone = false;
       if (targetEl && typeof targetEl.closest === 'function') {
@@ -1692,14 +1742,16 @@ export function createBottomSheetController(deps) {
       dockSpring.stop();
       cancelScrollToTop();
       if (dragRafId) { cancelAnimationFrame(dragRafId); dragRafId = 0; }
+      const primaryTouch = e.touches[0];
       tracking = true;
+      activeTouchId = primaryTouch.identifier;
       mode = 'undecided';
       movedSheet = false;
-      movedBeyondTap = false;
       floatHorizSwiping = false;
-      startX = e.touches[0].clientX;
-      startY = e.touches[0].clientY;
+      startX = primaryTouch.clientX;
+      startY = primaryTouch.clientY;
       lastY = startY;
+      holdMinY = startY;
       lastYTs = performance.now();
       cachedMetrics = getDetentMetrics();
       // 空中攔截飛行中抽屜時，以目前實際位置最近錨點為起點，避免誤用舊目標 detent
@@ -1708,10 +1760,15 @@ export function createBottomSheetController(deps) {
     }, { passive: true });
 
     el.addEventListener('touchmove', (e) => {
-      if (isReorderLocked()) { tracking = false; return; }
-      if (!tracking || !isMobileViewport() || !e.touches || e.touches.length !== 1) return;
-      const curX = e.touches[0].clientX;
-      const curY = e.touches[0].clientY;
+      if (isReorderLocked()) {
+        if (tracking) finishDrag(e);
+        return;
+      }
+      if (!tracking || !isMobileViewport() || !e.touches) return;
+      const touch = findTrackedTouch(e.touches, activeTouchId);
+      if (!touch) return;
+      const curX = touch.clientX;
+      const curY = touch.clientY;
       const dx = curX - startX;
       const dy = curY - startY;
       const stepDy = curY - lastY;
@@ -1719,11 +1776,14 @@ export function createBottomSheetController(deps) {
 
       if (mode === 'undecided') {
         if (Math.hypot(dx, dy) < 6) return;
-        movedBeyondTap = true;
-        if ((startedInHorizontalZone && Math.abs(dx) >= Math.abs(dy)) || Math.abs(dx) > Math.abs(dy)) {
+        // 頂部拉桿熱區（#mobileSheetStickyTop）無橫滑切頁功能，放寬斜角容忍度避免單手弧形下拉誤鎖水平
+        const isHorizontalGesture = isHandleZone
+          ? (Math.abs(dx) > Math.abs(dy) * 1.6 && Math.abs(dy) < 6)
+          : ((startedInHorizontalZone && Math.abs(dx) >= Math.abs(dy)) || Math.abs(dx) > Math.abs(dy));
+        if (isHorizontalGesture) {
           mode = 'horizontal';
           // 在浮動操作列（非 #mobileExpandedSegmented 內部滑軌）橫滑時，若抽屜已展開則無縫驅動 清單 ⇄ 詳情 切頁
-          if (!scrollPaneEl && el === n.floatHeader && !startedInHorizontalZone && detent !== 'peek') {
+          if (isFloatHeaderZone && !startedInHorizontalZone && detent !== 'peek') {
             floatHorizSwiping = true;
             paneSpring.stop();
             setMotionBusy('pane-swipe', true);
@@ -1745,11 +1805,23 @@ export function createBottomSheetController(deps) {
           return;
         }
         if (detent === 'full') {
-          // FULL 態嚴格鎖死向上拉抽屜：任何上滑一律放行捲動；僅「scrollTop <= 0 且明確向下拉 dy > 6」才接管回 HALF
-          const bodyTop = n.scrollBody ? n.scrollBody.scrollTop : 0;
-          const atTop = scrollPaneEl ? scrollPaneEl.scrollTop <= 0 : bodyTop <= 0;
-          if (atTop && dy > 6) enterSheetDrag(curY, now);
-          else mode = 'native-scroll';
+          if (isHandleZone || isFloatHeaderZone) {
+            // 抽屜頂部熱區（標題拉桿與操作列）在 FULL 態往下拉一律優先直接拉動抽屜，絕不受內容區 scrollTop > 0 鎖死
+            // 同時改用 dy > 0 消除 hypot >= 6 與 dy > 6 幾何死角；若先往上微抖則進 full-top-hold / native-scroll 且反轉可即時接手
+            if (dy > 0) {
+              enterSheetDrag(curY, now);
+            } else if (isHandleZone) {
+              mode = 'full-top-hold';
+              holdMinY = curY;
+            } else {
+              mode = 'native-scroll';
+            }
+          } else {
+            // 內容捲動區 FULL 態：上滑放行捲動；頂端（含高 DPR 次像素誤差 <= 1px）明確下拉即接管抽屜
+            const atTop = scrollPaneEl.scrollTop <= 1;
+            if (atTop && dy > 0) enterSheetDrag(curY, now);
+            else mode = 'native-scroll';
+          }
         } else if (!scrollPaneEl || detent === 'peek') {
           enterSheetDrag(curY, now);
         } else {
@@ -1757,7 +1829,7 @@ export function createBottomSheetController(deps) {
             if (!isAtBottom(scrollPaneEl)) mode = 'native-scroll';
             else enterSheetDrag(curY, now);
           } else {
-            if (scrollPaneEl.scrollTop > 0) mode = 'native-scroll';
+            if (scrollPaneEl.scrollTop > 1) mode = 'native-scroll';
             else enterSheetDrag(curY, now);
           }
         }
@@ -1778,11 +1850,23 @@ export function createBottomSheetController(deps) {
         lastY = curY;
         return;
       }
+      if (mode === 'full-top-hold') {
+        if (e.cancelable) e.preventDefault();
+        if (curY < holdMinY) holdMinY = curY;
+        // 頂部熱區先微抖上推後再反轉下拉，跨過 4px 立即無縫轉入抽屜拖曳
+        if (stepDy > 0 && (curY - holdMinY > 4 || curY - startY > 4)) {
+          enterSheetDrag(curY, now);
+        } else {
+          lastY = curY;
+          lastYTs = now;
+          return;
+        }
+      }
       if (mode === 'native-scroll') {
         // 手指壓在懸浮操作列（#mobileSheetFloatHeader）上於 FULL 態上滑時，代轉捲動下方內容區並自然收折操作列
-        if (!scrollPaneEl && el === n.floatHeader && detent === 'full' && n.scrollBody) {
+        if (isFloatHeaderZone && detent === 'full' && n.scrollBody) {
           if (e.cancelable) e.preventDefault();
-          if (n.scrollBody.scrollTop <= 0 && curY - startY > 6 && stepDy > 0) {
+          if (n.scrollBody.scrollTop <= 1 && curY - startY > 6 && stepDy > 0) {
             enterSheetDrag(curY, now);
           } else {
             n.scrollBody.scrollTop = Math.max(0, n.scrollBody.scrollTop - stepDy);
@@ -1793,14 +1877,14 @@ export function createBottomSheetController(deps) {
           }
         } else if (detent === 'full') {
           // 撞底後的殘餘上滑與抖動 stepDy 不得搶成抽屜拖曳；需自觸點起累計明確向下 > 6px 才可在頂端接手
-          if (scrollPaneEl && scrollPaneEl.scrollTop <= 0 && curY - startY > 6 && stepDy > 0) {
+          if (scrollPaneEl && scrollPaneEl.scrollTop <= 1 && curY - startY > 6 && stepDy > 0) {
             enterSheetDrag(curY, now);
           } else {
             lastY = curY;
             lastYTs = now;
             return;
           }
-        } else if (scrollPaneEl && scrollPaneEl.scrollTop <= 0 && stepDy > 0) {
+        } else if (scrollPaneEl && scrollPaneEl.scrollTop <= 1 && stepDy > 0) {
           enterSheetDrag(curY, now);
         } else if (detent === 'half' && scrollPaneEl && isAtBottom(scrollPaneEl) && stepDy < 0) {
           enterSheetDrag(curY, now);
@@ -1831,7 +1915,9 @@ export function createBottomSheetController(deps) {
 
     const finishDrag = (e) => {
       if (!tracking) return;
+      const endedTouchId = activeTouchId;
       tracking = false;
+      activeTouchId = null;
       const m = cachedMetrics || getDetentMetrics();
       if (dragRafId) {
         cancelAnimationFrame(dragRafId);
@@ -1841,14 +1927,18 @@ export function createBottomSheetController(deps) {
           renderHighFreqFrame(pendingY, m, false);
         }
       }
-      if (movedBeyondTap || movedSheet) {
+      // 僅在實際發生抽屜拖曳或水平切頁時才啟動局部 Click Shield，避免無效微滑吞掉緊接而來的「回地圖」或標題列點擊
+      if (movedSheet || floatHorizSwiping) {
         armLocalClickShield();
       }
       if (floatHorizSwiping) {
         floatHorizSwiping = false;
         wasSheetMidFlight = false;
         setMotionBusy('pane-swipe', false);
-        const endX = (e && e.changedTouches && e.changedTouches[0]) ? e.changedTouches[0].clientX : startX;
+        const endTouch = findTrackedTouch(e && e.changedTouches, endedTouchId)
+          || (e && e.changedTouches && e.changedTouches[0])
+          || null;
+        const endX = endTouch ? endTouch.clientX : startX;
         const dx = endX - startX;
         const spanW = Math.max(240, cachedViewportW || 360);
         const sampledVx = floatHorizVel.getVelocity(performance.now());
@@ -1883,15 +1973,19 @@ export function createBottomSheetController(deps) {
       setMotionBusy('sheet-drag', false);
       if (n.sheet) n.sheet.classList.remove('is-dragging');
       if (movedSheet) {
-        suppressNextClick = true;
-        setTimeout(() => { suppressNextClick = false; }, 160);
+        armSuppressNextClick(160);
       }
       const vy = velTracker.getVelocity(performance.now());
       const target = resolveTargetSheetDetent(currentY, vy, startDetent, m, dragStartSheetY);
       snapToDetent(target, vy, { metrics: m, recenterMap: target !== 'full', fromUserGesture: true });
     };
 
-    el.addEventListener('touchend', finishDrag, { passive: true });
+    el.addEventListener('touchend', (e) => {
+      if (!tracking) return;
+      // 若主指仍在螢幕上（僅副指／掌緣抬起），繼續維持拖曳不提早結束
+      if (activeTouchId !== null && e.touches && findTrackedTouch(e.touches, activeTouchId)) return;
+      finishDrag(e);
+    }, { passive: true });
     el.addEventListener('touchcancel', finishDrag, { passive: true });
   }
 
@@ -1920,8 +2014,7 @@ export function createBottomSheetController(deps) {
       const dist = Math.hypot(e.clientX - tapX, e.clientY - tapY);
       const elapsed = performance.now() - tapTs;
       if (dist < 5 && elapsed < 250 && detent !== 'peek' && n.scrollBody && (n.scrollBody.scrollTop > 10 || actionsTucked)) {
-        suppressNextClick = true;
-        setTimeout(() => { suppressNextClick = false; }, 220);
+        armSuppressNextClick(220);
         // 輕點標題欄：立即吐出操作列並平滑回頂
         setActionsTucked(false);
         smoothScrollToTop();
@@ -2027,12 +2120,16 @@ export function createBottomSheetController(deps) {
     snapToDetent,
     setExpandedPane,
     syncDetailPortal,
+    resetScrollTracking() {
+      resetTuckTracking();
+      syncScrollHairline();
+    },
     cycleDetent() {
       if (!isMobileViewport()) return;
       stepDetent();
     },
     handleHeaderClick() {
-      if (suppressNextClick) { suppressNextClick = false; return; }
+      if (suppressNextClick) { clearSuppressNextClick(); return; }
       const n = getNodes();
       if (detent !== 'peek' && n.scrollBody && (n.scrollBody.scrollTop > 10 || actionsTucked)) {
         setActionsTucked(false);

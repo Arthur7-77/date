@@ -11863,6 +11863,9 @@ function updateMobileSheetSummary() {
         if (Math.abs(deltaScroll) > 0.5) {
           const maxScroll = Math.max(0, sc.el.scrollHeight - sc.el.clientHeight);
           sc.el.scrollTop = clamp(sc.el.scrollTop + deltaScroll, 0, maxScroll);
+          if (sheetController && typeof sheetController.resetScrollTracking === 'function') {
+            sheetController.resetScrollTracking();
+          }
         }
       };
 
@@ -12017,7 +12020,12 @@ function updateMobileSheetSummary() {
           if (activeRow && anchorCenterBefore !== null && sc && sc.el) {
             const newRect = activeRow.getBoundingClientRect();
             const dCenter = (newRect.top + newRect.height / 2) - anchorCenterBefore;
-            if (Math.abs(dCenter) > 0.5) sc.el.scrollTop = Math.max(0, sc.el.scrollTop + dCenter);
+            if (Math.abs(dCenter) > 0.5) {
+              sc.el.scrollTop = Math.max(0, sc.el.scrollTop + dCenter);
+              if (sheetController && typeof sheetController.resetScrollTracking === 'function') {
+                sheetController.resetScrollTracking();
+              }
+            }
           }
           if (sc && sc.el) sc.el.style.overflowAnchor = '';
 
@@ -12269,14 +12277,17 @@ function updateMobileSheetSummary() {
         }, 420);
       };
 
-      // 托盤外暗幕單擊退出（捕獲階段攔截，避免點到模糊標題列或候選卡片誤觸發其他事件）
-      const armOutsideClickSuppress = () => {
+      // 托盤外暗幕單擊退出（捕獲階段僅攔截同一觸點的合成 click，避免 iOS 未合成 click 時誤吞隨後點擊頂部熱區／回地圖鈕）
+      let suppressOutsideOrigin = null;
+      const armOutsideClickSuppress = (x, y) => {
         suppressOutsideClick = true;
+        suppressOutsideOrigin = { x: Number(x) || 0, y: Number(y) || 0 };
         if (suppressOutsideClickTimer) clearTimeout(suppressOutsideClickTimer);
         suppressOutsideClickTimer = setTimeout(() => {
           suppressOutsideClickTimer = null;
           suppressOutsideClick = false;
-        }, 360);
+          suppressOutsideOrigin = null;
+        }, 180);
       };
       document.addEventListener('pointerdown', (e) => {
         if (phase !== 'workbench' && phase !== 'settling') return;
@@ -12298,7 +12309,7 @@ function updateMobileSheetSummary() {
         if (phase !== 'workbench' && phase !== 'settling') return;
         if (Math.hypot(e.clientX - tap.x, e.clientY - tap.y) < 10) {
           e.stopPropagation();
-          armOutsideClickSuppress();
+          armOutsideClickSuppress(e.clientX, e.clientY);
           triggerHaptic('snap', { syncGesture: true });
           exitWorkbench({ discard: false });
         }
@@ -12306,10 +12317,19 @@ function updateMobileSheetSummary() {
 
       document.addEventListener('click', (e) => {
         if (suppressOutsideClick) {
+          const origin = suppressOutsideOrigin;
           suppressOutsideClick = false;
-          e.preventDefault();
-          e.stopPropagation();
-          return;
+          suppressOutsideOrigin = null;
+          if (suppressOutsideClickTimer) {
+            clearTimeout(suppressOutsideClickTimer);
+            suppressOutsideClickTimer = null;
+          }
+          const nearSameTap = !origin || Math.hypot(e.clientX - origin.x, e.clientY - origin.y) <= 24;
+          if (nearSameTap) {
+            e.preventDefault();
+            e.stopPropagation();
+            return;
+          }
         }
         // 在連續排序工作台停留期，點擊已納入條狀卡片絕不觸發進入詳情頁
         if (phase === 'workbench' || phase === 'settling') {
@@ -13715,6 +13735,7 @@ function updateMobileSheetSummary() {
         },
         onBeforeSheetDragStart() {
           closeAllCustomDropdowns();
+          closeSpotActionMenu();
           if (typeof window.finishSortExitAnimations === 'function') {
             window.finishSortExitAnimations();
           }
@@ -13985,6 +14006,10 @@ function updateMobileSheetSummary() {
       const scrollBodyEl = document.getElementById('mobileSheetScrollBody');
       if (scrollBodyEl) {
         scrollBodyEl.addEventListener('scroll', () => closeSpotActionMenu(), { passive: true });
+      }
+      const spotActionBackdropEl = document.getElementById('spotActionMenuBackdrop');
+      if (spotActionBackdropEl) {
+        spotActionBackdropEl.addEventListener('touchstart', () => closeSpotActionMenu(), { passive: true });
       }
       window.addEventListener('resize', () => closeSpotActionMenu(), { passive: true });
 
