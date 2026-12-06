@@ -48,16 +48,32 @@
   --optical-brick-border: rgba(15, 23, 42, 0.045);
   --optical-brick-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.72);
 
-  /* 移動態真 Liquid Glass（清澈高透折射中心＋雙層銳利曲率高光邊，可清晰透視下方滑過字體） */
-  --liquid-glass-bg: linear-gradient(180deg, rgba(255, 255, 255, 0.24) 0%, rgba(255, 255, 255, 0.08) 52%, rgba(255, 255, 255, 0.17) 100%);
+  /* 移動態真 Liquid Glass（清澈高透折射中心＋方向超前高光＋雙層銳利曲率高光邊，可清晰透視下方滑過字體） */
+  --liquid-glass-bg: linear-gradient(180deg, rgba(255, 255, 255, 0.30) 0%, rgba(255, 255, 255, 0.04) 48%, rgba(236, 244, 255, 0.18) 100%);
+  --liquid-glass-bg-right: linear-gradient(108deg, rgba(255, 255, 255, 0.10) 0%, rgba(255, 255, 255, 0.04) 50%, rgba(255, 255, 255, 0.36) 100%);
+  --liquid-glass-bg-left: linear-gradient(252deg, rgba(255, 255, 255, 0.10) 0%, rgba(255, 255, 255, 0.04) 50%, rgba(255, 255, 255, 0.36) 100%);
   --liquid-glass-rim:
     inset 0 1.5px 0.8px rgba(255, 255, 255, 0.98),
-    inset 0 3px 4px rgba(255, 255, 255, 0.34),
-    inset 0 -1.5px 1px rgba(255, 255, 255, 0.72),
-    inset 1px 0 1px rgba(255, 255, 255, 0.55),
-    inset -1px 0 1px rgba(255, 255, 255, 0.55),
-    0 8px 20px rgba(15, 23, 42, 0.12),
-    0 1.5px 3px rgba(15, 23, 42, 0.06);
+    inset 0 -1.2px 0.8px rgba(255, 255, 255, 0.74),
+    inset 1.2px 0 1.2px rgba(255, 255, 255, 0.62),
+    inset -1.2px 0 1.2px rgba(255, 255, 255, 0.62),
+    0 0 0 0.5px rgba(15, 23, 42, 0.10),
+    0 6px 16px -3px rgba(15, 23, 42, 0.14),
+    0 1.5px 3px rgba(15, 23, 42, 0.07);
+
+  /* 雙模長按滑動選單：純 GPU 液態水晶游標 */
+  --liquid-scrub-bg: linear-gradient(180deg, rgba(255, 255, 255, 0.84) 0%, rgba(240, 246, 253, 0.66) 100%);
+  --liquid-scrub-bg-active: linear-gradient(180deg, rgba(255, 255, 255, 0.64) 0%, rgba(236, 244, 254, 0.36) 52%, rgba(255, 255, 255, 0.56) 100%);
+  --liquid-scrub-rim:
+    inset 0 1.2px 0 rgba(255, 255, 255, 0.98),
+    inset 0 -0.8px 0 rgba(15, 23, 42, 0.05),
+    0 0 0 0.5px rgba(15, 23, 42, 0.08),
+    0 4px 12px -2px rgba(15, 23, 42, 0.10);
+  --liquid-scrub-rim-active:
+    inset 0 1.5px 0.8px rgba(255, 255, 255, 1),
+    inset 0 -1px 0.8px rgba(255, 255, 255, 0.72),
+    0 0 0 0.5px rgba(15, 23, 42, 0.10),
+    0 6px 16px -3px rgba(15, 23, 42, 0.14);
 
   /* 非作用中配角材質（收斂陰影，讓懸浮白島擁有絕對層次高度） */
   --surface-inactive: rgba(255, 255, 255, 0.62);
@@ -208,6 +224,34 @@ body.is-memory-mode {
   --tint-coral-ink: #9A5F21;
   --tint-mint-ink: #7C582B;
   --shadow-accent: inset 0 1px 0 rgba(255, 255, 255, 0.36), 0 6px 16px -6px rgba(196, 127, 53, 0.26);
+  --glass-static-bg: linear-gradient(180deg, rgba(255, 253, 249, 0.98) 0%, rgba(247, 239, 226, 0.94) 100%);
+  --glass-static-shadow:
+    inset 0 1px 0 rgba(255, 253, 249, 0.98),
+    0 0 0 0.5px rgba(120, 82, 36, 0.14),
+    0 2px 6px -1px rgba(96, 62, 24, 0.10);
+  --liquid-glass-bg: linear-gradient(180deg, rgba(255, 252, 245, 0.38) 0%, rgba(255, 248, 236, 0.10) 48%, rgba(245, 232, 210, 0.24) 100%);
+  --liquid-glass-bg-right: linear-gradient(108deg, rgba(255, 252, 245, 0.14) 0%, rgba(255, 248, 236, 0.08) 46%, rgba(255, 253, 248, 0.48) 100%);
+  --liquid-glass-bg-left: linear-gradient(252deg, rgba(255, 252, 245, 0.14) 0%, rgba(255, 248, 236, 0.08) 46%, rgba(255, 253, 248, 0.48) 100%);
+  --liquid-glass-rim:
+    inset 0 1.5px 0.8px rgba(255, 253, 248, 0.98),
+    inset 0 -1.2px 0.8px rgba(255, 249, 238, 0.74),
+    inset 1.2px 0 1.2px rgba(255, 251, 244, 0.62),
+    inset -1.2px 0 1.2px rgba(255, 251, 244, 0.62),
+    0 0 0 0.5px rgba(120, 82, 36, 0.16),
+    0 6px 16px -3px rgba(96, 62, 24, 0.15),
+    0 1.5px 3px rgba(96, 62, 24, 0.08);
+  --liquid-scrub-bg: linear-gradient(180deg, rgba(255, 253, 249, 0.86) 0%, rgba(245, 235, 220, 0.68) 100%);
+  --liquid-scrub-bg-active: linear-gradient(180deg, rgba(255, 252, 246, 0.66) 0%, rgba(244, 232, 212, 0.38) 52%, rgba(255, 251, 244, 0.58) 100%);
+  --liquid-scrub-rim:
+    inset 0 1.2px 0 rgba(255, 253, 249, 0.98),
+    inset 0 -0.8px 0 rgba(120, 82, 36, 0.08),
+    0 0 0 0.5px rgba(120, 82, 36, 0.14),
+    0 4px 12px -2px rgba(96, 62, 24, 0.11);
+  --liquid-scrub-rim-active:
+    inset 0 1.5px 0.8px rgba(255, 253, 249, 1),
+    inset 0 -1px 0.8px rgba(255, 249, 238, 0.74),
+    0 0 0 0.5px rgba(120, 82, 36, 0.16),
+    0 6px 16px -3px rgba(96, 62, 24, 0.15);
 }
 
 /* 強制高對比模式降級防護（Modern Web Guidance — Forced Colors） */

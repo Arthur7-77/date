@@ -2261,7 +2261,8 @@ function updateMobileSheetSummary() {
       const chosen = hasChosenNavProvider();
       if (!chosen) {
         roleNavSpring.stop();
-        thumb.classList.remove('is-visible');
+        thumb.classList.remove('is-visible', 'is-liquid-moving');
+        delete thumb.dataset.moveDir;
         thumb.style.transformOrigin = 'center center';
         roleNavInitialized = false;
         return;
@@ -2296,6 +2297,8 @@ function updateMobileSheetSummary() {
         const fromX = roleNavThumbX;
         const dir = targetX > fromX ? 1 : -1;
         thumb.style.transformOrigin = dir > 0 ? 'left center' : 'right center';
+        thumb.classList.add('is-liquid-moving');
+        thumb.dataset.moveDir = dir > 0 ? 'right' : 'left';
         roleNavSpring.start({
           from: fromX,
           to: targetX,
@@ -2307,9 +2310,16 @@ function updateMobileSheetSummary() {
             const sy = 1 - 0.03 * velNorm;
             thumb.style.transformOrigin = (vel || dir) >= 0 ? 'left center' : 'right center';
             thumb.style.transform = `translate3d(${x.toFixed(2)}px, 0, 0) scale3d(${sx.toFixed(4)}, ${sy.toFixed(4)}, 1)`;
+            // 視覺已到位時提前收斂透鏡回白瓷，避免長彈簧阻尼尾巴造成延遲感
+            if (Math.abs(x - targetX) < 2.5 && Math.abs(Number(vel) || 0) < 90 && thumb.classList.contains('is-liquid-moving')) {
+              thumb.classList.remove('is-liquid-moving');
+              delete thumb.dataset.moveDir;
+            }
           },
           onSettle: () => {
             roleNavThumbX = targetX;
+            thumb.classList.remove('is-liquid-moving');
+            delete thumb.dataset.moveDir;
             thumb.style.transformOrigin = 'center center';
             thumb.style.transform = `translate3d(${targetX.toFixed(2)}px, 0, 0) scale3d(1, 1, 1)`;
           }
@@ -2317,6 +2327,8 @@ function updateMobileSheetSummary() {
       } else {
         roleNavSpring.stop();
         roleNavThumbX = targetX;
+        thumb.classList.remove('is-liquid-moving');
+        delete thumb.dataset.moveDir;
         thumb.style.transformOrigin = 'center center';
         thumb.style.transform = `translate3d(${targetX.toFixed(2)}px, 0, 0) scale3d(1, 1, 1)`;
       }
@@ -12688,17 +12700,18 @@ function updateMobileSheetSummary() {
           indicator.style.width = `${w}px`;
           indicator.style.transform = `translate3d(${left}px, 0, 0)`;
           indicator.style.opacity = '1';
-          // Liquid Glass 動靜分離：僅滑塊移動約 260ms 期間啟用真正折射玻璃，靜止自動退回零 backdrop-filter 純 CSS 光學替代層
+          // Liquid Glass 動靜分離：滑動約 260ms 期間切換為純 GPU 清澈折射透鏡層，靜止自動柔和退回拋光白瓷
           if (moved) {
             const oldTimer = segmentedLiquidTimers.get(indicator);
             if (oldTimer) clearTimeout(oldTimer);
+            indicator.dataset.moveDir = deltaX > 0 ? 'right' : 'left';
             indicator.classList.add('is-liquid-moving');
             if (containerId === 'travelModeSegmented' || containerId === 'mobileTravelModeSegmented') {
               const lens = indicator.querySelector('.rb-lens-glass') || indicator;
               if (lens && typeof lens.animate === 'function' && !prefersReducedMotion()) {
-                const distNorm = Math.min(1.25, Math.max(0.85, Math.abs(deltaX) / Math.max(48, w)));
-                const sx = 1 + 0.10 * distNorm;
-                const sy = 1 - 0.10 * Math.min(1.15, distNorm);
+                const distNorm = Math.min(1, Math.max(0.65, Math.abs(deltaX) / Math.max(56, w)));
+                const sx = Math.min(1.08, 1 + 0.075 * distNorm);
+                const sy = Math.max(0.96, 1 - 0.038 * distNorm);
                 lens.style.transformOrigin = deltaX > 0 ? 'right center' : 'left center';
                 if (typeof lens.getAnimations === 'function') {
                   lens.getAnimations().forEach((a) => a.cancel());
@@ -12707,7 +12720,7 @@ function updateMobileSheetSummary() {
                   [
                     { transform: 'scale3d(1, 1, 1)', offset: 0 },
                     { transform: `scale3d(${sx.toFixed(3)}, ${sy.toFixed(3)}, 1)`, offset: 0.34 },
-                    { transform: 'scale3d(0.985, 1.015, 1)', offset: 0.74 },
+                    { transform: 'scale3d(0.992, 1.008, 1)', offset: 0.74 },
                     { transform: 'scale3d(1, 1, 1)', offset: 1 }
                   ],
                   { duration: 260, easing: 'cubic-bezier(0.22, 1, 0.36, 1)', fill: 'none' }
@@ -12719,6 +12732,7 @@ function updateMobileSheetSummary() {
             }
             const t = setTimeout(() => {
               indicator.classList.remove('is-liquid-moving');
+              delete indicator.dataset.moveDir;
               segmentedLiquidTimers.delete(indicator);
             }, 260);
             segmentedLiquidTimers.set(indicator, t);

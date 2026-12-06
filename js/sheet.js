@@ -1072,17 +1072,24 @@ export function createBottomSheetController(deps) {
     const useMercuryFlick = Boolean(isMoving && isSwipeSource && absV > 0.72 && moveDir !== 0);
 
     if (indicator) {
-      indicator.classList.toggle('is-liquid-moving', Boolean(isMoving));
+      const movingNow = Boolean(isMoving);
+      indicator.classList.toggle('is-liquid-moving', movingNow);
+      const nextDirAttr = movingNow && moveDir !== 0 ? (moveDir > 0 ? 'right' : 'left') : '';
+      if (indicator.dataset.moveDir !== nextDirAttr) {
+        if (nextDirAttr) indicator.dataset.moveDir = nextDirAttr;
+        else delete indicator.dataset.moveDir;
+      }
       if (useMercuryFlick) {
         const flickNorm = clamp01((absV - 0.72) / 1.35);
         const env = Math.sin(clamped * Math.PI);
-        const maxLead = 11 * flickNorm * env;
-        const maxLag = 3.5 * flickNorm * env;
+        // 面積守恆微拉伸（scaleX <= 1.08、scaleY >= 0.96），保持圓角飽滿不變形
+        const maxLead = Math.min(5.2, pillW * 0.06) * flickNorm * env;
+        const maxLag = Math.min(1.6, pillW * 0.02) * flickNorm * env;
         const leftEdge = Math.max(0, moveDir > 0 ? (tx - maxLag) : (tx - maxLead));
         const rightEdge = Math.min(travelPx + pillW, moveDir > 0 ? (tx + pillW + maxLead) : (tx + pillW + maxLag));
         const spanW = Math.max(pillW, rightEdge - leftEdge);
-        const sx = spanW / pillW;
-        const sy = 1 - 0.045 * flickNorm * env;
+        const sx = Math.min(1.08, spanW / pillW);
+        const sy = Math.max(0.96, 1 - 0.04 * flickNorm * env);
         indicator.style.transform = `translate3d(${leftEdge.toFixed(2)}px, 0, 0)`;
         indicator.style.setProperty('--droplet-halo', Math.min(1, 0.82 + 0.18 * flickNorm).toFixed(3));
         if (lens) {
@@ -1091,7 +1098,7 @@ export function createBottomSheetController(deps) {
         }
       } else {
         indicator.style.transform = `translate3d(${tx.toFixed(2)}px, 0, 0)`;
-        indicator.style.setProperty('--droplet-halo', isMoving ? '0.78' : '0');
+        indicator.style.setProperty('--droplet-halo', movingNow ? '0.86' : '0');
         if (lens) {
           lens.style.transformOrigin = 'center center';
           lens.style.transform = 'scale3d(1, 1, 1)';
@@ -1416,7 +1423,10 @@ export function createBottomSheetController(deps) {
       n.actionRow.style.removeProperty('--drawer-p-high');
     }
     const indicator = document.getElementById('mobileExpandedTabIndicator');
-    if (indicator) indicator.classList.remove('is-liquid-moving');
+    if (indicator) {
+      indicator.classList.remove('is-liquid-moving');
+      delete indicator.dataset.moveDir;
+    }
     const paneList = document.getElementById('mobilePaneList');
     const paneDetail = document.getElementById('mobilePaneDetail');
     if (paneList) { paneList.style.transform = ''; paneList.style.opacity = ''; paneList.classList.remove('is-inactive-pane'); }

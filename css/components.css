@@ -6436,3 +6436,311 @@ body.is-memory-mode .rb-pin-focus-label::after {
 body.is-memory-mode .rb-pin-focus-label-num {
   color: #C47F35;
 }
+
+/* ============================================================
+   V72：滑動式選擇器 Liquid Glass 系統
+   - 方案 2 折衷版（輕量實時透鏡 blur(4px)）：僅行動端抽屜頁籤 #mobileExpandedTabIndicator
+   - 方案 1 純 GPU 雙層交疊（零 backdrop-filter）：交通方式／導航偏好／平板分頁／雙模滑選游標
+   - 零重繪紀律：靜止瓷白層 (::before) 與玻璃透鏡層 (::after) 預繪靜態樣式，滑動期僅切換 opacity／z-index／transform
+   ============================================================ */
+
+/* 1. 通用按鈕層級對齊：按鈕文字統一 z-index: 2，靜止滑塊在下方，滑動透鏡浮於文字上方 */
+.rb-ios-track > button,
+.rb-role-nav-btn {
+  position: relative;
+  z-index: 2;
+}
+
+/* 2. 方案 1（純 GPU 光學 Liquid Glass）：交通方式／桌機導航偏好／平板分頁 */
+.rb-segmented-pill.rb-ios-thumb {
+  z-index: 0 !important;
+  overflow: visible;
+}
+.rb-segmented-pill.rb-ios-thumb.is-liquid-moving {
+  z-index: 3 !important;
+}
+.rb-ios-thumb > .rb-lens-glass {
+  position: relative;
+  display: block;
+  width: 100%;
+  height: 100%;
+  border-radius: 13px;
+  background: transparent !important;
+  border: none !important;
+  box-shadow: none !important;
+  overflow: visible;
+  pointer-events: none;
+  transform-origin: center center;
+  will-change: transform;
+}
+.rb-ios-thumb > .rb-lens-glass::before,
+.rb-ios-thumb > .rb-lens-glass::after {
+  content: '';
+  display: block !important;
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+/* 靜止瓷白層 */
+.rb-ios-thumb > .rb-lens-glass::before {
+  background: var(--glass-static-bg) !important;
+  border: 1px solid var(--lg-btn-light-border) !important;
+  box-shadow: var(--glass-static-shadow) !important;
+  opacity: 1;
+  transition: opacity 180ms var(--ease-ios-fluid);
+}
+/* 移動純 GPU 折射透鏡層 */
+.rb-ios-thumb > .rb-lens-glass::after {
+  background: var(--liquid-glass-bg) !important;
+  border: 1px solid rgba(255, 255, 255, 0.88) !important;
+  box-shadow: var(--liquid-glass-rim) !important;
+  opacity: 0;
+  visibility: hidden;
+  transition:
+    opacity 180ms var(--ease-ios-fluid),
+    visibility 0s linear 180ms;
+}
+.rb-segmented-pill.rb-ios-thumb.is-liquid-moving > .rb-lens-glass::before {
+  opacity: 0;
+  transition: opacity 40ms ease-out;
+}
+.rb-segmented-pill.rb-ios-thumb.is-liquid-moving > .rb-lens-glass::after {
+  opacity: 1;
+  visibility: visible;
+  transition:
+    opacity 110ms var(--ease-out),
+    visibility 0s linear 0s;
+}
+.rb-segmented-pill.rb-ios-thumb.is-liquid-moving[data-move-dir="right"] > .rb-lens-glass::after {
+  background: var(--liquid-glass-bg-right) !important;
+}
+.rb-segmented-pill.rb-ios-thumb.is-liquid-moving[data-move-dir="left"] > .rb-lens-glass::after {
+  background: var(--liquid-glass-bg-left) !important;
+}
+
+/* 3. 方案 1（純 GPU 光學 Liquid Glass）：頂欄角色彈窗導航偏好滑塊 */
+.rb-role-nav-thumb {
+  background: transparent !important;
+  border: none !important;
+  box-shadow: none !important;
+  overflow: visible;
+  z-index: 1;
+}
+.rb-role-nav-thumb.is-liquid-moving {
+  z-index: 3;
+}
+.rb-role-nav-thumb::before,
+.rb-role-nav-thumb::after {
+  content: '';
+  display: block;
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+.rb-role-nav-thumb::before {
+  background: var(--glass-static-bg);
+  border: 1px solid rgba(255, 255, 255, 0.96);
+  box-shadow: var(--glass-static-shadow);
+  opacity: 1;
+  transition: opacity 180ms var(--ease-ios-fluid);
+}
+.rb-role-nav-thumb::after {
+  background: var(--liquid-glass-bg);
+  border: 1px solid rgba(255, 255, 255, 0.88);
+  box-shadow: var(--liquid-glass-rim);
+  opacity: 0;
+  visibility: hidden;
+  transition:
+    opacity 180ms var(--ease-ios-fluid),
+    visibility 0s linear 180ms;
+}
+.rb-role-nav-thumb.is-liquid-moving::before {
+  opacity: 0;
+  transition: opacity 40ms ease-out;
+}
+.rb-role-nav-thumb.is-liquid-moving::after {
+  opacity: 1;
+  visibility: visible;
+  transition:
+    opacity 110ms var(--ease-out),
+    visibility 0s linear 0s;
+}
+.rb-role-nav-thumb.is-liquid-moving[data-move-dir="right"]::after {
+  background: var(--liquid-glass-bg-right);
+}
+.rb-role-nav-thumb.is-liquid-moving[data-move-dir="left"]::after {
+  background: var(--liquid-glass-bg-left);
+}
+
+/* 4. 方案 1（純 GPU 光學 Liquid Glass）：雙模長按滑動選單游標（外殼已有 blur，游標零 Blur） */
+#lgScrubPickerPopover #lgScrubHighlightPill.lg-scrub-pill {
+  background: var(--liquid-scrub-bg) !important;
+  border: 1px solid rgba(255, 255, 255, 0.90) !important;
+  box-shadow: var(--liquid-scrub-rim) !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+#lgScrubPickerPopover.is-scrubbing #lgScrubHighlightPill.lg-scrub-pill {
+  background: var(--liquid-scrub-bg-active) !important;
+  border-color: rgba(255, 255, 255, 0.96) !important;
+  box-shadow: var(--liquid-scrub-rim-active) !important;
+}
+
+/* 5. 方案 2 折衷版（僅行動端抽屜頁籤）：靜止拋光白瓷 ⇄ 滑動輕量真透鏡 blur(4px) */
+@media (max-width: 767px) {
+  #mobileExpandedSegmented .lg-dual-pill-trough {
+    z-index: 0;
+  }
+  #mobileExpandedSegmented #mobileExpandedTabIndicator.lg-dual-pill-thumb {
+    top: 3px !important;
+    bottom: 3px !important;
+    left: 3px !important;
+    width: calc(50% - 3px) !important;
+    height: auto !important;
+    border-radius: 999px !important;
+    background: transparent !important;
+    border: none !important;
+    box-shadow: none !important;
+    overflow: visible;
+    z-index: 1 !important;
+    transition: none !important;
+  }
+  #mobileExpandedSegmented #mobileExpandedTabIndicator.lg-dual-pill-thumb.is-liquid-moving {
+    z-index: 3 !important;
+  }
+  #mobileExpandedSegmented #mobileExpandedTabIndicator > .rb-lens-glass,
+  #mobileExpandedSegmented #mobileExpandedTabIndicator.is-liquid-moving > .rb-lens-glass {
+    position: relative;
+    display: block;
+    width: 100%;
+    height: 100%;
+    border-radius: 999px !important;
+    background: transparent !important;
+    border: none !important;
+    box-shadow: none !important;
+    overflow: visible;
+    transition: none !important;
+    will-change: transform;
+  }
+  /* 靜止白瓷層 */
+  #mobileExpandedSegmented #mobileExpandedTabIndicator > .rb-lens-glass::before {
+    content: '';
+    display: block !important;
+    position: absolute;
+    inset: 0;
+    border-radius: 999px;
+    background: var(--glass-static-bg) !important;
+    border: 1px solid rgba(255, 255, 255, 0.94) !important;
+    box-shadow: var(--glass-static-shadow) !important;
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+    opacity: 1;
+    transform: none;
+    pointer-events: none;
+    transition: opacity 180ms var(--ease-ios-fluid);
+  }
+  /* 移動輕量實時 Liquid Glass 透鏡層（靜止 visibility: hidden 零離屏模糊消耗） */
+  #mobileExpandedSegmented #mobileExpandedTabIndicator > .rb-lens-glass::after {
+    content: '';
+    display: block !important;
+    position: absolute;
+    inset: -0.5px;
+    border-radius: 999px;
+    background: var(--liquid-glass-bg) !important;
+    border: 1px solid rgba(255, 255, 255, 0.90) !important;
+    box-shadow: var(--liquid-glass-rim) !important;
+    backdrop-filter: blur(2.5px) saturate(165%) brightness(1.03) !important;
+    -webkit-backdrop-filter: blur(2.5px) saturate(165%) brightness(1.03) !important;
+    -webkit-mask-image: -webkit-radial-gradient(white, black);
+    isolation: isolate;
+    opacity: 0;
+    visibility: hidden;
+    pointer-events: none;
+    transition:
+      opacity 180ms var(--ease-ios-fluid),
+      visibility 0s linear 180ms;
+  }
+  #mobileExpandedSegmented #mobileExpandedTabIndicator.is-liquid-moving > .rb-lens-glass::before {
+    opacity: 0;
+    transition: opacity 40ms ease-out;
+  }
+  #mobileExpandedSegmented #mobileExpandedTabIndicator.is-liquid-moving > .rb-lens-glass::after {
+    opacity: 1;
+    visibility: visible;
+    transition:
+      opacity 105ms var(--ease-out),
+      visibility 0s linear 0s;
+  }
+  #mobileExpandedSegmented #mobileExpandedTabIndicator.is-liquid-moving[data-move-dir="right"] > .rb-lens-glass::after {
+    background: var(--liquid-glass-bg-right) !important;
+  }
+  #mobileExpandedSegmented #mobileExpandedTabIndicator.is-liquid-moving[data-move-dir="left"] > .rb-lens-glass::after {
+    background: var(--liquid-glass-bg-left) !important;
+  }
+}
+
+/* 回憶模式微調：強化暖香檳白瓷與透鏡邊緣溫度 */
+body.is-memory-mode #mobileExpandedSegmented .lg-dual-pill-trough {
+  background: rgba(120, 82, 36, 0.085) !important;
+  box-shadow: inset 0 1px 2px rgba(96, 62, 24, 0.08) !important;
+}
+body.is-memory-mode .rb-ios-thumb > .rb-lens-glass::after,
+body.is-memory-mode .rb-role-nav-thumb::after,
+body.is-memory-mode #mobileExpandedSegmented #mobileExpandedTabIndicator > .rb-lens-glass::after {
+  border-color: rgba(255, 251, 244, 0.90) !important;
+}
+body.is-memory-mode #lgScrubPickerPopover #lgScrubHighlightPill.lg-scrub-pill {
+  border-color: rgba(255, 251, 244, 0.92) !important;
+}
+
+/* 無障礙：降低透明度偏好時強制關閉透鏡模糊與半透明相變，維持高對比不透明白瓷 */
+@media (prefers-reduced-transparency: reduce) {
+  #mobileExpandedSegmented #mobileExpandedTabIndicator.lg-dual-pill-thumb.is-liquid-moving,
+  .rb-segmented-pill.rb-ios-thumb.is-liquid-moving,
+  .rb-role-nav-thumb.is-liquid-moving {
+    z-index: 1 !important;
+  }
+  #mobileExpandedSegmented #mobileExpandedTabIndicator > .rb-lens-glass::before,
+  .rb-ios-thumb > .rb-lens-glass::before,
+  .rb-role-nav-thumb::before {
+    opacity: 1 !important;
+  }
+  #mobileExpandedSegmented #mobileExpandedTabIndicator > .rb-lens-glass::after,
+  .rb-ios-thumb > .rb-lens-glass::after,
+  .rb-role-nav-thumb::after {
+    display: none !important;
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+  }
+  #lgScrubPickerPopover #lgScrubHighlightPill.lg-scrub-pill {
+    background: rgba(255, 255, 255, 0.98) !important;
+  }
+}
+
+/* 無障礙：高對比模式強化滑塊輪廓 */
+@media (prefers-contrast: more) {
+  #mobileExpandedSegmented #mobileExpandedTabIndicator > .rb-lens-glass::before,
+  .rb-ios-thumb > .rb-lens-glass::before,
+  .rb-role-nav-thumb::before,
+  #lgScrubPickerPopover #lgScrubHighlightPill.lg-scrub-pill {
+    border-color: rgba(15, 23, 42, 0.32) !important;
+  }
+}
+
+/* 無障礙：減少動態效果時改以柔和短淡入淡出 */
+@media (prefers-reduced-motion: reduce) {
+  #mobileExpandedSegmented #mobileExpandedTabIndicator > .rb-lens-glass::before,
+  #mobileExpandedSegmented #mobileExpandedTabIndicator > .rb-lens-glass::after,
+  .rb-ios-thumb > .rb-lens-glass::before,
+  .rb-ios-thumb > .rb-lens-glass::after,
+  .rb-role-nav-thumb::before,
+  .rb-role-nav-thumb::after {
+    transition-duration: 150ms !important;
+  }
+}
