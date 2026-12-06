@@ -1091,14 +1091,12 @@ export function createBottomSheetController(deps) {
         const sx = Math.min(1.08, spanW / pillW);
         const sy = Math.max(0.96, 1 - 0.04 * flickNorm * env);
         indicator.style.transform = `translate3d(${leftEdge.toFixed(2)}px, 0, 0)`;
-        indicator.style.setProperty('--droplet-halo', Math.min(1, 0.82 + 0.18 * flickNorm).toFixed(3));
         if (lens) {
           lens.style.transformOrigin = 'left center';
           lens.style.transform = `scale3d(${sx.toFixed(4)}, ${sy.toFixed(4)}, 1)`;
         }
       } else {
         indicator.style.transform = `translate3d(${tx.toFixed(2)}px, 0, 0)`;
-        indicator.style.setProperty('--droplet-halo', movingNow ? '0.86' : '0');
         if (lens) {
           lens.style.transformOrigin = 'center center';
           lens.style.transform = 'scale3d(1, 1, 1)';

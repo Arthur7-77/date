@@ -20,7 +20,6 @@
     background-color var(--dur-fast) var(--ease-ios-fluid),
     border-color var(--dur-fast) var(--ease-ios-fluid),
     color var(--dur-fast) var(--ease-ios-fluid),
-    box-shadow var(--dur-fast) var(--ease-ios-fluid),
     opacity var(--dur-fast) var(--ease-standard);
 }
 .rb-btn:active:not(:disabled) {
@@ -733,7 +732,6 @@ body.is-sorting-spots #spotList > [data-spot-id] {
   box-shadow: var(--island-shadow);
   transition:
     transform 240ms var(--ease-snappy),
-    box-shadow var(--dur-fast) var(--ease-ios-fluid),
     border-color var(--dur-fast) var(--ease-standard),
     background-color var(--dur-fast) var(--ease-standard);
 }
@@ -6111,11 +6109,7 @@ body.is-memory-mode #appHeader #syncStatusPillBtn[aria-expanded="true"] {
 }
 #travelModeIndicator.is-liquid-moving,
 #mobileTravelModeIndicator.is-liquid-moving {
-  z-index: 1;
-}
-#travelModeIndicator > .rb-lens-glass,
-#mobileTravelModeIndicator > .rb-lens-glass {
-  transition-property: background-color, border-color, box-shadow;
+  z-index: 3;
 }
 
 #appHeader #headerDateModule {
@@ -6743,4 +6737,116 @@ body.is-memory-mode #lgScrubPickerPopover #lgScrubHighlightPill.lg-scrub-pill {
   .rb-role-nav-thumb::after {
     transition-duration: 150ms !important;
   }
+}
+
+/* ============================================================
+   V74：極速匯入琉璃卡 — 重複分享自動投票狀態列與翡翠綠徽章
+   ============================================================ */
+.rb-tint-mint {
+  background: var(--tint-mint-bg) !important;
+  color: var(--tint-mint-ink) !important;
+  border: 1px solid var(--tint-mint-border) !important;
+  box-shadow: var(--tint-mint-shadow) !important;
+}
+.rb-qi-vote-row {
+  margin: 4px 16px 6px;
+  min-height: 36px;
+  padding: 0 12px;
+  border-radius: 12px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  background: var(--lg-quiet-bg);
+  border: 1px solid var(--lg-quiet-border);
+  box-shadow: var(--lg-quiet-shadow);
+  color: var(--ink-l2);
+  font-size: 12.5px;
+  font-weight: 600;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+.rb-qi-vote-row.is-voted {
+  background: var(--lg-tinted-coral-bg);
+  border-color: var(--lg-tinted-coral-border);
+  color: var(--tint-coral-ink);
+  box-shadow: var(--lg-tinted-coral-shadow);
+}
+.rb-qi-vote-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  color: var(--ink-l4);
+}
+.rb-qi-vote-row.is-voted .rb-qi-vote-icon {
+  color: var(--accent-primary);
+}
+.rb-qi-vote-text {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.rb-qi-vote-count {
+  flex-shrink: 0;
+  font-size: 11.5px;
+  font-weight: 700;
+  color: var(--ink-l3);
+}
+.rb-qi-vote-row.is-voted .rb-qi-vote-count {
+  color: var(--tint-coral-ink);
+}
+body.is-memory-mode .rb-qi-vote-row.is-voted {
+  background: var(--lg-tinted-coral-bg);
+  border-color: var(--lg-tinted-coral-border);
+  color: var(--tint-coral-ink);
+}
+
+/* ============================================================
+   V75：效能瘦身與零 CLS 護欄
+   - 卡片雙行副標預留高度防背景補抓推擠
+   - 保守動態化非手勢／隱藏元素之 will-change，釋放行動端高 DPR GPU 顯存
+   ============================================================ */
+.rb-card-meta-wrap {
+  min-height: 36px;
+}
+.rb-card-meta {
+  min-height: 17px;
+}
+#dateHoursStatusBtn {
+  min-width: 78px;
+}
+#roleSwitcherPillBtn {
+  min-width: 72px;
+}
+
+/* 僅收斂靜止／隱藏與非即時手勢圖層之 will-change（保留 #spotListSection、.is-dock-morphing 與 #mobileSheetFloatHeader 核心手勢層） */
+#previewSection .rb-map-canvas-stage,
+#headerDynamicTitle,
+#headerDepthFrost,
+.detail-carousel-card::before,
+#lgScrubPickerPopover:not(.is-open),
+#lgScrubPickerPopover:not(.is-open) #lgScrubHighlightPill,
+#spotActionMenuPopover:not(.is-open),
+#sortStageAmbientVeil:not(.is-visible),
+#sortTrayBackdrop:not(.is-visible):not(.is-exiting),
+#roleSwitcherPopover:not(.is-open) .rb-role-nav-thumb,
+#statusMicroPill:not(.is-visible),
+#statusMicroPill:not(.is-visible) .lg-island-progress,
+.rb-segmented-pill:not(.is-liquid-moving),
+.rb-ios-thumb:not(.is-liquid-moving) > .rb-lens-glass,
+#mobileExpandedSegmented #mobileExpandedTabIndicator:not(.is-liquid-moving) > .rb-lens-glass {
+  will-change: auto !important;
+}
+body:not(.is-quick-import-open) #shareQuickImportPanel.rb-quick-import-panel {
+  will-change: auto !important;
+}
+body.is-quick-import-open #shareQuickImportPanel.rb-quick-import-panel,
+#lgScrubPickerPopover.is-open,
+#spotActionMenuPopover.is-open,
+#statusMicroPill.is-visible {
+  will-change: transform, opacity;
+}
+.rb-segmented-pill.is-liquid-moving,
+.rb-ios-thumb.is-liquid-moving > .rb-lens-glass,
+#mobileExpandedSegmented #mobileExpandedTabIndicator.is-liquid-moving > .rb-lens-glass {
+  will-change: transform;
 }

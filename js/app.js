@@ -300,7 +300,10 @@ function updateMobileSheetSummary() {
   if (tabCountEl) tabCountEl.textContent = String(totalCount);
 
   const navBtn = document.getElementById('mobilePrimaryNavBtn');
-  if (navBtn) navBtn.disabled = includedCount === 0;
+  if (navBtn) navBtn.disabled = totalCount === 0;
+  if (typeof syncPrimaryNavActionUI === 'function') {
+    syncPrimaryNavActionUI();
+  }
 
   const countEl = document.getElementById('mobileSheetSpotCount');
   const summaryEl = document.getElementById('mobileSheetSummaryText');
@@ -2359,6 +2362,66 @@ function updateMobileSheetSummary() {
       }
     }
 
+    function syncPrimaryNavActionUI() {
+      const spots = Array.isArray(state.spots) ? state.spots.filter(Boolean) : [];
+      const totalCount = spots.length;
+      const includedCount = spots.filter(s => s.checked).length;
+      const isBrowseAll = includedCount === 0 && totalCount > 0;
+      const activeProvider = getNavProvider();
+      const isApple = activeProvider === 'apple';
+      const chosen = hasChosenNavProvider();
+
+      const navBtn = document.getElementById('mobilePrimaryNavBtn');
+      const dockLbl = document.getElementById('mobileDockNavLabel');
+      const desktopLbl = document.getElementById('desktopChainedRouteLabel');
+      const desktopShortLbl = document.getElementById('desktopChainedRouteShortLabel');
+
+      if (navBtn) {
+        navBtn.disabled = totalCount === 0;
+        navBtn.dataset.navMode = isBrowseAll ? (totalCount === 1 ? 'browse-one' : 'browse-all') : 'navigate';
+        if (isBrowseAll && totalCount === 1) {
+          navBtn.setAttribute('aria-label', '查看地點');
+          navBtn.title = '在預設地圖查看此地點';
+        } else if (isBrowseAll) {
+          navBtn.setAttribute('aria-label', `查看全部 (${totalCount})`);
+          navBtn.title = '依順路順序在預設地圖查看全部地點';
+        } else {
+          navBtn.setAttribute('aria-label', '開始導航');
+          navBtn.title = '開啟多點導航路線';
+        }
+      }
+
+      if (dockLbl) {
+        if (isBrowseAll) {
+          dockLbl.textContent = totalCount === 1 ? '查看地點' : `查看全部 (${totalCount})`;
+        } else {
+          dockLbl.textContent = chosen
+            ? (isApple ? 'Apple 導航' : 'Google 導航')
+            : '開始導航';
+        }
+      }
+
+      if (desktopLbl) {
+        if (isBrowseAll && totalCount === 1) {
+          desktopLbl.textContent = isApple ? '在 Apple 地圖查看地點' : '在 Google 地圖查看地點';
+        } else if (isBrowseAll) {
+          desktopLbl.textContent = isApple
+            ? `依順路在 Apple 地圖查看全部 (${totalCount})`
+            : `依順路在 Google 地圖查看全部 (${totalCount})`;
+        } else {
+          desktopLbl.textContent = isApple ? '一鍵開啟 Apple 地圖多點串聯路線' : '一鍵開啟 Google 地圖多點串聯路線';
+        }
+      }
+
+      if (desktopShortLbl) {
+        if (isBrowseAll) {
+          desktopShortLbl.textContent = totalCount === 1 ? '查看地點' : `查看全部 (${totalCount})`;
+        } else {
+          desktopShortLbl.textContent = isApple ? 'Apple 路線導航' : 'Google 路線導航';
+        }
+      }
+    }
+
     function syncNavProviderUI(options) {
       const opts = options || {};
       const activeProvider = getNavProvider();
@@ -2374,15 +2437,6 @@ function updateMobileSheetSummary() {
       });
       syncSegmentedIndicator('navProviderSegmented', 'navProviderIndicator', activeDesktopBtn);
 
-      const desktopLbl = document.getElementById('desktopChainedRouteLabel');
-      const desktopShortLbl = document.getElementById('desktopChainedRouteShortLabel');
-      const dockLbl = document.getElementById('mobileDockNavLabel');
-      if (desktopLbl) {
-        desktopLbl.textContent = isApple ? '一鍵開啟 Apple 地圖多點串聯路線' : '一鍵開啟 Google 地圖多點串聯路線';
-      }
-      if (desktopShortLbl) {
-        desktopShortLbl.textContent = isApple ? 'Apple 路線導航' : 'Google 路線導航';
-      }
       const chosen = hasChosenNavProvider();
       const roleNavHint = document.getElementById('roleNavStatusHint');
       if (roleNavHint) {
@@ -2393,11 +2447,7 @@ function updateMobileSheetSummary() {
         btn.classList.toggle('is-active', match);
         btn.setAttribute('aria-pressed', match ? 'true' : 'false');
       });
-      if (dockLbl) {
-        dockLbl.textContent = chosen
-          ? (isApple ? 'Apple 導航' : 'Google 導航')
-          : '開始導航';
-      }
+      syncPrimaryNavActionUI();
       if (!opts.skipSlider) {
         syncRoleNavSlider(false);
       }
@@ -5284,12 +5334,41 @@ function updateMobileSheetSummary() {
       return true;
     }
 
+    const APP_BOOT_PERF_TS = (typeof performance !== 'undefined' && performance.now) ? performance.now() : 0;
+    const BG_ENRICH_BOOT_DELAY_MS = 1400;
+    let hoursBootDelayTimer = null;
+
+    function prioritizeBgTaskQueue(queue) {
+      if (!Array.isArray(queue) || queue.length <= 1) return;
+      const byId = new Map((Array.isArray(state.spots) ? state.spots : []).map(s => [s && s.id, s]));
+      queue.sort((aId, bId) => {
+        const aSel = aId === state.selectedId ? 1 : 0;
+        const bSel = bId === state.selectedId ? 1 : 0;
+        if (aSel !== bSel) return bSel - aSel;
+        const aChk = byId.get(aId)?.checked ? 1 : 0;
+        const bChk = byId.get(bId)?.checked ? 1 : 0;
+        return bChk - aChk;
+      });
+    }
+
     function processHoursQueue() {
+      const elapsed = ((typeof performance !== 'undefined' && performance.now) ? performance.now() : BG_ENRICH_BOOT_DELAY_MS) - APP_BOOT_PERF_TS;
+      if (elapsed < BG_ENRICH_BOOT_DELAY_MS) {
+        if (!hoursBootDelayTimer) {
+          hoursBootDelayTimer = setTimeout(() => {
+            hoursBootDelayTimer = null;
+            prioritizeBgTaskQueue(hoursTaskQueue);
+            processHoursQueue();
+          }, Math.max(80, Math.ceil(BG_ENRICH_BOOT_DELAY_MS - elapsed)));
+        }
+        return;
+      }
       while (activeHoursWorkers < MAX_HOURS_WORKERS && hoursTaskQueue.length > 0) {
         const spotId = hoursTaskQueue.shift();
         activeHoursWorkers++;
         (async () => {
           let scheduledRetry = false;
+          let didMutateSpot = false;
           const retryLater = () => {
             if (scheduleBgRetry(
               spotId,
@@ -5328,7 +5407,10 @@ function updateMobileSheetSummary() {
               if (found.resolvedByWorker && !liveSpot.metaFetchedAt) {
                 liveSpot.metaFetchedAt = Date.now();
               }
-              if (changed || found.resolvedByWorker) {
+              if (changed) {
+                didMutateSpot = true;
+                saveState();
+              } else if (found.resolvedByWorker) {
                 saveState();
               }
             }
@@ -5340,7 +5422,9 @@ function updateMobileSheetSummary() {
               hoursAttemptedIds.add(spotId);
             }
             activeHoursWorkers--;
-            scheduleIdleRenderAll();
+            if (didMutateSpot) {
+              scheduleIdleRenderAll({ batched: hoursTaskQueue.length > 0 || activeHoursWorkers > 0 });
+            }
             processHoursQueue();
           }
         })();
@@ -5565,26 +5649,19 @@ function updateMobileSheetSummary() {
       return total;
     }
 
-    // 一鍵順路排程：鎖定第 1 個已勾選且有座標的站點為起點，使用最近鄰＋2-opt 優化最短路線
-    function optimizeRouteOrder() {
-      if (isMemoryReadOnly()) return;
-      const checkedIndices = [];
-      state.spots.forEach((s, idx) => {
-        if (s.checked) checkedIndices.push(idx);
-      });
-
-      if (checkedIndices.length < 3) {
-        showStatusPill('需至少勾選 3 個約會地點才能自動順路排程喔！');
-        return;
-      }
-
-      const checkedSpots = checkedIndices.map(i => state.spots[i]);
-      const withCoords = checkedSpots.filter(s => Boolean(parseCoordPair(s.coords)));
-      const withoutCoords = checkedSpots.filter(s => !parseCoordPair(s.coords));
-
+    // 純函式順路排序：鎖定第 1 個有座標站點為起點，採最近鄰＋2-opt 優化最短動線（不改動原陣列）
+    function computeOptimalSpotOrder(spots) {
+      const list = Array.isArray(spots) ? spots.filter(Boolean) : [];
+      const withCoords = list.filter(s => Boolean(parseCoordPair(s.coords)));
+      const withoutCoords = list.filter(s => !parseCoordPair(s.coords));
       if (withCoords.length < 3) {
-        showStatusPill('目前已完成定位的勾選站點少於 3 站，請稍候定位完成再試！');
-        return;
+        const d = withCoords.length >= 2 ? computePathDistanceKm(withCoords) : 0;
+        return {
+          ordered: [...withCoords, ...withoutCoords],
+          withCoordsCount: withCoords.length,
+          beforeDist: d,
+          afterDist: d
+        };
       }
 
       const beforeDist = computePathDistanceKm(withCoords);
@@ -5628,7 +5705,36 @@ function updateMobileSheetSummary() {
       }
 
       const afterDist = computePathDistanceKm(route);
-      const finalCheckedOrder = [...route, ...withoutCoords];
+      return {
+        ordered: [...route, ...withoutCoords],
+        withCoordsCount: withCoords.length,
+        beforeDist,
+        afterDist
+      };
+    }
+
+    // 一鍵順路排程：鎖定第 1 個已勾選且有座標的站點為起點，使用最近鄰＋2-opt 優化最短路線
+    function optimizeRouteOrder() {
+      if (isMemoryReadOnly()) return;
+      const checkedIndices = [];
+      state.spots.forEach((s, idx) => {
+        if (s.checked) checkedIndices.push(idx);
+      });
+
+      if (checkedIndices.length < 3) {
+        showStatusPill('需至少勾選 3 個約會地點才能自動順路排程喔！');
+        return;
+      }
+
+      const checkedSpots = checkedIndices.map(i => state.spots[i]);
+      const opt = computeOptimalSpotOrder(checkedSpots);
+
+      if (opt.withCoordsCount < 3) {
+        showStatusPill('目前已完成定位的勾選站點少於 3 站，請稍候定位完成再試！');
+        return;
+      }
+
+      const finalCheckedOrder = opt.ordered;
       const isSameOrder = finalCheckedOrder.every((s, idx) => s.id === checkedSpots[idx].id);
 
       if (isSameOrder) {
@@ -5642,7 +5748,7 @@ function updateMobileSheetSummary() {
         state.spots[slotIdx] = finalCheckedOrder[i];
       });
 
-      const savedKm = Math.max(0, (beforeDist - afterDist) * 1.28);
+      const savedKm = Math.max(0, (opt.beforeDist - opt.afterDist) * 1.28);
       const undoMsg = savedKm >= 0.1
         ? `已順路排程 · 省 ${savedKm.toFixed(1)} km`
         : '已依動線排程';
@@ -6457,9 +6563,21 @@ function updateMobileSheetSummary() {
     const geocodeBgRetryCount = new Map();
     const geocodeQueue = [];
     let isGeocodingWorkerRunning = false;
+    let geocodeBootDelayTimer = null;
 
     async function processGeocodeQueue() {
       if (isGeocodingWorkerRunning) return;
+      const elapsed = ((typeof performance !== 'undefined' && performance.now) ? performance.now() : BG_ENRICH_BOOT_DELAY_MS) - APP_BOOT_PERF_TS;
+      if (elapsed < BG_ENRICH_BOOT_DELAY_MS) {
+        if (!geocodeBootDelayTimer) {
+          geocodeBootDelayTimer = setTimeout(() => {
+            geocodeBootDelayTimer = null;
+            prioritizeBgTaskQueue(geocodeQueue);
+            processGeocodeQueue();
+          }, Math.max(80, Math.ceil(BG_ENRICH_BOOT_DELAY_MS - elapsed)));
+        }
+        return;
+      }
       isGeocodingWorkerRunning = true;
 
       while (geocodeQueue.length > 0) {
@@ -6471,6 +6589,7 @@ function updateMobileSheetSummary() {
           continue;
         }
         let scheduledRetry = false;
+        let didMutateSpot = false;
         const retryLater = () => {
           if (scheduleBgRetry(
             spotId,
@@ -6583,8 +6702,13 @@ function updateMobileSheetSummary() {
                   hoursAttemptedIds.delete(spotId);
                 }
               }
-              if (changed) saveState();
+              if (changed) {
+                didMutateSpot = true;
+                saveState();
+              }
             }
+          } else {
+            didMutateSpot = true;
           }
 
           // 若因暫時性網路異常仍未定位，3.5 秒後自動重試 1 次，避免單次失敗永久鎖死
@@ -6598,7 +6722,9 @@ function updateMobileSheetSummary() {
           if (!scheduledRetry) {
             geocodeAttemptedIds.add(spotId);
           }
-          scheduleIdleRenderAll();
+          if (didMutateSpot) {
+            scheduleIdleRenderAll({ batched: geocodeQueue.length > 0 });
+          }
         }
       }
 
@@ -7426,9 +7552,27 @@ function updateMobileSheetSummary() {
     let pendingIdleRenderAll = false;
     let idleRenderFlushRegistered = false;
     let idleRenderTimer = null;
+    let idleRenderIdleHandle = 0;
+    let lastUserScrollActivityTs = 0;
+    let scrollGuardBound = false;
 
-    // 背景資料更新專用合併渲染器：嚴守 isMotionBusy() 鎖，絕不在抽屜拖曳、彈簧飛行或彈窗退場途中重寫 DOM
-    function scheduleIdleRenderAll() {
+    function bindIdleRenderScrollGuard() {
+      if (scrollGuardBound) return;
+      scrollGuardBound = true;
+      const markScroll = () => { lastUserScrollActivityTs = performance.now(); };
+      window.addEventListener('scroll', markScroll, { passive: true, capture: true });
+    }
+
+    function isRecentUserScrolling() {
+      return lastUserScrollActivityTs > 0 && (performance.now() - lastUserScrollActivityTs) < 260;
+    }
+
+    // 背景資料更新專用合併渲染器：嚴守 isMotionBusy() 與捲動停穩鎖，批次合併背景補抓重繪
+    function scheduleIdleRenderAll(options) {
+      bindIdleRenderScrollGuard();
+      const opts = options || {};
+      const delayMs = opts.batched ? 520 : 120;
+
       if (isMotionBusy() || isReorderLocked()) {
         pendingIdleRenderAll = true;
         if (!idleRenderFlushRegistered) {
@@ -7436,28 +7580,47 @@ function updateMobileSheetSummary() {
           onMotionIdle(() => {
             if (!pendingIdleRenderAll || isReorderLocked()) return;
             pendingIdleRenderAll = false;
-            if (idleRenderTimer) clearTimeout(idleRenderTimer);
-            idleRenderTimer = setTimeout(() => {
-              idleRenderTimer = null;
-              if (isMotionBusy() || isReorderLocked()) {
-                pendingIdleRenderAll = true;
-                return;
-              }
-              renderAll();
-            }, 48);
+            scheduleIdleRenderAll({ batched: false });
           });
         }
         return;
       }
-      if (idleRenderTimer) return;
-      idleRenderTimer = setTimeout(() => {
-        idleRenderTimer = null;
-        if (isMotionBusy() || isReorderLocked()) {
-          scheduleIdleRenderAll();
+
+      if (idleRenderTimer) {
+        if (!opts.batched) {
+          clearTimeout(idleRenderTimer);
+          idleRenderTimer = null;
+        } else {
           return;
         }
-        renderAll();
-      }, 64);
+      }
+
+      const runWhenSafe = () => {
+        if (isMotionBusy() || isReorderLocked() || isRecentUserScrolling()) {
+          idleRenderTimer = setTimeout(runWhenSafe, 180);
+          return;
+        }
+        if (typeof window.requestIdleCallback === 'function') {
+          if (idleRenderIdleHandle) {
+            try { window.cancelIdleCallback(idleRenderIdleHandle); } catch {}
+          }
+          idleRenderIdleHandle = window.requestIdleCallback(() => {
+            idleRenderIdleHandle = 0;
+            if (isMotionBusy() || isReorderLocked() || isRecentUserScrolling()) {
+              idleRenderTimer = setTimeout(runWhenSafe, 180);
+              return;
+            }
+            renderAll();
+          }, { timeout: 320 });
+        } else {
+          renderAll();
+        }
+      };
+
+      idleRenderTimer = setTimeout(() => {
+        idleRenderTimer = null;
+        runWhenSafe();
+      }, delayMs);
     }
 
     function renderAll() {
@@ -9028,9 +9191,58 @@ function updateMobileSheetSummary() {
       return gmapInstance;
     }
 
+    let leafletLoadPromise = null;
+
+    // 僅於 Google Maps 異常降級時按需動態載入 Leaflet 1.9.4（避免首屏同步阻塞）
+    function loadLeafletAssetsOnDemand() {
+      if (typeof L !== 'undefined') return Promise.resolve(true);
+      if (leafletLoadPromise) return leafletLoadPromise;
+      leafletLoadPromise = new Promise((resolve) => {
+        if (!document.querySelector('link[data-leaflet-css]')) {
+          const css = document.createElement('link');
+          css.rel = 'stylesheet';
+          css.dataset.leafletCss = '1';
+          css.href = 'https://unpkg.com/leaflet@1.9.4/dist/leaflet.css';
+          css.integrity = 'sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=';
+          css.crossOrigin = 'anonymous';
+          css.referrerPolicy = 'no-referrer';
+          document.head.appendChild(css);
+        }
+        const existing = document.querySelector('script[data-leaflet-js]');
+        if (existing) {
+          existing.addEventListener('load', () => resolve(typeof L !== 'undefined'), { once: true });
+          existing.addEventListener('error', () => resolve(false), { once: true });
+          return;
+        }
+        const script = document.createElement('script');
+        script.dataset.leafletJs = '1';
+        script.src = 'https://unpkg.com/leaflet@1.9.4/dist/leaflet.js';
+        script.integrity = 'sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=';
+        script.crossOrigin = 'anonymous';
+        script.referrerPolicy = 'no-referrer';
+        script.async = true;
+        script.onload = () => {
+          resolve(typeof L !== 'undefined');
+          if (typeof L !== 'undefined' && typeof renderInteractiveMap === 'function') {
+            renderInteractiveMap();
+          }
+        };
+        script.onerror = () => {
+          leafletLoadPromise = null;
+          resolve(false);
+        };
+        document.head.appendChild(script);
+      });
+      return leafletLoadPromise;
+    }
+
     function ensureLeafletMap() {
       const container = document.getElementById('interactiveMap');
-      if (!container || typeof L === 'undefined') return null;
+      if (!container) return null;
+      if (typeof L === 'undefined') {
+        loadLeafletAssetsOnDemand();
+        return null;
+      }
       if (!mapInstance) {
         mapInstance = L.map(container, {
           zoomControl: false,
@@ -10060,6 +10272,71 @@ function updateMobileSheetSummary() {
       );
     }
 
+    // 冪等設定目前角色對指定地點的「想去」投票狀態（供重複分享自動投票與收回投票共用，絕不誤取消）
+    function setSpotVoteForCurrentRole(id, shouldVote, options) {
+      const opts = options || {};
+      if (isMemoryReadOnly()) {
+        return { ok: false, reason: 'readonly', changed: false, alreadyVoted: false, spot: null };
+      }
+      const spot = state.spots.find(s => s && s.id === id);
+      if (!spot) {
+        return { ok: false, reason: 'not-found', changed: false, alreadyVoted: false, spot: null };
+      }
+
+      const myRoleId = getActiveRoleId();
+      const myName = getActiveRoleName();
+
+      if (!spot.voters || typeof spot.voters !== 'object' || Array.isArray(spot.voters)) {
+        spot.voters = {};
+        if (typeof spot.votes === 'number' && spot.votes > 0) {
+          for (let i = 0; i < spot.votes; i++) {
+            spot.voters[`legacy_${i}`] = '早期旅伴';
+          }
+        }
+      }
+
+      const matchingLegacyKeys = Object.entries(spot.voters)
+        .filter(([k, v]) => k !== 'p1' && k !== 'p2' && String(v || '').trim() === myName)
+        .map(([k]) => k);
+      const alreadyVoted = Boolean(spot.voters[myRoleId]) || matchingLegacyKeys.length > 0;
+      matchingLegacyKeys.forEach((k) => { delete spot.voters[k]; });
+
+      const wantVote = Boolean(shouldVote);
+      if (wantVote && alreadyVoted) {
+        spot.voters[myRoleId] = myName;
+        return { ok: true, reason: 'already-voted', changed: false, alreadyVoted: true, spot };
+      }
+      if (!wantVote && !alreadyVoted) {
+        return { ok: true, reason: 'not-voted', changed: false, alreadyVoted: false, spot };
+      }
+
+      if (wantVote) {
+        spot.voters[myRoleId] = myName;
+      } else {
+        delete spot.voters[myRoleId];
+      }
+
+      const updatedInfo = getSpotVoteInfo(spot);
+      spot.votes = updatedInfo.count;
+      if (wantVote) {
+        spot.lastVotedAt = Date.now();
+      } else if (spot.votes === 0) {
+        spot.lastVotedAt = 0;
+      }
+      delete spot.votedByMe;
+      if (wantVote) recordLocalActor('vote-spot', spot);
+
+      if (opts.fromQuickImport) {
+        deferMapPanForModalClose = true;
+        renderAll();
+        deferMapPanForModalClose = false;
+      } else {
+        renderAll();
+      }
+      saveState();
+      return { ok: true, reason: wantVote ? 'voted' : 'retracted', changed: true, alreadyVoted: false, spot };
+    }
+
     function toggleVote(id) {
       if (isMemoryReadOnly()) {
         triggerHaptic('warning');
@@ -10357,7 +10634,24 @@ function updateMobileSheetSummary() {
 
     function setTravelMode(mode) {
       if (!['transit', 'walking', 'driving'].includes(mode)) return;
-      if (state.travelMode !== mode) triggerHaptic('tick');
+      const prevMode = state.travelMode;
+      if (prevMode !== mode) {
+        triggerHaptic('tick');
+        // 若抽屜展開後尚未量測過交通方式滑塊起點，先同步對齊舊按鈕位置再切入滑動動畫
+        [
+          { indId: 'mobileTravelModeIndicator', sel: `.mobile-mode-btn[data-mobile-mode="${prevMode}"]` },
+          { indId: 'travelModeIndicator', sel: `.mode-btn[data-mode="${prevMode}"]` }
+        ].forEach(({ indId, sel }) => {
+          const ind = document.getElementById(indId);
+          const prevBtn = document.querySelector(sel);
+          if (ind && prevBtn && ind.dataset.lastLeft === undefined && prevBtn.offsetWidth > 0) {
+            ind.dataset.lastLeft = String(prevBtn.offsetLeft);
+            ind.style.width = `${prevBtn.offsetWidth}px`;
+            ind.style.transform = `translate3d(${prevBtn.offsetLeft}px, 0, 0)`;
+            ind.style.opacity = '1';
+          }
+        });
+      }
       state.travelMode = mode;
       saveState();
       renderAll();
@@ -10386,10 +10680,11 @@ function updateMobileSheetSummary() {
     }
 
     function openChainedRoute() {
-      const checked = state.spots.filter(s => s.checked);
-      if (checked.length === 0) {
+      const allSpots = (Array.isArray(state.spots) ? state.spots : []).filter(Boolean);
+      const checked = allSpots.filter(s => s.checked);
+      if (allSpots.length === 0) {
         triggerHaptic('warning');
-        showStatusPill('請先勾選至少 1 個約會地點再開始導航喔！');
+        showStatusPill('目前尚無地點，請先新增地點');
         return;
       }
       triggerHaptic('tap');
@@ -10399,26 +10694,60 @@ function updateMobileSheetSummary() {
       }
       const provider = getNavProvider();
       const openUrl = (url) => window.open(url, '_blank', 'noopener,noreferrer');
+      const isBrowseAll = checked.length === 0;
+
+      // 無納入地點且僅 1 個候選地點：直接開啟外部地圖單點詳情頁，方便查看照片與評論
+      if (isBrowseAll && allSpots.length === 1) {
+        const singleUrl = provider === 'apple'
+          ? buildAppleMapsSpotUrl(allSpots[0])
+          : buildGoogleMapsSpotUrl(allSpots[0]);
+        if (singleUrl && singleUrl !== '#') openUrl(singleUrl);
+        return;
+      }
+
+      // 無納入地點且有 2 站以上：依「順路排程」純計算排序（不寫回原清單）並套用外部地圖站點上限保護
+      let routeStops = checked;
+      if (isBrowseAll) {
+        const appleUnified = provider === 'apple' ? supportsAppleUnifiedUrls() : false;
+        const maxStops = provider === 'apple' ? (appleUnified ? 14 : 2) : 10;
+        let pool = allSpots;
+        if (allSpots.length > maxStops) {
+          pool = allSpots
+            .map((spot, idx) => ({
+              spot,
+              idx,
+              votes: getSpotVoteInfo(spot).count,
+              hasCoords: Boolean(parseCoordPair(spot.coords)) ? 1 : 0
+            }))
+            .sort((a, b) => (b.votes - a.votes) || (b.hasCoords - a.hasCoords) || (a.idx - b.idx))
+            .slice(0, maxStops)
+            .map((item) => item.spot);
+          if (provider !== 'apple' || appleUnified) {
+            showStatusPill(`已依順路帶入前 ${maxStops} 個地點`, 2600);
+          }
+        }
+        routeStops = computeOptimalSpotOrder(pool).ordered;
+      }
 
       if (provider === 'apple') {
         const unified = supportsAppleUnifiedUrls();
-        const url = buildAppleMapsRouteUrl(checked, state.travelMode, unified);
+        const url = buildAppleMapsRouteUrl(routeStops, state.travelMode, unified);
         if (!url) return;
-        if (checked.length > 2 && !unified) {
+        if (routeStops.length > 2 && !unified) {
           showStatusPill('偵測到舊版系統，已開啟起終點導航；升級 iOS 18.4+ 可支援多停靠點', 4200);
         }
         openUrl(url);
         return;
       }
 
-      if (checked.length === 1) {
-        const destination = encodeURIComponent(formatSpotForDirectionsParam(checked[0]));
+      if (routeStops.length === 1) {
+        const destination = encodeURIComponent(formatSpotForDirectionsParam(routeStops[0]));
         openUrl(`https://www.google.com/maps/dir/?api=1&destination=${destination}&travelmode=${encodeURIComponent(state.travelMode)}`);
         return;
       }
-      const origin = encodeURIComponent(formatSpotForDirectionsParam(checked[0]));
-      const destination = encodeURIComponent(formatSpotForDirectionsParam(checked[checked.length - 1]));
-      const waypoints = checked.slice(1, -1).map(s => encodeURIComponent(formatSpotForDirectionsParam(s))).join('|');
+      const origin = encodeURIComponent(formatSpotForDirectionsParam(routeStops[0]));
+      const destination = encodeURIComponent(formatSpotForDirectionsParam(routeStops[routeStops.length - 1]));
+      const waypoints = routeStops.slice(1, -1).map(s => encodeURIComponent(formatSpotForDirectionsParam(s))).join('|');
 
       let url = `https://www.google.com/maps/dir/?api=1&origin=${origin}&destination=${destination}&travelmode=${encodeURIComponent(state.travelMode)}`;
       if (waypoints) url += `&waypoints=${waypoints}`;
@@ -13024,7 +13353,9 @@ function updateMobileSheetSummary() {
       resolving: false,
       candidate: null,
       selectedCategory: DEFAULT_QUICK_IMPORT_CATEGORY,
-      duplicateSpot: null
+      duplicateSpot: null,
+      autoVotedSpotId: null,
+      autoVoteStatus: 'none'
     };
 
     function normalizeDuplicateQuerySearch(searchStr) {
@@ -13196,30 +13527,136 @@ function updateMobileSheetSummary() {
       updateQuickImportCategoryUI();
     }
 
+    function applyDuplicateShareAutoVote(dupSpot) {
+      if (!dupSpot || quickImportState.autoVoteStatus !== 'none') return;
+      if (isMemoryReadOnly()) {
+        quickImportState.autoVoteStatus = 'readonly';
+        quickImportState.autoVotedSpotId = null;
+        return;
+      }
+      // 先鎖狀態再寫入與重繪，避免 renderAll 觸發 refreshQuickImportDuplicateAndTitle 時重複執行
+      quickImportState.autoVoteStatus = 'pending';
+      const res = setSpotVoteForCurrentRole(dupSpot.id, true, { fromQuickImport: true });
+      if (res.ok && res.changed) {
+        quickImportState.autoVoteStatus = 'voted';
+        quickImportState.autoVotedSpotId = dupSpot.id;
+        triggerHaptic('damped');
+      } else if (res.ok && res.alreadyVoted) {
+        quickImportState.autoVoteStatus = 'already-voted';
+        quickImportState.autoVotedSpotId = null;
+        triggerHaptic('tick');
+      } else {
+        quickImportState.autoVoteStatus = 'readonly';
+        quickImportState.autoVotedSpotId = null;
+      }
+    }
+
+    function handleQuickImportSecondaryAction() {
+      if (quickImportState.active && quickImportState.autoVoteStatus === 'voted' && quickImportState.autoVotedSpotId) {
+        const res = setSpotVoteForCurrentRole(quickImportState.autoVotedSpotId, false, { fromQuickImport: true });
+        if (res.ok) {
+          quickImportState.autoVoteStatus = 'retracted';
+          quickImportState.autoVotedSpotId = null;
+          triggerHaptic('tick');
+          updateQuickImportConfirmButton();
+          return;
+        }
+      }
+      closeShareQuickImport();
+    }
+
     function updateQuickImportConfirmButton() {
       const btn = document.getElementById('qiConfirmBtn');
+      const cancelBtn = document.getElementById('qiCancelBtn');
       const dupBadge = document.getElementById('qiDuplicateBadge');
+      const dupBadgeIcon = document.getElementById('qiDuplicateBadgeIcon');
+      const dupBadgeText = document.getElementById('qiDuplicateBadgeText');
+      const catStrip = document.getElementById('qiCategoryStrip');
+      const voteRow = document.getElementById('qiVoteStatusRow');
+      const voteIcon = document.getElementById('qiVoteStatusIcon');
+      const voteText = document.getElementById('qiVoteStatusText');
+      const voteCountEl = document.getElementById('qiVoteStatusCount');
       if (!btn) return;
+
       if (quickImportState.resolving) {
         btn.disabled = true;
         btn.textContent = '解析中…';
+        if (cancelBtn) cancelBtn.textContent = '取消';
         if (dupBadge) dupBadge.classList.add('hidden');
+        if (catStrip) catStrip.classList.remove('hidden');
+        if (voteRow) voteRow.classList.add('hidden');
         return;
       }
+
       btn.disabled = !quickImportState.candidate;
-      if (quickImportState.duplicateSpot) {
-        if (dupBadge) dupBadge.classList.remove('hidden');
-        btn.textContent = '直接查看';
+      const dupSpot = quickImportState.duplicateSpot
+        ? (state.spots.find((s) => s && s.id === quickImportState.duplicateSpot.id) || quickImportState.duplicateSpot)
+        : null;
+
+      if (dupSpot) {
+        quickImportState.duplicateSpot = dupSpot;
+        const voteStatus = quickImportState.autoVoteStatus;
+        const voteInfo = getSpotVoteInfo(dupSpot);
+        const isMintTone = voteStatus === 'voted' || voteStatus === 'already-voted';
+
+        if (dupBadge) {
+          dupBadge.classList.remove('hidden', 'rb-tint-amber', 'rb-tint-mint');
+          dupBadge.classList.add(isMintTone ? 'rb-tint-mint' : 'rb-tint-amber');
+        }
+        if (dupBadgeIcon) {
+          dupBadgeIcon.innerHTML = renderIcon(isMintTone ? 'check' : 'info-circle', 'w-3 h-3 shrink-0');
+        }
+        if (dupBadgeText) {
+          if (voteStatus === 'voted') dupBadgeText.textContent = '已投「想去」';
+          else if (voteStatus === 'already-voted') dupBadgeText.textContent = '已投過「想去」';
+          else if (voteStatus === 'retracted') dupBadgeText.textContent = '已收回投票';
+          else dupBadgeText.textContent = '行程中已有此站';
+        }
+
+        if (catStrip) catStrip.classList.add('hidden');
+        if (voteRow) {
+          voteRow.classList.remove('hidden', 'is-voted');
+          if (voteInfo.hasVoted) voteRow.classList.add('is-voted');
+        }
+        if (voteIcon) {
+          voteIcon.innerHTML = renderIcon(voteInfo.hasVoted ? 'heart-filled' : 'heart', 'w-3.5 h-3.5 shrink-0');
+        }
+        if (voteText) {
+          const names = Array.isArray(voteInfo.voterNames) ? voteInfo.voterNames.filter(Boolean) : [];
+          if (names.length > 0) {
+            voteText.textContent = `${names.join('、')} 想去`;
+          } else {
+            voteText.textContent = '目前尚無人投「想去」';
+          }
+        }
+        if (voteCountEl) {
+          voteCountEl.textContent = `${voteInfo.count} 票`;
+        }
+
+        if (cancelBtn) {
+          cancelBtn.textContent = voteStatus === 'voted' ? '收回投票' : '關閉';
+        }
+        btn.textContent = '查看地點';
       } else {
-        if (dupBadge) dupBadge.classList.add('hidden');
+        if (dupBadge) {
+          dupBadge.classList.add('hidden');
+          dupBadge.classList.remove('rb-tint-mint');
+          dupBadge.classList.add('rb-tint-amber');
+        }
+        if (catStrip) catStrip.classList.remove('hidden');
+        if (voteRow) voteRow.classList.add('hidden');
+        if (cancelBtn) cancelBtn.textContent = '取消';
         btn.textContent = `加入《${getCurrentRoomName()}》`;
       }
     }
 
     function refreshQuickImportDuplicateAndTitle() {
       if (!quickImportState.active) return;
-      if (quickImportState.candidate) {
+      if (quickImportState.candidate && !quickImportState.resolving) {
         quickImportState.duplicateSpot = findDuplicateSpotInCurrentRoom(quickImportState.candidate);
+        if (quickImportState.duplicateSpot && quickImportState.autoVoteStatus === 'none') {
+          applyDuplicateShareAutoVote(quickImportState.duplicateSpot);
+        }
       }
       updateQuickImportConfirmButton();
     }
@@ -13259,6 +13696,8 @@ function updateMobileSheetSummary() {
       const panel = document.getElementById('shareQuickImportPanel');
       quickImportState.active = false;
       quickImportState.requestId++;
+      quickImportState.autoVotedSpotId = null;
+      quickImportState.autoVoteStatus = 'none';
       document.body.classList.remove('is-quick-import-open');
       if (!modal || !modal.classList.contains('is-open')) {
         if (typeof opts.onClosed === 'function') opts.onClosed();
@@ -13399,6 +13838,8 @@ function updateMobileSheetSummary() {
       quickImportState.resolving = true;
       quickImportState.candidate = null;
       quickImportState.duplicateSpot = null;
+      quickImportState.autoVotedSpotId = null;
+      quickImportState.autoVoteStatus = 'none';
       quickImportState.selectedCategory = DEFAULT_QUICK_IMPORT_CATEGORY;
 
       if (skel) skel.classList.remove('hidden');
@@ -13487,6 +13928,9 @@ function updateMobileSheetSummary() {
         quickImportState.candidate = candidate;
         quickImportState.selectedCategory = mapInferredCategoryToQuickChip(cleanName, categoryHint);
         quickImportState.duplicateSpot = findDuplicateSpotInCurrentRoom(candidate);
+        if (quickImportState.duplicateSpot) {
+          applyDuplicateShareAutoVote(quickImportState.duplicateSpot);
+        }
 
         renderQuickImportResolvedView(candidate, fallbackErrorMsg);
       }).catch(() => {
@@ -13512,6 +13956,9 @@ function updateMobileSheetSummary() {
         quickImportState.candidate = candidate;
         quickImportState.selectedCategory = mapInferredCategoryToQuickChip(fallbackName, '');
         quickImportState.duplicateSpot = findDuplicateSpotInCurrentRoom(candidate);
+        if (quickImportState.duplicateSpot) {
+          applyDuplicateShareAutoVote(quickImportState.duplicateSpot);
+        }
         renderQuickImportResolvedView(candidate, '目前無法連線雲端解析，仍可直接加入行程');
       });
     }
@@ -14113,6 +14560,7 @@ function updateMobileSheetSummary() {
       handleMobileSheetHeaderClick,
       handleMobileSheetScrimClick,
       handleMobileTabButtonClick,
+      handleQuickImportSecondaryAction,
       handleSaveSpot,
       handleSmartLocationInput,
       handleSmartLocationPaste,
