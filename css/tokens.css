@@ -6,87 +6,21 @@
    ============================================================ */
 
 :root {
-  color-scheme: light dark;
-  /* ============================================================
-     iOS 26 Liquid Glass v2 — 雙變體光學引擎（Clear vs Regular）
-     ============================================================ */
-  --lg-light-angle: 135deg;
+  /* 基礎冷珍珠空間色階 */
+  --lg-bg-sheet: rgba(229, 235, 243, 0.88);
+  --lg-bg-sheet-iso: rgba(229, 235, 243, 0.96);
+  --lg-shell-blur: blur(22px) saturate(180%);
 
-  /* Clear Variant：高通透浮空玻璃（僅用於直接漂浮在地圖上的小型控制島與膠囊） */
-  --lg-glass-clear-bg: linear-gradient(
-    155deg,
-    rgba(255, 255, 255, 0.64) 0%,
-    rgba(242, 247, 255, 0.48) 52%,
-    rgba(255, 255, 255, 0.56) 100%
-  );
-  --lg-glass-clear-blur: blur(16px) saturate(210%) brightness(1.06);
-  --lg-glass-clear-shadow:
-    0 0 0 0.5px rgba(15, 23, 42, 0.08),
-    0 10px 28px -8px rgba(15, 23, 42, 0.16),
-    0 2px 7px -1px rgba(15, 23, 42, 0.09),
-    inset 0 1px 0.5px rgba(255, 255, 255, 0.78),
-    inset 0 -0.5px 0 rgba(255, 255, 255, 0.38);
+  /* Level -1：內凹暗槽（Recessed Troughs） */
+  --lg-trough-bg: rgba(15, 23, 42, 0.055);
+  --lg-trough-border: rgba(15, 23, 42, 0.06);
+  --lg-trough-shadow:
+    inset 0 1.5px 3px rgba(15, 23, 42, 0.08),
+    inset 0 -1px 0 rgba(255, 255, 255, 0.72);
 
-  /* Regular Variant：可讀保護玻璃（用於承載清單／詳情／設定的抽屜、氣泡與彈窗） */
-  --lg-glass-regular-peek-bg: linear-gradient(
-    180deg,
-    rgba(246, 249, 254, 0.72) 0%,
-    rgba(235, 240, 248, 0.66) 100%
-  );
-  --lg-glass-regular-bg: linear-gradient(
-    180deg,
-    rgba(245, 248, 253, 0.80) 0%,
-    rgba(234, 240, 248, 0.76) 100%
-  );
-  --lg-glass-popover-bg: linear-gradient(
-    165deg,
-    rgba(250, 252, 255, 0.84) 0%,
-    rgba(240, 245, 252, 0.78) 100%
-  );
-  --lg-glass-regular-blur: blur(22px) saturate(195%) brightness(1.03);
-  --lg-glass-regular-shadow:
-    0 16px 42px -10px rgba(15, 23, 42, 0.16),
-    0 3px 10px -2px rgba(15, 23, 42, 0.07),
-    inset 0 1px 0.5px rgba(255, 255, 255, 0.84);
-
-  /* 360° 對角鏡面折射邊框（Specular Gradient Rim — 純 GPU mask-composite） */
-  --lg-specular-rim-clear: linear-gradient(
-    var(--lg-light-angle),
-    rgba(255, 255, 255, 0.96) 0%,
-    rgba(255, 255, 255, 0.32) 30%,
-    rgba(255, 255, 255, 0.08) 54%,
-    rgba(255, 255, 255, 0.36) 78%,
-    rgba(255, 255, 255, 0.82) 100%
-  );
-  --lg-specular-rim-regular: linear-gradient(
-    var(--lg-light-angle),
-    rgba(255, 255, 255, 0.92) 0%,
-    rgba(255, 255, 255, 0.28) 34%,
-    rgba(15, 23, 42, 0.06) 56%,
-    rgba(255, 255, 255, 0.24) 80%,
-    rgba(255, 255, 255, 0.72) 100%
-  );
-  --lg-specular-rim-dark: linear-gradient(
-    var(--lg-light-angle),
-    rgba(255, 255, 255, 0.36) 0%,
-    rgba(255, 255, 255, 0.10) 36%,
-    rgba(255, 255, 255, 0.03) 58%,
-    rgba(255, 255, 255, 0.22) 100%
-  );
-
-  /* 基礎冷珍珠空間色階（向後相容既有別名） */
-  --lg-bg-sheet: rgba(236, 241, 248, 0.76);
-  --lg-bg-sheet-iso: rgba(242, 246, 252, 0.82);
-  --lg-shell-blur: var(--lg-glass-regular-blur);
-
-  /* 輕量靜音底槽（去新擬態深凹陰影，改為乾淨半透明洗色） */
-  --lg-trough-bg: rgba(15, 23, 42, 0.048);
-  --lg-trough-border: rgba(15, 23, 42, 0.04);
-  --lg-trough-shadow: inset 0 0.5px 1px rgba(15, 23, 42, 0.045);
-
-  /* Level 0：安靜資訊面（無框平貼內容層） */
-  --lg-quiet-bg: rgba(255, 255, 255, 0.56);
-  --lg-quiet-border: rgba(15, 23, 42, 0.045);
+  /* Level 0：安靜資訊面（Quiet Plane — 絕不與按鈕搶立體感） */
+  --lg-quiet-bg: rgba(255, 255, 255, 0.54);
+  --lg-quiet-border: rgba(15, 23, 42, 0.06);
   --lg-quiet-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.65);
 
   /* 主題色與語意色 */
@@ -95,459 +29,114 @@
   --lg-obsidian-start: rgba(38, 45, 58, 0.88);
   --lg-obsidian-end: rgba(20, 25, 36, 0.92);
 
-  /* 統一動效曲線基準（Emil Design Eng / Apple Fluid + Baseline linear() 物理彈簧） */
+  /* 統一動效曲線基準（Emil Design Eng / Apple Fluid） */
   --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
   --ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
   --ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);
   --ease-spring-elastic: cubic-bezier(0.34, 1.42, 0.64, 1);
-  --ease-lg-spring: linear(0, 0.078 5.6%, 0.250 11.1%, 0.445 16.7%, 0.625 22.2%, 0.772 27.8%, 0.881 33.3%, 0.954 38.9%, 0.999 44.4%, 1.022 50.0%, 1.031 55.6%, 1.032 61.1%, 1.027 66.7%, 1.021 72.2%, 1.015 77.8%, 1.010 83.3%, 1.005 88.9%, 1.003 94.4%, 1);
-  --ease-lg-press-release: linear(0, 0.095 6.3%, 0.304 12.5%, 0.541 18.8%, 0.753 25.0%, 0.913 31.3%, 1.018 37.5%, 1.073 43.8%, 1.091 50.0%, 1.085 56.3%, 1.067 62.5%, 1.046 68.8%, 1.026 75.0%, 1.010 81.3%, 1.000 87.5%, 0.994 93.8%, 1);
-  /* iOS 26 .interactive() 觸控局部內發光色帶（自落指點輻射，純 GPU opacity 切換） */
-  --lg-touch-glow-light: radial-gradient(circle 88px at var(--lg-tx, 50%) var(--lg-ty, 50%), rgba(255, 255, 255, 0.76) 0%, rgba(255, 255, 255, 0.28) 44%, rgba(255, 255, 255, 0) 78%);
-  --lg-touch-glow-tinted: radial-gradient(circle 86px at var(--lg-tx, 50%) var(--lg-ty, 50%), rgba(255, 255, 255, 0.46) 0%, rgba(255, 255, 255, 0.16) 44%, rgba(255, 255, 255, 0) 78%);
   --lg-emerald: #10B981;
   --lg-amber: #F59E0B;
 
-  /* 歷史回憶暖香檳金主題預留變數 */
-  --lg-memory-tint: rgba(251, 244, 232, 0.84);
+  /* 歷史回憶暖香檳金主題預留變數（供 Round 3 切換 [data-theme="memory"]） */
+  --lg-memory-tint: rgba(251, 244, 232, 0.90);
   --lg-memory-accent: #C27B3B;
 
-  /* Level +1 / Tier 1：染色珊瑚紅玻璃 & 黑曜石主鈕（通透光感＋柔和焦散落地影） */
-  --lg-gem-bg: linear-gradient(155deg, rgba(248, 96, 115, 0.95) 0%, rgba(226, 61, 86, 0.96) 100%);
-  --lg-gem-border: rgba(255, 255, 255, 0.28);
+  /* Level +1 / Tier 1：寶石珊瑚紅與黑曜石主鈕變數（iOS 26 Specular Rim ＋ 克制雙層投影） */
+  --lg-gem-bg: linear-gradient(180deg, #F55B6E 0%, #E03D56 100%);
+  --lg-gem-border: rgba(255, 255, 255, 0.22);
   --lg-gem-shadow:
-    inset 0 1px 0.5px rgba(255, 255, 255, 0.42),
-    inset 0 -1px 0 rgba(136, 19, 55, 0.16),
-    0 2px 4px rgba(15, 23, 42, 0.08),
-    0 8px 20px -6px rgba(226, 61, 86, 0.30);
+    inset 0 1px 0 rgba(255, 255, 255, 0.34),
+    inset 0 -0.5px 0 rgba(136, 19, 55, 0.20),
+    0 1px 2px rgba(15, 23, 42, 0.10),
+    0 6px 16px -6px rgba(224, 61, 86, 0.24);
   --lg-gem-shadow-active:
-    inset 0 1px 0.5px rgba(255, 255, 255, 0.48),
-    0 3px 10px -2px rgba(226, 61, 86, 0.26);
+    inset 0 1px 0 rgba(255, 255, 255, 0.26),
+    0 1px 2px rgba(15, 23, 42, 0.12);
 
-  --lg-dark-bg: linear-gradient(155deg, rgba(32, 39, 51, 0.90) 0%, rgba(16, 21, 31, 0.94) 100%);
+  --lg-dark-bg: linear-gradient(180deg, rgba(36, 43, 55, 0.94) 0%, rgba(20, 25, 35, 0.97) 100%);
   --lg-dark-border: rgba(255, 255, 255, 0.18);
   --lg-dark-shadow:
-    inset 0 1px 0.5px rgba(255, 255, 255, 0.26),
-    inset 0 -0.5px 0 rgba(10, 14, 24, 0.34),
-    0 2px 4px rgba(15, 23, 42, 0.12),
-    0 8px 20px -6px rgba(15, 23, 42, 0.24);
+    inset 0 1px 0 rgba(255, 255, 255, 0.24),
+    inset 0 -0.5px 0 rgba(10, 14, 24, 0.36),
+    0 1px 2px rgba(15, 23, 42, 0.14),
+    0 6px 16px -6px rgba(15, 23, 42, 0.22);
   --lg-dark-shadow-active:
-    inset 0 1px 0.5px rgba(255, 255, 255, 0.28),
-    0 2px 6px rgba(15, 23, 42, 0.18);
+    inset 0 1px 0 rgba(255, 255, 255, 0.18),
+    0 1px 2px rgba(15, 23, 42, 0.16);
 
-  /* Level +1 / Tier 2：清透光感淺色主互動鍵（去厚重陶瓷硬框，改採輕盈髮絲邊與透白漸層） */
+  /* Level +1 / Tier 2：拋光瓷白水晶主互動鍵變數（明確實體冷灰輪廓邊＋頂緣高光＋接觸雙影，確保淺底清晰辨識） */
   --lg-light-primary-bg: linear-gradient(
-    160deg,
-    rgba(255, 255, 255, 0.92) 0%,
-    rgba(244, 247, 253, 0.84) 100%
+    180deg,
+    #FFFFFF 0%,
+    #F0F4FA 100%
   );
-  --lg-light-primary-border: rgba(15, 23, 42, 0.08);
+  --lg-light-primary-border: rgba(15, 23, 42, 0.14);
   --lg-light-primary-shadow:
-    inset 0 1px 0.5px rgba(255, 255, 255, 0.96),
-    inset 0 -0.5px 0 rgba(15, 23, 42, 0.03),
-    0 2px 4px rgba(15, 23, 42, 0.06),
-    0 6px 14px -4px rgba(15, 23, 42, 0.07);
+    inset 0 1px 0 rgba(255, 255, 255, 0.98),
+    inset 0 -1px 0 rgba(15, 23, 42, 0.045),
+    0 1px 2px rgba(15, 23, 42, 0.10),
+    0 4px 10px -2px rgba(15, 23, 42, 0.08);
   --lg-light-primary-shadow-active:
-    inset 0 1px 0.5px rgba(255, 255, 255, 0.96),
-    0 1px 3px rgba(15, 23, 42, 0.08);
+    inset 0 1px 0 rgba(255, 255, 255, 0.90),
+    0 1px 2px rgba(15, 23, 42, 0.12);
   --lg-light-primary-sheen: none;
 
-  /* 卡片／內容區專用次級按鈕（去陶瓷塊感，改採 iOS 26 柔和半透洗色膠囊） */
-  --lg-btn-surface-bg: rgba(15, 23, 42, 0.052);
-  --lg-btn-surface-bg-hover: rgba(15, 23, 42, 0.082);
-  --lg-btn-surface-border: rgba(15, 23, 42, 0.06);
-  --lg-btn-surface-shadow: inset 0 0.5px 0 rgba(255, 255, 255, 0.55);
-  --lg-btn-surface-shadow-active: inset 0 1px 2px rgba(15, 23, 42, 0.06);
-
-  /* Tier 2 語意清透染色琉璃態變數 */
-  --lg-tinted-coral-bg: linear-gradient(
-    160deg,
-    rgba(255, 241, 244, 0.92) 0%,
-    rgba(254, 226, 232, 0.84) 100%
+  /* 淺底／白卡內專用：iOS Cool Mist 淡冷霧次級按鈕變數（徹底消除白底白鍵隱形問題） */
+  --lg-btn-surface-bg: linear-gradient(
+    180deg,
+    rgba(235, 241, 249, 0.96) 0%,
+    rgba(223, 231, 243, 0.94) 100%
   );
-  --lg-tinted-coral-border: rgba(244, 63, 94, 0.18);
+  --lg-btn-surface-bg-hover: linear-gradient(
+    180deg,
+    rgba(228, 236, 247, 0.98) 0%,
+    rgba(216, 226, 240, 0.96) 100%
+  );
+  --lg-btn-surface-border: rgba(15, 23, 42, 0.14);
+  --lg-btn-surface-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.80),
+    0 1px 2px rgba(15, 23, 42, 0.07);
+  --lg-btn-surface-shadow-active:
+    inset 0 1px 2px rgba(15, 23, 42, 0.08);
+
+  /* Tier 2 語意清透染色琉璃態變數（克制平靜染色，去除彩色霓虹暈影） */
+  --lg-tinted-coral-bg: linear-gradient(
+    180deg,
+    rgba(255, 244, 246, 0.96) 0%,
+    rgba(254, 232, 237, 0.92) 100%
+  );
+  --lg-tinted-coral-border: rgba(244, 63, 94, 0.24);
   --lg-tinted-coral-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.84),
-    0 2px 6px -2px rgba(225, 29, 72, 0.12);
+    inset 0 1px 0 rgba(255, 255, 255, 0.88),
+    0 0 0 0.5px rgba(225, 29, 72, 0.14),
+    0 1px 3px rgba(15, 23, 42, 0.06);
 
   --lg-tinted-emerald-bg: linear-gradient(
-    160deg,
-    rgba(236, 253, 245, 0.92) 0%,
-    rgba(218, 248, 234, 0.84) 100%
+    180deg,
+    rgba(240, 253, 247, 0.96) 0%,
+    rgba(224, 250, 237, 0.92) 100%
   );
-  --lg-tinted-emerald-border: rgba(16, 185, 129, 0.20);
+  --lg-tinted-emerald-border: rgba(16, 185, 129, 0.26);
   --lg-tinted-emerald-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.84),
-    0 2px 6px -2px rgba(16, 185, 129, 0.12);
-
-  /* Level +1 / Tier 3：輕量次級小鈕（去粗描邊與厚影，更輕盈） */
-  --lg-light-subtle-bg: rgba(255, 255, 255, 0.72);
-  --lg-light-subtle-bg-hover: rgba(255, 255, 255, 0.88);
-  --lg-light-subtle-border: rgba(15, 23, 42, 0.075);
-  --lg-light-subtle-shadow:
     inset 0 1px 0 rgba(255, 255, 255, 0.88),
-    0 1px 2px rgba(15, 23, 42, 0.05);
+    0 0 0 0.5px rgba(16, 185, 129, 0.16),
+    0 1px 3px rgba(15, 23, 42, 0.06);
+
+  /* Level +1 / Tier 3：輕量水晶次級小鈕變數（清晰冷灰邊線＋微立體接觸影） */
+  --lg-light-subtle-bg: linear-gradient(180deg, #FFFFFF 0%, #EDF2F8 100%);
+  --lg-light-subtle-bg-hover: linear-gradient(180deg, #FFFFFF 0%, #E5ECF6 100%);
+  --lg-light-subtle-border: rgba(15, 23, 42, 0.14);
+  --lg-light-subtle-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.96),
+    0 1px 2.5px rgba(15, 23, 42, 0.09);
   --lg-light-subtle-shadow-active:
-    inset 0 0.5px 1.5px rgba(15, 23, 42, 0.06);
+    inset 0 1px 0 rgba(255, 255, 255, 0.88),
+    0 1px 1.5px rgba(15, 23, 42, 0.10);
 
   /* 相容舊別名（指向 Level 0 安靜資訊面） */
   --lg-surface-card-bg: var(--lg-quiet-bg);
   --lg-surface-card-border: var(--lg-quiet-border);
   --lg-surface-card-shadow: var(--lg-quiet-shadow);
-
-  /* 抽屜／工作台／表單光學輔助變數（淺／深色模式統一切換） */
-  --lg-sheet-shadow:
-    inset 0 1px 0.5px rgba(255, 255, 255, 0.88),
-    0 -12px 36px -6px rgba(15, 23, 42, 0.13);
-  --lg-sheet-handle-scrolled: linear-gradient(180deg, rgba(244, 248, 253, 0.62) 0%, rgba(244, 248, 253, 0.24) 100%);
-  --lg-sheet-float-fade: linear-gradient(180deg, rgba(241, 245, 251, 0.84) 0%, rgba(241, 245, 251, 0.62) 78%, rgba(241, 245, 251, 0) 100%);
-  --lg-status-bar-scrim: linear-gradient(180deg, rgba(233, 237, 242, 0.56) 0%, rgba(233, 237, 242, 0) 100%);
-  --lg-modal-panel-bg: #EEF2F6;
-  --lg-modal-panel-border: rgba(255, 255, 255, 0.94);
-  --lg-modal-panel-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.98),
-    0 0 0 0.5px rgba(15, 23, 42, 0.08),
-    0 20px 44px -8px rgba(15, 23, 42, 0.18);
-  --lg-input-focus-bg: #FFFFFF;
-  --lg-sort-tray-bg: #EEF2F7;
-  --lg-sort-tray-border: rgba(255, 255, 255, 0.85);
-  --lg-sort-card-bg: #FFFFFF;
-  --lg-sort-done-bg: #172133;
-  --lg-sort-done-ink: #FFFFFF;
-  --lg-anchored-popover-bg: rgba(245, 248, 253, 0.985);
-  --lg-role-tray-bg: rgba(15, 23, 42, 0.026);
-  --lg-role-card-inactive-bg: rgba(15, 23, 42, 0.042);
-  --lg-candidate-card-bg: rgba(255, 255, 255, 0.44);
-  --lg-selected-card-bg: rgba(255, 255, 255, 0.96);
-  --lg-selected-card-border: rgba(255, 255, 255, 0.98);
-  --lg-selected-card-shadow:
-    0 10px 26px -8px rgba(15, 23, 42, 0.12),
-    0 0 0 0.5px rgba(15, 23, 42, 0.06),
-    inset 0 1px 0 #FFFFFF;
-  --lg-metric-band-bg: rgba(255, 255, 255, 0.54);
-  --lg-carousel-idle-bg: rgba(241, 245, 249, 0.72);
-  --lg-carousel-hero-bg: #FFFFFF;
-  --lg-dual-pill-thumb-bg: #FFFFFF;
-  --lg-shimmer-base: rgba(15, 23, 42, 0.065);
-  --lg-shimmer-glint: rgba(255, 255, 255, 0.72);
-  --lg-switch-track-off: rgba(15, 23, 42, 0.16);
-  --lg-reduced-trans-border: rgba(15, 23, 42, 0.16);
-}
-
-:root:has(> head > meta[name="color-scheme"][content="dark"]) {
-  color-scheme: dark;
-}
-:root:has(> head > meta[name="color-scheme"][content="light"]) {
-  color-scheme: light;
-}
-
-/* ============================================================
-   iOS 26 Dark Liquid Glass 光學引擎（跟隨系統深色 OR 手動指定深色）
-   ============================================================ */
-:root:has(> head > meta[name="color-scheme"][content="dark"]) {
-  --lg-glass-clear-bg: linear-gradient(
-    155deg,
-    rgba(30, 38, 54, 0.64) 0%,
-    rgba(18, 24, 36, 0.48) 52%,
-    rgba(28, 36, 50, 0.58) 100%
-  );
-  --lg-glass-clear-blur: blur(18px) saturate(200%) brightness(1.08);
-  --lg-glass-clear-shadow:
-    0 0 0 0.5px rgba(255, 255, 255, 0.10),
-    0 12px 32px -8px rgba(2, 6, 16, 0.58),
-    0 3px 8px -1px rgba(2, 6, 16, 0.36),
-    inset 0 1px 0.5px rgba(255, 255, 255, 0.18),
-    inset 0 -0.5px 0 rgba(255, 255, 255, 0.06);
-
-  --lg-glass-regular-peek-bg: linear-gradient(
-    180deg,
-    rgba(24, 31, 45, 0.78) 0%,
-    rgba(16, 21, 32, 0.74) 100%
-  );
-  --lg-glass-regular-bg: linear-gradient(
-    180deg,
-    rgba(23, 30, 44, 0.86) 0%,
-    rgba(15, 20, 31, 0.84) 100%
-  );
-  --lg-glass-popover-bg: linear-gradient(
-    165deg,
-    rgba(30, 38, 55, 0.90) 0%,
-    rgba(19, 25, 38, 0.86) 100%
-  );
-  --lg-glass-regular-blur: blur(24px) saturate(190%) brightness(1.06);
-  --lg-glass-regular-shadow:
-    0 18px 46px -8px rgba(2, 6, 16, 0.60),
-    0 4px 12px -2px rgba(2, 6, 16, 0.38),
-    inset 0 1px 0.5px rgba(255, 255, 255, 0.16);
-
-  --lg-specular-rim-clear: linear-gradient(
-    var(--lg-light-angle),
-    rgba(255, 255, 255, 0.42) 0%,
-    rgba(255, 255, 255, 0.12) 32%,
-    rgba(255, 255, 255, 0.04) 56%,
-    rgba(255, 255, 255, 0.14) 80%,
-    rgba(255, 255, 255, 0.28) 100%
-  );
-  --lg-specular-rim-regular: linear-gradient(
-    var(--lg-light-angle),
-    rgba(255, 255, 255, 0.30) 0%,
-    rgba(255, 255, 255, 0.09) 34%,
-    rgba(255, 255, 255, 0.03) 58%,
-    rgba(255, 255, 255, 0.10) 80%,
-    rgba(255, 255, 255, 0.20) 100%
-  );
-
-  --lg-bg-sheet: rgba(18, 24, 36, 0.84);
-  --lg-bg-sheet-iso: rgba(24, 31, 46, 0.88);
-  --lg-trough-bg: rgba(255, 255, 255, 0.068);
-  --lg-trough-border: rgba(255, 255, 255, 0.075);
-  --lg-trough-shadow: inset 0 1px 2px rgba(2, 6, 16, 0.32);
-
-  --lg-quiet-bg: rgba(255, 255, 255, 0.055);
-  --lg-quiet-border: rgba(255, 255, 255, 0.08);
-  --lg-quiet-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08);
-
-  --lg-touch-glow-light: radial-gradient(circle 88px at var(--lg-tx, 50%) var(--lg-ty, 50%), rgba(255, 255, 255, 0.24) 0%, rgba(255, 255, 255, 0.08) 44%, rgba(255, 255, 255, 0) 78%);
-  --lg-touch-glow-tinted: radial-gradient(circle 86px at var(--lg-tx, 50%) var(--lg-ty, 50%), rgba(255, 255, 255, 0.34) 0%, rgba(255, 255, 255, 0.12) 44%, rgba(255, 255, 255, 0) 78%);
-
-  --lg-gem-bg: linear-gradient(155deg, rgba(250, 102, 120, 0.96) 0%, rgba(226, 61, 86, 0.96) 100%);
-  --lg-gem-shadow:
-    inset 0 1px 0.5px rgba(255, 255, 255, 0.36),
-    inset 0 -1px 0 rgba(100, 14, 42, 0.30),
-    0 2px 6px rgba(2, 6, 16, 0.32),
-    0 8px 22px -6px rgba(244, 63, 94, 0.36);
-
-  --lg-dark-bg: linear-gradient(155deg, rgba(58, 70, 94, 0.94) 0%, rgba(36, 45, 64, 0.96) 100%);
-  --lg-dark-border: rgba(255, 255, 255, 0.18);
-  --lg-dark-shadow:
-    inset 0 1px 0.5px rgba(255, 255, 255, 0.22),
-    0 4px 14px -2px rgba(2, 6, 16, 0.45);
-
-  --lg-light-primary-bg: linear-gradient(
-    160deg,
-    rgba(50, 62, 84, 0.88) 0%,
-    rgba(35, 44, 62, 0.84) 100%
-  );
-  --lg-light-primary-border: rgba(255, 255, 255, 0.12);
-  --lg-light-primary-rim: inset 0 1px 0 rgba(255, 255, 255, 0.16);
-  --lg-light-primary-shadow:
-    inset 0 1px 0.5px rgba(255, 255, 255, 0.16),
-    0 2px 6px rgba(2, 6, 16, 0.28),
-    0 6px 16px -4px rgba(2, 6, 16, 0.34);
-  --lg-light-primary-shadow-active:
-    inset 0 1px 0.5px rgba(255, 255, 255, 0.14),
-    0 1px 3px rgba(2, 6, 16, 0.32);
-
-  --lg-btn-surface-bg: rgba(255, 255, 255, 0.085);
-  --lg-btn-surface-bg-hover: rgba(255, 255, 255, 0.13);
-  --lg-btn-surface-border: rgba(255, 255, 255, 0.10);
-  --lg-btn-surface-shadow: inset 0 0.5px 0 rgba(255, 255, 255, 0.12);
-  --lg-btn-surface-shadow-active: inset 0 1px 2px rgba(2, 6, 16, 0.28);
-
-  --lg-tinted-coral-bg: linear-gradient(160deg, rgba(244, 63, 94, 0.26) 0%, rgba(190, 18, 60, 0.20) 100%);
-  --lg-tinted-coral-border: rgba(251, 113, 133, 0.36);
-  --lg-tinted-coral-shadow: inset 0 1px 0 rgba(255, 228, 232, 0.18), 0 2px 8px -2px rgba(2, 6, 16, 0.32);
-
-  --lg-tinted-emerald-bg: linear-gradient(160deg, rgba(16, 185, 129, 0.24) 0%, rgba(5, 150, 105, 0.18) 100%);
-  --lg-tinted-emerald-border: rgba(52, 211, 153, 0.34);
-  --lg-tinted-emerald-shadow: inset 0 1px 0 rgba(209, 250, 229, 0.16), 0 2px 8px -2px rgba(2, 6, 16, 0.32);
-
-  --lg-light-subtle-bg: rgba(255, 255, 255, 0.09);
-  --lg-light-subtle-bg-hover: rgba(255, 255, 255, 0.14);
-  --lg-light-subtle-border: rgba(255, 255, 255, 0.12);
-  --lg-light-subtle-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.12), 0 1px 3px rgba(2, 6, 16, 0.24);
-  --lg-light-subtle-shadow-active: inset 0 0.5px 1.5px rgba(2, 6, 16, 0.30);
-
-  --lg-sheet-shadow:
-    inset 0 1px 0.5px rgba(255, 255, 255, 0.16),
-    0 -14px 40px -6px rgba(2, 6, 16, 0.58);
-  --lg-sheet-handle-scrolled: linear-gradient(180deg, rgba(22, 29, 43, 0.78) 0%, rgba(22, 29, 43, 0.32) 100%);
-  --lg-sheet-float-fade: linear-gradient(180deg, rgba(20, 26, 39, 0.90) 0%, rgba(20, 26, 39, 0.66) 78%, rgba(20, 26, 39, 0) 100%);
-  --lg-status-bar-scrim: linear-gradient(180deg, rgba(11, 15, 23, 0.68) 0%, rgba(11, 15, 23, 0) 100%);
-  --lg-modal-panel-bg: #161D2B;
-  --lg-modal-panel-border: rgba(255, 255, 255, 0.14);
-  --lg-modal-panel-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.16),
-    0 0 0 0.5px rgba(255, 255, 255, 0.08),
-    0 24px 54px -8px rgba(2, 6, 16, 0.68);
-  --lg-input-focus-bg: rgba(34, 44, 64, 0.96);
-  --lg-sort-tray-bg: #1A2334;
-  --lg-sort-tray-border: rgba(255, 255, 255, 0.14);
-  --lg-sort-card-bg: #243047;
-  --lg-sort-done-bg: #F8FAFC;
-  --lg-sort-done-ink: #0B0F19;
-  --lg-anchored-popover-bg: rgba(24, 31, 45, 0.985);
-  --lg-role-tray-bg: rgba(2, 6, 16, 0.24);
-  --lg-role-card-inactive-bg: rgba(255, 255, 255, 0.055);
-  --lg-candidate-card-bg: rgba(255, 255, 255, 0.045);
-  --lg-selected-card-bg: rgba(45, 57, 80, 0.94);
-  --lg-selected-card-border: rgba(255, 255, 255, 0.18);
-  --lg-selected-card-shadow:
-    0 12px 28px -8px rgba(2, 6, 16, 0.48),
-    0 0 0 0.5px rgba(255, 255, 255, 0.12),
-    inset 0 1px 0 rgba(255, 255, 255, 0.18);
-  --lg-metric-band-bg: rgba(255, 255, 255, 0.055);
-  --lg-carousel-idle-bg: rgba(255, 255, 255, 0.065);
-  --lg-carousel-hero-bg: rgba(44, 56, 79, 0.96);
-  --lg-dual-pill-thumb-bg: rgba(58, 72, 98, 0.95);
-  --lg-shimmer-base: rgba(255, 255, 255, 0.08);
-  --lg-shimmer-glint: rgba(255, 255, 255, 0.18);
-  --lg-switch-track-off: rgba(255, 255, 255, 0.18);
-  --lg-reduced-trans-border: rgba(255, 255, 255, 0.22);
-}
-
-@media (prefers-color-scheme: dark) {
-  :root:not(:has(> head > meta[name="color-scheme"][content="light"])) {
-    --lg-glass-clear-bg: linear-gradient(
-      155deg,
-      rgba(30, 38, 54, 0.64) 0%,
-      rgba(18, 24, 36, 0.48) 52%,
-      rgba(28, 36, 50, 0.58) 100%
-    );
-    --lg-glass-clear-blur: blur(18px) saturate(200%) brightness(1.08);
-    --lg-glass-clear-shadow:
-      0 0 0 0.5px rgba(255, 255, 255, 0.10),
-      0 12px 32px -8px rgba(2, 6, 16, 0.58),
-      0 3px 8px -1px rgba(2, 6, 16, 0.36),
-      inset 0 1px 0.5px rgba(255, 255, 255, 0.18),
-      inset 0 -0.5px 0 rgba(255, 255, 255, 0.06);
-
-    --lg-glass-regular-peek-bg: linear-gradient(
-      180deg,
-      rgba(24, 31, 45, 0.78) 0%,
-      rgba(16, 21, 32, 0.74) 100%
-    );
-    --lg-glass-regular-bg: linear-gradient(
-      180deg,
-      rgba(23, 30, 44, 0.86) 0%,
-      rgba(15, 20, 31, 0.84) 100%
-    );
-    --lg-glass-popover-bg: linear-gradient(
-      165deg,
-      rgba(30, 38, 55, 0.90) 0%,
-      rgba(19, 25, 38, 0.86) 100%
-    );
-    --lg-glass-regular-blur: blur(24px) saturate(190%) brightness(1.06);
-    --lg-glass-regular-shadow:
-      0 18px 46px -8px rgba(2, 6, 16, 0.60),
-      0 4px 12px -2px rgba(2, 6, 16, 0.38),
-      inset 0 1px 0.5px rgba(255, 255, 255, 0.16);
-
-    --lg-specular-rim-clear: linear-gradient(
-      var(--lg-light-angle),
-      rgba(255, 255, 255, 0.42) 0%,
-      rgba(255, 255, 255, 0.12) 32%,
-      rgba(255, 255, 255, 0.04) 56%,
-      rgba(255, 255, 255, 0.14) 80%,
-      rgba(255, 255, 255, 0.28) 100%
-    );
-    --lg-specular-rim-regular: linear-gradient(
-      var(--lg-light-angle),
-      rgba(255, 255, 255, 0.30) 0%,
-      rgba(255, 255, 255, 0.09) 34%,
-      rgba(255, 255, 255, 0.03) 58%,
-      rgba(255, 255, 255, 0.10) 80%,
-      rgba(255, 255, 255, 0.20) 100%
-    );
-
-    --lg-bg-sheet: rgba(18, 24, 36, 0.84);
-    --lg-bg-sheet-iso: rgba(24, 31, 46, 0.88);
-    --lg-trough-bg: rgba(255, 255, 255, 0.068);
-    --lg-trough-border: rgba(255, 255, 255, 0.075);
-    --lg-trough-shadow: inset 0 1px 2px rgba(2, 6, 16, 0.32);
-
-    --lg-quiet-bg: rgba(255, 255, 255, 0.055);
-    --lg-quiet-border: rgba(255, 255, 255, 0.08);
-    --lg-quiet-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08);
-
-    --lg-touch-glow-light: radial-gradient(circle 88px at var(--lg-tx, 50%) var(--lg-ty, 50%), rgba(255, 255, 255, 0.24) 0%, rgba(255, 255, 255, 0.08) 44%, rgba(255, 255, 255, 0) 78%);
-    --lg-touch-glow-tinted: radial-gradient(circle 86px at var(--lg-tx, 50%) var(--lg-ty, 50%), rgba(255, 255, 255, 0.34) 0%, rgba(255, 255, 255, 0.12) 44%, rgba(255, 255, 255, 0) 78%);
-
-    --lg-gem-bg: linear-gradient(155deg, rgba(250, 102, 120, 0.96) 0%, rgba(226, 61, 86, 0.96) 100%);
-    --lg-gem-shadow:
-      inset 0 1px 0.5px rgba(255, 255, 255, 0.36),
-      inset 0 -1px 0 rgba(100, 14, 42, 0.30),
-      0 2px 6px rgba(2, 6, 16, 0.32),
-      0 8px 22px -6px rgba(244, 63, 94, 0.36);
-
-    --lg-dark-bg: linear-gradient(155deg, rgba(58, 70, 94, 0.94) 0%, rgba(36, 45, 64, 0.96) 100%);
-    --lg-dark-border: rgba(255, 255, 255, 0.18);
-    --lg-dark-shadow:
-      inset 0 1px 0.5px rgba(255, 255, 255, 0.22),
-      0 4px 14px -2px rgba(2, 6, 16, 0.45);
-
-    --lg-light-primary-bg: linear-gradient(
-      160deg,
-      rgba(50, 62, 84, 0.88) 0%,
-      rgba(35, 44, 62, 0.84) 100%
-    );
-    --lg-light-primary-border: rgba(255, 255, 255, 0.12);
-  --lg-light-primary-rim: inset 0 1px 0 rgba(255, 255, 255, 0.16);
-    --lg-light-primary-shadow:
-      inset 0 1px 0.5px rgba(255, 255, 255, 0.16),
-      0 2px 6px rgba(2, 6, 16, 0.28),
-      0 6px 16px -4px rgba(2, 6, 16, 0.34);
-    --lg-light-primary-shadow-active:
-      inset 0 1px 0.5px rgba(255, 255, 255, 0.14),
-      0 1px 3px rgba(2, 6, 16, 0.32);
-
-    --lg-btn-surface-bg: rgba(255, 255, 255, 0.085);
-    --lg-btn-surface-bg-hover: rgba(255, 255, 255, 0.13);
-    --lg-btn-surface-border: rgba(255, 255, 255, 0.10);
-    --lg-btn-surface-shadow: inset 0 0.5px 0 rgba(255, 255, 255, 0.12);
-    --lg-btn-surface-shadow-active: inset 0 1px 2px rgba(2, 6, 16, 0.28);
-
-    --lg-tinted-coral-bg: linear-gradient(160deg, rgba(244, 63, 94, 0.26) 0%, rgba(190, 18, 60, 0.20) 100%);
-    --lg-tinted-coral-border: rgba(251, 113, 133, 0.36);
-    --lg-tinted-coral-shadow: inset 0 1px 0 rgba(255, 228, 232, 0.18), 0 2px 8px -2px rgba(2, 6, 16, 0.32);
-
-    --lg-tinted-emerald-bg: linear-gradient(160deg, rgba(16, 185, 129, 0.24) 0%, rgba(5, 150, 105, 0.18) 100%);
-    --lg-tinted-emerald-border: rgba(52, 211, 153, 0.34);
-    --lg-tinted-emerald-shadow: inset 0 1px 0 rgba(209, 250, 229, 0.16), 0 2px 8px -2px rgba(2, 6, 16, 0.32);
-
-    --lg-light-subtle-bg: rgba(255, 255, 255, 0.09);
-    --lg-light-subtle-bg-hover: rgba(255, 255, 255, 0.14);
-    --lg-light-subtle-border: rgba(255, 255, 255, 0.12);
-    --lg-light-subtle-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.12), 0 1px 3px rgba(2, 6, 16, 0.24);
-    --lg-light-subtle-shadow-active: inset 0 0.5px 1.5px rgba(2, 6, 16, 0.30);
-
-    --lg-sheet-shadow:
-      inset 0 1px 0.5px rgba(255, 255, 255, 0.16),
-      0 -14px 40px -6px rgba(2, 6, 16, 0.58);
-    --lg-sheet-handle-scrolled: linear-gradient(180deg, rgba(22, 29, 43, 0.78) 0%, rgba(22, 29, 43, 0.32) 100%);
-    --lg-sheet-float-fade: linear-gradient(180deg, rgba(20, 26, 39, 0.90) 0%, rgba(20, 26, 39, 0.66) 78%, rgba(20, 26, 39, 0) 100%);
-    --lg-status-bar-scrim: linear-gradient(180deg, rgba(11, 15, 23, 0.68) 0%, rgba(11, 15, 23, 0) 100%);
-    --lg-modal-panel-bg: #161D2B;
-    --lg-modal-panel-border: rgba(255, 255, 255, 0.14);
-    --lg-modal-panel-shadow:
-      inset 0 1px 0 rgba(255, 255, 255, 0.16),
-      0 0 0 0.5px rgba(255, 255, 255, 0.08),
-      0 24px 54px -8px rgba(2, 6, 16, 0.68);
-    --lg-input-focus-bg: rgba(34, 44, 64, 0.96);
-    --lg-sort-tray-bg: #1A2334;
-    --lg-sort-tray-border: rgba(255, 255, 255, 0.14);
-    --lg-sort-card-bg: #243047;
-    --lg-sort-done-bg: #F8FAFC;
-    --lg-sort-done-ink: #0B0F19;
-    --lg-anchored-popover-bg: rgba(24, 31, 45, 0.985);
-    --lg-role-tray-bg: rgba(2, 6, 16, 0.24);
-    --lg-role-card-inactive-bg: rgba(255, 255, 255, 0.055);
-    --lg-candidate-card-bg: rgba(255, 255, 255, 0.045);
-    --lg-selected-card-bg: rgba(45, 57, 80, 0.94);
-    --lg-selected-card-border: rgba(255, 255, 255, 0.18);
-    --lg-selected-card-shadow:
-      0 12px 28px -8px rgba(2, 6, 16, 0.48),
-      0 0 0 0.5px rgba(255, 255, 255, 0.12),
-      inset 0 1px 0 rgba(255, 255, 255, 0.18);
-    --lg-metric-band-bg: rgba(255, 255, 255, 0.055);
-    --lg-carousel-idle-bg: rgba(255, 255, 255, 0.065);
-    --lg-carousel-hero-bg: rgba(44, 56, 79, 0.96);
-    --lg-dual-pill-thumb-bg: rgba(58, 72, 98, 0.95);
-    --lg-shimmer-base: rgba(255, 255, 255, 0.08);
-    --lg-shimmer-glint: rgba(255, 255, 255, 0.18);
-    --lg-switch-track-off: rgba(255, 255, 255, 0.18);
-    --lg-reduced-trans-border: rgba(255, 255, 255, 0.22);
-  }
 }
 
 /* ============================================================
@@ -556,63 +145,6 @@
 .lg-shell-blur {
   backdrop-filter: var(--lg-shell-blur);
   -webkit-backdrop-filter: var(--lg-shell-blur);
-}
-
-/* 360° 對角鏡面折射邊框通用類（mask-composite 純 GPU 渲染，零額外 Blur） */
-.lg-specular-ring {
-  position: relative;
-}
-.lg-specular-ring::after {
-  content: '';
-  position: absolute;
-  inset: 0;
-  border-radius: inherit;
-  padding: 1px;
-  background: var(--lg-specular-rim-clear);
-  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
-  mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
-  -webkit-mask-composite: xor;
-  mask-composite: exclude;
-  pointer-events: none;
-  z-index: 2;
-}
-.lg-specular-ring--regular::after {
-  background: var(--lg-specular-rim-regular);
-}
-.lg-specular-ring--dark::after {
-  background: var(--lg-specular-rim-dark);
-}
-
-@supports not (animation-timing-function: linear(0, 1)) {
-  :root {
-    --ease-lg-spring: cubic-bezier(0.22, 1, 0.36, 1);
-    --ease-lg-press-release: cubic-bezier(0.22, 1, 0.36, 1);
-  }
-}
-
-@media (prefers-reduced-transparency: reduce) {
-  :root {
-    --lg-glass-clear-bg: rgba(246, 249, 254, 0.96);
-    --lg-glass-regular-peek-bg: rgba(244, 247, 252, 0.98);
-    --lg-glass-regular-bg: rgba(244, 247, 252, 0.98);
-    --lg-glass-popover-bg: rgba(252, 253, 255, 0.98);
-    --lg-glass-clear-blur: none;
-    --lg-glass-regular-blur: none;
-  }
-  :root:has(> head > meta[name="color-scheme"][content="dark"]) {
-    --lg-glass-clear-bg: rgba(22, 29, 43, 0.97);
-    --lg-glass-regular-peek-bg: rgba(19, 25, 37, 0.98);
-    --lg-glass-regular-bg: rgba(19, 25, 37, 0.98);
-    --lg-glass-popover-bg: rgba(24, 31, 45, 0.98);
-  }
-}
-@media (prefers-reduced-transparency: reduce) and (prefers-color-scheme: dark) {
-  :root:not(:has(> head > meta[name="color-scheme"][content="light"])) {
-    --lg-glass-clear-bg: rgba(22, 29, 43, 0.97);
-    --lg-glass-regular-peek-bg: rgba(19, 25, 37, 0.98);
-    --lg-glass-regular-bg: rgba(19, 25, 37, 0.98);
-    --lg-glass-popover-bg: rgba(24, 31, 45, 0.98);
-  }
 }
 
 /* ============================================================
@@ -680,7 +212,7 @@
   overflow: hidden;
   background: var(--lg-light-primary-bg);
   border: 1px solid var(--lg-light-primary-border);
-  color: var(--ink-l1, #0F172A);
+  color: #0F172A;
   box-shadow: var(--lg-light-primary-shadow);
   backdrop-filter: none !important;
   -webkit-backdrop-filter: none !important;
@@ -699,7 +231,7 @@
   background: none;
 }
 .lg-btn-light-primary::before {
-  box-shadow: var(--lg-light-primary-rim, inset 0 1px 0 rgba(255, 255, 255, 0.95));
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.95);
 }
 .lg-btn-gem::before {
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.34), inset 0 -0.5px 0 rgba(255, 255, 255, 0.10);
@@ -719,14 +251,14 @@
 .lg-btn-light-primary.is-tinted-coral {
   background: var(--lg-tinted-coral-bg);
   border-color: var(--lg-tinted-coral-border);
-  color: var(--tint-coral-ink, #BE123C);
+  color: #BE123C;
   box-shadow: var(--lg-tinted-coral-shadow);
 }
 .lg-btn-tint-emerald,
 .lg-btn-light-primary.is-tinted-emerald {
   background: var(--lg-tinted-emerald-bg);
   border-color: var(--lg-tinted-emerald-border);
-  color: var(--tint-mint-ink, #047857);
+  color: #047857;
   box-shadow: var(--lg-tinted-emerald-shadow);
 }
 
@@ -737,7 +269,7 @@
   position: relative;
   background: var(--lg-light-subtle-bg);
   border: 1px solid var(--lg-light-subtle-border);
-  color: var(--ink-l2, #1E293B);
+  color: #1E293B;
   box-shadow: var(--lg-light-subtle-shadow);
   backdrop-filter: none !important;
   -webkit-backdrop-filter: none !important;

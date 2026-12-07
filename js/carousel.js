@@ -223,7 +223,7 @@ export function createVirtualRingCarousel(options) {
     lastCommittedSpotId = spotId;
     activeId = spotId;
     if (fireFallbackHaptic) {
-      triggerHaptic('selection', { syncGesture: false });
+      triggerHaptic('tick', { syncGesture: false });
     }
     onSelectSpot(spotId, dir, Number(speedFactor) || 0);
   }
@@ -243,9 +243,9 @@ export function createVirtualRingCarousel(options) {
     if (willSwitchSpot) {
       pendingCommitSpotId = targetItem.id;
       pendingCommitDir = dir;
-      // 同步使用者手勢內即刻觸發 selection 震動（確保 iPhone 15 Pro Safari Taptic 絕不遭非同步攔截）
+      // 同步使用者手勢內即刻觸發 tick 震動（確保 iPhone 15 Pro Safari Taptic 絕不遭非同步攔截）
       if (fromSyncGesture) {
-        triggerHaptic('selection', { syncGesture: true });
+        triggerHaptic('tick', { syncGesture: true });
       }
       // Batch 7/8：目標站點確立當下即與輪播同幀連動詳情資訊卡（隨手速加速，支援 0ms 中斷）
       onDragProgress(0, 0, false);
@@ -325,8 +325,6 @@ export function createVirtualRingCarousel(options) {
     stageEl.dataset.carouselBound = '1';
 
     let wasMidFlight = false;
-    let singleWallHit = false;
-    let lastDragCrossedIdx = 0;
 
     const onStart = (clientX, clientY) => {
       if (items.length === 0) return;
@@ -344,8 +342,6 @@ export function createVirtualRingCarousel(options) {
       startY = clientY;
       lastDx = 0;
       startVirtualIdx = virtualIndex;
-      singleWallHit = false;
-      lastDragCrossedIdx = mod(Math.round(virtualIndex), items.length);
       velocityTracker.reset(clientX);
     };
 
@@ -373,21 +369,10 @@ export function createVirtualRingCarousel(options) {
       velocityTracker.push(clientX);
       const slotW = Math.max(120, cachedSlotWidth);
       if (items.length === 1) {
-        // 單站邊界：對數橡皮筋阻尼回彈 ＋ 單次撞牆微震
+        // 單站邊界：對數橡皮筋阻尼回彈（不改動原生垂直捲動）
         virtualIndex = startVirtualIdx - applyRubberBand(dx * 0.45, 0.0045) / slotW;
-        if (!singleWallHit && Math.abs(dx) > 26) {
-          singleWallHit = true;
-          triggerHaptic('boundary', { syncGesture: true });
-        } else if (singleWallHit && Math.abs(dx) < 12) {
-          singleWallHit = false;
-        }
       } else {
         virtualIndex = startVirtualIdx - dx / slotW;
-        const syncCrossIdx = mod(Math.round(virtualIndex), items.length);
-        if (syncCrossIdx !== lastDragCrossedIdx) {
-          lastDragCrossedIdx = syncCrossIdx;
-          triggerHaptic('selection', { syncGesture: true });
-        }
       }
 
       if (!dragRafId) {
@@ -403,6 +388,7 @@ export function createVirtualRingCarousel(options) {
               const dragSf = Math.min(1, Math.abs(velocityTracker.getVelocity()) / 1.4);
               onDragProgress(0, 0, false);
               commitSpotOnSettle(crossedItem.id, dragDir, false, dragSf);
+              triggerHaptic('tick', { syncGesture: true });
               return;
             }
           }

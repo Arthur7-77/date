@@ -40,15 +40,8 @@ import {
   onVisibilityChange,
   prefersReducedMotion,
   triggerHaptic,
-  isHapticsEnabled,
-  setHapticsEnabled,
-  getLastHapticEvent,
   setReorderLock,
-  isReorderLocked,
-  initLiquidGlassInteractive,
-  initAmbientSpecularLight,
-  playPopoverGlassMorph,
-  cancelPopoverGlassMorph
+  isReorderLocked
 } from './vrr-physics.js';
 
 import { createBottomSheetController } from './sheet.js';
@@ -508,6 +501,7 @@ function updateMobileSheetSummary() {
     }
 
     function setQuickPlannedDate(type) {
+      triggerHaptic('tick');
       closeAllCustomDropdowns();
       setPlannedDate(getQuickPlannedDateString(type));
     }
@@ -732,6 +726,7 @@ function updateMobileSheetSummary() {
     }
 
     async function handlePwaInstallClick() {
+      triggerHaptic('tick');
       const res = await triggerPwaInstall();
       closeAllCustomDropdowns();
       if (res && res.outcome === 'accepted') {
@@ -742,6 +737,7 @@ function updateMobileSheetSummary() {
     }
 
     function handleHeaderLogoClick() {
+      triggerHaptic('tick');
       const badge = document.getElementById('headerLogoBadge');
       const svg = badge ? badge.querySelector('svg') : null;
       if (svg && typeof svg.animate === 'function' && !prefersReducedMotion()) {
@@ -2468,6 +2464,7 @@ function updateMobileSheetSummary() {
 
     // 未選偏好時攔截首次點擊：先詢問一次，選完於同一個使用者手勢內開啟外部地圖（防行動瀏覽器攔截彈窗）
     function handleDetailPrimaryMapClick(e) {
+      triggerHaptic('tap');
       if (hasChosenNavProvider()) return;
       if (e) e.preventDefault();
       openNavProviderPrompt(() => {
@@ -2585,7 +2582,7 @@ function updateMobileSheetSummary() {
       const activeSpot = state.spots.find(s => s.id === state.selectedId) || state.spots[0] || null;
       syncDetailPrimaryMapLink(activeSpot, provider);
       if (changed) {
-        triggerHaptic('selection');
+        triggerHaptic('tick');
         if (!opts.silent) {
           showStatusPill(
             provider === 'apple' ? '預設導航：Apple 地圖' : '預設導航：Google 地圖',
@@ -3799,7 +3796,7 @@ function updateMobileSheetSummary() {
         return `
           <button type="button" data-candidate-idx="${idx}" onclick="selectResolveCandidate(${idx})"
             style="--stagger-index:${Math.min(idx, 6)}"
-            class="rb-btn rb-spotlight rb-card-enter w-full text-left px-3 py-2.5 rounded-xl bg-[var(--surface-active)] hover:bg-[var(--bg-hover)] border border-[var(--border-hairline)] hover:border-[var(--border-strong)] cursor-pointer flex items-center justify-between gap-2 group">
+            class="rb-btn rb-spotlight rb-card-enter w-full text-left px-3 py-2.5 rounded-xl bg-white hover:bg-[var(--bg-hover)] border border-[var(--border-hairline)] hover:border-[var(--border-strong)] cursor-pointer flex items-center justify-between gap-2 group">
             <div class="min-w-0 flex-1">
               <div class="flex items-center gap-1.5">
                 <span class="font-bold text-xs text-[var(--ink-primary)] group-hover:text-[var(--accent-primary)] truncate">${escapeHtml(c.title || '未命名地點')}</span>
@@ -5198,6 +5195,7 @@ function updateMobileSheetSummary() {
         return;
       }
       previewWeeklyDrawerOpen = !previewWeeklyDrawerOpen;
+      triggerHaptic('tick');
       renderPreviewWeeklyDrawer(spot);
     }
 
@@ -6048,7 +6046,7 @@ function updateMobileSheetSummary() {
         : '已依動線排程';
       renderAll();
       saveState();
-      triggerHaptic('success');
+      triggerHaptic('confirm');
       startUndoOptimizeWindow(prevOrderIds, { durationMs: UNDO_OPTIMIZE_DURATION_MS, message: undoMsg });
       setTimeout(() => fitAllMapMarkers(), 150);
     }
@@ -6067,7 +6065,7 @@ function updateMobileSheetSummary() {
       byId.forEach(s => restored.push(s));
       state.spots = restored;
       clearUndoOptimizeState();
-      triggerHaptic('toggleOff');
+      triggerHaptic('damped');
       renderAll();
       saveState();
       showStatusPill('已還原排程前順序', 1500, 'neutral');
@@ -6201,7 +6199,7 @@ function updateMobileSheetSummary() {
           ? '<span class="px-1.5 py-0.5 rounded-full bg-emerald-50 text-[#4F7A65] text-[10px] font-semibold shrink-0">已定位</span>'
           : '<span class="px-1.5 py-0.5 rounded-full bg-amber-50 text-amber-700 text-[10px] font-semibold shrink-0">自動定位</span>';
         return `
-          <div style="--stagger-index:${Math.min(idx, 8)}" class="rb-card-enter flex items-center gap-2 bg-[var(--surface-active)] px-2.5 py-1.5 rounded-xl border border-roseTea/20">
+          <div style="--stagger-index:${Math.min(idx, 8)}" class="rb-card-enter flex items-center gap-2 bg-white px-2.5 py-1.5 rounded-xl border border-roseTea/20">
             <input type="checkbox" ${stop.selected ? 'checked' : ''}
               onchange="togglePendingRouteStop(${idx}, this.checked)"
               class="w-3.5 h-3.5 accent-roseTea rounded cursor-pointer shrink-0" />
@@ -6390,7 +6388,7 @@ function updateMobileSheetSummary() {
       pill.style.opacity = '1';
 
       if (fireTickHaptic && prevIdx !== index) {
-        triggerHaptic('selection', { syncGesture: syncGesture !== false });
+        triggerHaptic('tick', { syncGesture: syncGesture !== false });
       }
     }
 
@@ -6398,7 +6396,7 @@ function updateMobileSheetSummary() {
       if (index < 0 || index >= lgScrubState.items.length) return;
       const chosen = lgScrubState.items[index];
       const onSelect = lgScrubState.onSelect;
-      triggerHaptic('detent');
+      triggerHaptic('damped');
       closeLgScrubPicker();
       if (typeof onSelect === 'function' && chosen) {
         onSelect(chosen.value, chosen);
@@ -6688,7 +6686,7 @@ function updateMobileSheetSummary() {
         if (!press) return;
         clearHold();
         lgScrubState.outOfRange = false;
-        triggerHaptic('pickup', { syncGesture });
+        triggerHaptic('longPress', { syncGesture });
         openLgScrubPicker(press.kind, press.trigger, { scrubMode: true });
         press.scrubbed = true;
       };
@@ -6736,6 +6734,7 @@ function updateMobileSheetSummary() {
             closeLgScrubPicker();
             return;
           }
+          triggerHaptic('tick');
           openLgScrubPicker(kind, trigger, { scrubMode: false });
         });
       };
@@ -7068,6 +7067,7 @@ function updateMobileSheetSummary() {
       const body = document.getElementById('modalAdvancedAccordionBody');
       const isOpen = body ? body.classList.contains('is-open') : false;
       setModalAdvancedAccordionOpen(!isOpen);
+      triggerHaptic('damped');
     }
 
     // 精簡 2 行式「已辨識預覽條」＋手風琴右側「已自動帶入」微徽章同步
@@ -7122,6 +7122,7 @@ function updateMobileSheetSummary() {
     }
 
     function openSpotModal(spotId) {
+      triggerHaptic('tap');
       const modal = document.getElementById('spotModal');
       const titleEl = document.getElementById('spotModalTitle');
       const submitBtn = document.getElementById('saveSpotSubmitBtn');
@@ -7273,7 +7274,7 @@ function updateMobileSheetSummary() {
         }
         lastPastedNormalizedKey = cleaned;
         input.value = cleaned;
-        triggerHaptic('selection');
+        triggerHaptic('tick');
         const inputWrap = input.closest('.rb-modal-input-flex');
         if (inputWrap) {
           inputWrap.classList.add('is-paste-flash');
@@ -7621,7 +7622,7 @@ function updateMobileSheetSummary() {
       state.selectedId = existing.id;
       lastFocusedSpotId = null;
       saveState();
-      triggerHaptic('success');
+      triggerHaptic('confirm');
       closeSpotModal();
       schedulePostModalRender({
         toastMessage: `已更新「${finalName}」`,
@@ -7841,7 +7842,7 @@ function updateMobileSheetSummary() {
 
           recordLocalActor('add-spot', newSpot);
           saveState();
-          triggerHaptic('success', { syncGesture: false });
+          triggerHaptic('confirm');
           closeSpotModal();
           schedulePostModalRender({
             toastMessage: `已新增「${finalName}」至第 ${insertIdx + 1} 站`,
@@ -8299,7 +8300,7 @@ function updateMobileSheetSummary() {
           const curModeText = modeLabelMap[state.travelMode] || '步行';
           const modePillHtml = isMemoryReadOnly()
             ? `<span class="text-[var(--ink-secondary)]">（${curModeText}）</span>`
-            : `<button type="button" onclick="event.stopPropagation(); setTravelMode('${nextMode}');" aria-label="切換交通方式（目前${curModeText}）" title="點擊切換交通方式" class="rb-btn ml-1 px-2 py-0.5 rounded-full bg-[var(--lg-light-subtle-bg)] border border-[var(--lg-light-subtle-border)] text-[11px] font-bold text-[var(--ink-primary)] inline-flex items-center gap-0.5 cursor-pointer">${curModeText}<span class="opacity-45 text-[9px]" aria-hidden="true">⇄</span></button>`;
+            : `<button type="button" onclick="event.stopPropagation(); setTravelMode('${nextMode}');" aria-label="切換交通方式（目前${curModeText}）" title="點擊切換交通方式" class="rb-btn ml-1 px-2 py-0.5 rounded-full bg-white/80 border border-[var(--border-hairline)] text-[11px] font-bold text-[var(--ink-primary)] inline-flex items-center gap-0.5 cursor-pointer">${curModeText}<span class="opacity-45 text-[9px]" aria-hidden="true">⇄</span></button>`;
           summaryBar.innerHTML = `
             <span class="font-semibold text-[var(--ink-primary)] inline-flex items-center gap-1 whitespace-nowrap">${lucideIcon('route', 'w-3.5 h-3.5 shrink-0 text-[var(--accent-primary)]')}<span>${isMemoryReadOnly() ? `回憶 ${includedSpots.length} 站` : `已勾選 ${includedSpots.length} 站`}</span>${modePillHtml}</span>
             <span class="font-semibold text-[var(--ink-secondary)] tabular-nums whitespace-nowrap">約 ${totalKm.toFixed(1)} km · ${totalTimeText}</span>
@@ -8915,7 +8916,7 @@ function updateMobileSheetSummary() {
         return;
       }
       if (copyTextToClipboard(spot.phone)) {
-        triggerHaptic('selection');
+        triggerHaptic('tick');
         showStatusPill(`已複製電話：${spot.phone}`);
       } else {
         showStatusPill('無法自動複製電話');
@@ -9224,7 +9225,7 @@ function updateMobileSheetSummary() {
                 <div class="max-w-[85%] rounded-2xl px-3.5 py-2 ${
                   isMine
                     ? 'bg-[var(--accent-primary)] text-white rounded-br-sm'
-                    : 'bg-[var(--surface-active)] text-cocoa rounded-bl-sm border border-[var(--border-hairline)]'
+                    : 'bg-white/85 text-cocoa rounded-bl-sm border border-[var(--border-hairline)]'
                 }">
                   <div class="flex items-center gap-1.5 text-[10px] ${isMine ? 'text-white/85' : 'text-latte'} mb-0.5">
                     <span class="font-bold">${escapeHtml(c.author || '旅伴')}</span>
@@ -9479,12 +9480,6 @@ function updateMobileSheetSummary() {
         const rt = gmapRenderingType || (window.google && window.google.maps && window.google.maps.RenderingType);
         if (rt && rt.VECTOR) {
           mapOptions.renderingType = rt.VECTOR;
-        }
-        const csEnum = window.google && window.google.maps && window.google.maps.ColorScheme;
-        if (csEnum) {
-          const darkNow = isDarkColorSchemeActive();
-          mapOptions.colorScheme = darkNow ? csEnum.DARK : csEnum.LIGHT;
-          gmapInitializedColorScheme = darkNow ? 'dark' : 'light';
         }
         gmapInstance = new MapCtor(container, mapOptions);
         const InfoWindowCtor = gmapInfoWindowCtor || (window.google && window.google.maps && window.google.maps.InfoWindow);
@@ -10561,7 +10556,7 @@ function updateMobileSheetSummary() {
       captureReorderFlip(id, 0);
       spot.checked = !spot.checked;
       const isIncluded = spot.checked;
-      triggerHaptic(isIncluded ? 'toggleOn' : 'toggleOff');
+      triggerHaptic('damped');
       if (isIncluded) recordLocalActor('include-spot', spot);
       renderAll();
       saveState();
@@ -10705,7 +10700,7 @@ function updateMobileSheetSummary() {
         spot.lastVotedAt = 0;
       }
       delete spot.votedByMe;
-      triggerHaptic(added ? 'toggleOn' : 'toggleOff');
+      triggerHaptic('damped');
       if (added) recordLocalActor('vote-spot', spot);
       renderAll();
       saveState();
@@ -10782,6 +10777,7 @@ function updateMobileSheetSummary() {
       spotActionMenuTargetId = resolvedId;
       spotActionMenuTriggerEl = triggerEl;
       triggerEl.setAttribute('aria-expanded', 'true');
+      triggerHaptic('tick');
 
       const rect = triggerEl.getBoundingClientRect();
       const vw = window.innerWidth || 390;
@@ -10862,7 +10858,7 @@ function updateMobileSheetSummary() {
       }
       if (lastOrderBeforeOptimize) clearUndoOptimizeState();
       saveState();
-      triggerHaptic('toggleOff');
+      triggerHaptic('damped');
       renderAll();
 
       const shortRemoved = smartShortSpotName(removed.name);
@@ -10891,7 +10887,7 @@ function updateMobileSheetSummary() {
       }
       if (lastOrderBeforeOptimize) clearUndoOptimizeState();
       saveState();
-      triggerHaptic('success');
+      triggerHaptic('confirm');
       renderAll();
 
       const shortName = smartShortSpotName(snap.spot.name);
@@ -10915,7 +10911,7 @@ function updateMobileSheetSummary() {
         time: timeStr
       });
       input.value = '';
-      triggerHaptic('selection');
+      triggerHaptic('tap');
       recordLocalActor('comment-spot', spot, text);
       saveState();
       renderSpotList();
@@ -10957,7 +10953,7 @@ function updateMobileSheetSummary() {
       if (!['transit', 'walking', 'driving'].includes(mode)) return;
       const prevMode = state.travelMode;
       if (prevMode !== mode) {
-        triggerHaptic('selection');
+        triggerHaptic('tick');
         // 若抽屜展開後尚未量測過交通方式滑塊起點，先同步對齊舊按鈕位置再切入滑動動畫
         [
           { indId: 'mobileTravelModeIndicator', sel: `.mobile-mode-btn[data-mobile-mode="${prevMode}"]` },
@@ -11008,6 +11004,7 @@ function updateMobileSheetSummary() {
         showStatusPill('目前尚無地點，請先新增地點');
         return;
       }
+      triggerHaptic('tap');
       if (!hasChosenNavProvider()) {
         openNavProviderPrompt(() => openChainedRoute());
         return;
@@ -11078,6 +11075,26 @@ function updateMobileSheetSummary() {
       const room = state.roomId || '';
       const base = `${window.location.origin}${window.location.pathname}`;
       return room ? `${base}?room=${encodeURIComponent(room)}` : window.location.href;
+    }
+
+    async function shareCurrentRoomLink() {
+      const shareUrl = buildCurrentRoomShareUrl();
+      const titleText = getCurrentRoomName();
+      const res = await shareContentOrCopy({
+        title: titleText,
+        text: `${titleText}（房號 #${state.roomId || ''}）`,
+        url: shareUrl,
+        copyText: shareUrl
+      }, copyTextToClipboard);
+
+      if (res.outcome === 'shared') {
+        triggerHaptic('tick');
+      } else if (res.outcome === 'copied') {
+        triggerHaptic('tick');
+        showStatusPill('已複製共編連結', 1650, 'ok');
+      } else if (res.outcome === 'failed') {
+        showStatusPill('無法自動複製連結，請手動複製網址', 2200, 'warn');
+      }
     }
 
     function handlePwaShortcutAction(action) {
@@ -11203,9 +11220,9 @@ function updateMobileSheetSummary() {
       }, copyTextToClipboard);
 
       if (res.outcome === 'shared') {
-        triggerHaptic('selection', { syncGesture: false });
+        triggerHaptic('tick');
       } else if (res.outcome === 'copied') {
-        triggerHaptic('selection', { syncGesture: false });
+        triggerHaptic('tick');
         showStatusPill('已複製完整約會行程文字', 1800, 'success');
       } else if (res.outcome === 'failed') {
         showStatusPill('無法自動複製，請手動複製行程', 2200, 'warning');
@@ -11346,8 +11363,6 @@ function updateMobileSheetSummary() {
       }).join('');
 
       syncNavProviderUI();
-      syncColorSchemeUI(false);
-      syncRoleHapticsToggleUI();
       syncRolePushToggleUI();
       if (editingRoleId) {
         requestAnimationFrame(() => {
@@ -11364,198 +11379,20 @@ function updateMobileSheetSummary() {
       editingRoleId = null;
       renderRoleSwitcherPopover(Boolean(isOnboarding));
       openCustomDropdown('roleSwitcher');
-      requestAnimationFrame(() => {
-        syncRoleNavSlider(false);
-        syncColorSchemeUI(false);
-      });
+      requestAnimationFrame(() => syncRoleNavSlider(false));
     }
 
     function toggleRoleSwitcherPopover() {
       const menu = document.getElementById('roleSwitcherPopover');
-      const syncMenu = document.getElementById('syncStatusPopover');
-      const isOpen = Boolean(menu && menu.classList.contains('is-open'));
-      const willOpen = !isOpen;
+      const willOpen = menu ? !menu.classList.contains('is-open') : false;
       if (willOpen) {
         editingRoleId = null;
         renderRoleSwitcherPopover(false);
       } else {
         editingRoleId = null;
       }
-      if (!willOpen && syncMenu && syncMenu.classList.contains('is-open')) {
-        closeCustomDropdown('roleSwitcher');
-        return;
-      }
       toggleCustomDropdown('roleSwitcher');
-      if (willOpen) {
-        requestAnimationFrame(() => {
-          syncRoleNavSlider(false);
-          syncColorSchemeUI(false);
-        });
-      }
-    }
-
-    const COLOR_SCHEME_STORAGE_KEY = 'date_map_color_scheme';
-    let colorSchemeMediaQuery = null;
-    let gmapInitializedColorScheme = '';
-
-    function syncGoogleMapColorScheme() {
-      if (activeMapEngine !== 'google' || !gmapInstance) return;
-      const csEnum = window.google && window.google.maps && window.google.maps.ColorScheme;
-      if (!csEnum) return;
-      const target = isDarkColorSchemeActive() ? 'dark' : 'light';
-      if (gmapInitializedColorScheme === target) return;
-      const prevCenter = typeof gmapInstance.getCenter === 'function' ? gmapInstance.getCenter() : null;
-      const prevZoom = typeof gmapInstance.getZoom === 'function' ? gmapInstance.getZoom() : null;
-      const lat = prevCenter && typeof prevCenter.lat === 'function' ? prevCenter.lat() : null;
-      const lng = prevCenter && typeof prevCenter.lng === 'function' ? prevCenter.lng() : null;
-      try { clearGoogleMapOverlays(); } catch (_) {}
-      gmapInstance = null;
-      gmapInfoWindow = null;
-      const nextMap = ensureGoogleMap();
-      if (nextMap) {
-        if (Number.isFinite(lat) && Number.isFinite(lng) && typeof nextMap.setCenter === 'function') {
-          nextMap.setCenter({ lat, lng });
-        }
-        if (Number.isFinite(prevZoom) && typeof nextMap.setZoom === 'function') {
-          nextMap.setZoom(prevZoom);
-        }
-        if (typeof renderInteractiveMap === 'function') {
-          renderInteractiveMap();
-        }
-      }
-    }
-
-    function getStoredColorScheme() {
-      try {
-        const raw = safeGetStorage(COLOR_SCHEME_STORAGE_KEY);
-        if (raw === 'light' || raw === 'dark') return raw;
-      } catch (_) {}
-      return 'system';
-    }
-
-    function isSystemDarkColorScheme() {
-      try {
-        return Boolean(window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches);
-      } catch (_) {
-        return false;
-      }
-    }
-
-    function isDarkColorSchemeActive() {
-      const pref = getStoredColorScheme();
-      if (pref === 'dark') return true;
-      if (pref === 'light') return false;
-      return isSystemDarkColorScheme();
-    }
-
-    function applyColorSchemeMeta(pref) {
-      const normalized = (pref === 'light' || pref === 'dark') ? pref : 'system';
-      const metaContent = normalized === 'system' ? 'light dark' : normalized;
-      const meta = document.querySelector('meta[name="color-scheme"]');
-      if (meta && meta.getAttribute('content') !== metaContent) {
-        meta.setAttribute('content', metaContent);
-      }
-      syncAppThemeColor({ immediate: true });
-      syncGoogleMapColorScheme();
-    }
-
-    function syncColorSchemeUI(animate) {
-      const pref = getStoredColorScheme();
-      const systemDark = isSystemDarkColorScheme();
-      const track = document.getElementById('roleAppearanceTrack');
-      const thumb = document.getElementById('roleAppearanceSliderThumb');
-      const hint = document.getElementById('roleAppearanceStatusHint');
-      if (hint) {
-        if (pref === 'light') hint.textContent = '淺色模式';
-        else if (pref === 'dark') hint.textContent = '深色模式';
-        else hint.textContent = systemDark ? '跟隨系統（目前深色）' : '跟隨系統（目前淺色）';
-      }
-      if (!track) return;
-      const btns = Array.from(track.querySelectorAll('[data-color-scheme-opt]'));
-      let activeIdx = 0;
-      btns.forEach((btn, idx) => {
-        const isActive = btn.dataset.colorSchemeOpt === pref;
-        btn.setAttribute('aria-checked', isActive ? 'true' : 'false');
-        btn.classList.toggle('is-active', isActive);
-        if (isActive) activeIdx = idx;
-      });
-      if (thumb) {
-        const trackW = track.clientWidth || 0;
-        const pad = 3;
-        const usableW = Math.max(0, trackW - pad * 2);
-        const stepX = usableW > 0 ? (usableW / 3) * activeIdx : 0;
-        const target = usableW > 0
-          ? `translate3d(${stepX.toFixed(2)}px, 0, 0)`
-          : `translate3d(${activeIdx * 100}%, 0, 0)`;
-        if (!animate || prefersReducedMotion()) {
-          thumb.style.transition = 'none';
-          thumb.style.transform = target;
-          thumb.classList.add('is-visible');
-          void thumb.offsetWidth;
-          thumb.style.transition = '';
-        } else {
-          thumb.classList.add('is-visible');
-          thumb.style.transform = target;
-        }
-      }
-    }
-
-    function setColorSchemePreference(pref) {
-      const normalized = (pref === 'light' || pref === 'dark') ? pref : 'system';
-      try {
-        if (normalized === 'system') {
-          localStorage.removeItem(COLOR_SCHEME_STORAGE_KEY);
-        } else {
-          localStorage.setItem(COLOR_SCHEME_STORAGE_KEY, normalized);
-        }
-      } catch (_) {}
-      applyColorSchemeMeta(normalized);
-      syncColorSchemeUI(true);
-      triggerHaptic('selection', { syncGesture: true });
-    }
-
-    function initColorSchemeSync() {
-      applyColorSchemeMeta(getStoredColorScheme());
-      syncColorSchemeUI(false);
-      if (typeof window.matchMedia === 'function') {
-        colorSchemeMediaQuery = window.matchMedia('(prefers-color-scheme: dark)');
-        const onSchemeChange = () => {
-          syncAppThemeColor({ immediate: true });
-          syncColorSchemeUI(false);
-          syncGoogleMapColorScheme();
-        };
-        if (typeof colorSchemeMediaQuery.addEventListener === 'function') {
-          colorSchemeMediaQuery.addEventListener('change', onSchemeChange);
-        } else if (typeof colorSchemeMediaQuery.addListener === 'function') {
-          colorSchemeMediaQuery.addListener(onSchemeChange);
-        }
-      }
-      window.addEventListener('storage', (e) => {
-        if (e.key === COLOR_SCHEME_STORAGE_KEY) {
-          applyColorSchemeMeta(getStoredColorScheme());
-          syncColorSchemeUI(false);
-        }
-      });
-    }
-
-    function syncRoleHapticsToggleUI() {
-      const btn = document.getElementById('roleHapticsToggleBtn');
-      const hint = document.getElementById('roleHapticsStatusHint');
-      if (!btn) return;
-      const enabled = isHapticsEnabled();
-      btn.setAttribute('aria-checked', enabled ? 'true' : 'false');
-      if (hint) {
-        hint.textContent = enabled ? '已開啟' : '已靜音';
-      }
-    }
-
-    function toggleLocalHaptics() {
-      const next = !isHapticsEnabled();
-      setHapticsEnabled(next);
-      syncRoleHapticsToggleUI();
-      if (next) {
-        triggerHaptic('toggleOn', { syncGesture: true });
-      }
+      if (willOpen) requestAnimationFrame(() => syncRoleNavSlider(false));
     }
 
     function syncRolePushToggleUI() {
@@ -11603,7 +11440,7 @@ function updateMobileSheetSummary() {
         const backendUrl = getActiveBackendUrl();
         const role = getActiveRoleId();
         const opPromise = st.enabled
-          ? (triggerHaptic('toggleOff'), disableRoomPushNotifications({ backendUrl, roomId: state.roomId, role }))
+          ? (triggerHaptic('tap'), disableRoomPushNotifications({ backendUrl, roomId: state.roomId, role }))
           : enableRoomPushNotifications({
               backendUrl,
               roomId: state.roomId,
@@ -11627,7 +11464,7 @@ function updateMobileSheetSummary() {
         if (st.enabled) {
           showStatusPill('已關閉對方更新通知', 1500, 'neutral');
         } else if (res && res.ok) {
-          triggerHaptic('success', { syncGesture: false });
+          triggerHaptic('tick');
           showStatusPill('已開啟對方更新通知', 1650, 'ok');
         } else if (res && res.reason === 'denied') {
           const msg = res.browser === 'samsung'
@@ -11946,16 +11783,11 @@ function updateMobileSheetSummary() {
     }
 
     function syncAppThemeColor(options) {
-      const dark = isDarkColorSchemeActive();
       if (document.body.classList.contains('is-sorting-spots')) {
-        setAppThemeColor(dark ? 'sort-dim-dark' : 'sort-dim', options);
+        setAppThemeColor('sort-dim', options);
         return;
       }
-      if (isMemoryReadOnly()) {
-        setAppThemeColor(dark ? 'memory-dark' : 'memory', options);
-        return;
-      }
-      setAppThemeColor(dark ? 'default-dark' : 'default', options);
+      setAppThemeColor(isMemoryReadOnly() ? 'memory' : 'default', options);
     }
 
     function syncMemoryModeUI() {
@@ -12678,7 +12510,7 @@ function updateMobileSheetSummary() {
         const target = clamp(Math.round((s.floatCenter - slot0Center) / s.pitch), 0, s.count - 1);
         if (target === s.curIdx) return;
         moveSlot(s, target);
-        triggerHaptic('selection', { syncGesture });
+        triggerHaptic('tick', { syncGesture });
       };
 
       // ---------- 55px 邊緣智慧捲動（加裝托盤邊界鎖：僅長清單溢界時才捲動） ----------
@@ -12862,7 +12694,7 @@ function updateMobileSheetSummary() {
             doneBtn.addEventListener('click', (ev) => {
               ev.preventDefault();
               ev.stopPropagation();
-              triggerHaptic('detent', { syncGesture: true });
+              triggerHaptic('snap', { syncGesture: true });
               exitWorkbench({ discard: false });
             });
           }
@@ -13040,7 +12872,7 @@ function updateMobileSheetSummary() {
         if (allRowsBefore) playFlip(allRowsBefore, firstTopMap, 260);
 
         try { listEl.setPointerCapture(e.pointerId); } catch (_) {}
-        triggerHaptic('pickup', { syncGesture: Boolean(options.fromSyncGesture) });
+        triggerHaptic('snap', { syncGesture: Boolean(options.fromSyncGesture) });
       };
 
       // ---------- 單次放手落槽完畢 → 停留於連續排序工作台（phase = 'workbench'） ----------
@@ -13228,7 +13060,7 @@ function updateMobileSheetSummary() {
 
       // ---------- 著陸：極輕微落座壓縮 → 停留於連續排序托盤（去除過度掃光與鄰居震波） ----------
       const onLand = (s) => {
-        if (!isIOSDevice) triggerHaptic('detent', { syncGesture: false });
+        if (!isIOSDevice) triggerHaptic('damped', { syncGesture: false });
         s.rowEl.classList.remove('is-snap');
         if (!prefersReducedMotion()) {
           if (floatBody && typeof floatBody.animate === 'function') {
@@ -13337,7 +13169,7 @@ function updateMobileSheetSummary() {
         if (tiltTimer) { clearTimeout(tiltTimer); tiltTimer = null; }
         if (floatBody) floatBody.style.rotate = '0deg';
         phase = 'settling';
-        if (isIOSDevice) triggerHaptic('detent', { syncGesture: true });
+        if (isIOSDevice) triggerHaptic('damped');
 
         const vy = velTracker.getVelocity(performance.now()) * 1000;
         const target = slotCenterOf(s, s.curIdx);
@@ -13397,7 +13229,7 @@ function updateMobileSheetSummary() {
         if (Math.hypot(e.clientX - tap.x, e.clientY - tap.y) < 10) {
           e.stopPropagation();
           armOutsideClickSuppress(e.clientX, e.clientY);
-          triggerHaptic('detent', { syncGesture: true });
+          triggerHaptic('snap', { syncGesture: true });
           exitWorkbench({ discard: false });
         }
       }, true);
@@ -13643,143 +13475,21 @@ function updateMobileSheetSummary() {
       if (backdrop) backdrop.classList.toggle('is-visible', hasOpen);
     }
 
-    function resolvePopoverMorphTrigger(key, btn) {
-      if (key === 'roleSwitcher') {
-        const syncMenu = document.getElementById('syncStatusPopover');
-        if (!syncMenu || !syncMenu.classList.contains('is-open')) {
-          return document.querySelector('#appHeader .rb-header-main-island') || btn;
-        }
-      }
-      return btn;
-    }
-
-    function cleanupClosedPopoverStyle(menu) {
-      if (!menu || menu.classList.contains('is-open')) return;
-      menu.classList.remove('is-anchored-popover');
-      menu.style.transform = '';
-      menu.style.maxHeight = '';
-      menu.style.removeProperty('--popover-center-x');
-    }
-
-    function closeCustomDropdown(key, closeOpts) {
-      const cfg = CUSTOM_DROPDOWNS[key];
-      if (!cfg) return;
-      const btn = document.getElementById(cfg.btn);
-      const menu = document.getElementById(cfg.menu);
-      const wasOpen = Boolean(menu && menu.classList.contains('is-open'));
-      if (btn) btn.setAttribute('aria-expanded', 'false');
-      if (menu) {
-        menu.classList.remove('is-open');
-        menu.style.transform = '';
-        if (wasOpen && !(closeOpts && closeOpts.immediate)) {
-          playPopoverGlassMorph(menu, resolvePopoverMorphTrigger(key, btn), 'close', {
-            fromSwipe: Boolean(closeOpts && closeOpts.fromSwipe),
-            swipeDy: closeOpts ? closeOpts.swipeDy : 0,
-            onDone: () => cleanupClosedPopoverStyle(menu)
-          });
-        } else {
-          cancelPopoverGlassMorph(menu);
-          cleanupClosedPopoverStyle(menu);
-        }
-      }
-      if (key === 'roleSwitcher') {
-        editingRoleId = null;
-      }
-      syncHeaderDropdownElevation();
-    }
-
-    function closeAllCustomDropdowns(exceptKeys, closeOpts) {
-      const keepSet = Array.isArray(exceptKeys)
-        ? new Set(exceptKeys)
-        : (exceptKeys ? new Set([exceptKeys]) : new Set());
+    function closeAllCustomDropdowns(exceptKey) {
       Object.entries(CUSTOM_DROPDOWNS).forEach(([key, ids]) => {
-        if (keepSet.has(key)) return;
+        if (key === exceptKey) return;
         const btn = document.getElementById(ids.btn);
         const menu = document.getElementById(ids.menu);
-        const wasOpen = Boolean(menu && menu.classList.contains('is-open'));
         if (btn) btn.setAttribute('aria-expanded', 'false');
         if (menu) {
           menu.classList.remove('is-open');
           menu.style.transform = '';
-          if (wasOpen && !(closeOpts && closeOpts.immediate)) {
-            playPopoverGlassMorph(menu, resolvePopoverMorphTrigger(key, btn), 'close', {
-              fromSwipe: Boolean(closeOpts && closeOpts.fromSwipe),
-              swipeDy: closeOpts ? closeOpts.swipeDy : 0,
-              onDone: () => cleanupClosedPopoverStyle(menu)
-            });
-          } else {
-            cancelPopoverGlassMorph(menu);
-            cleanupClosedPopoverStyle(menu);
-          }
         }
       });
-      if (!keepSet.has('roleSwitcher')) {
+      if (exceptKey !== 'roleSwitcher') {
         editingRoleId = null;
       }
       syncHeaderDropdownElevation();
-    }
-
-    function positionHeaderPopover(key) {
-      const cfg = CUSTOM_DROPDOWNS[key];
-      if (!cfg) return;
-      const btn = document.getElementById(cfg.btn);
-      const menu = document.getElementById(cfg.menu);
-      if (!menu) return;
-
-      const edgePad = 12;
-      const vw = window.innerWidth || 393;
-      const vh = window.innerHeight || 852;
-      const menuW = Math.min(Math.max(240, vw - edgePad * 2), 388);
-      const syncMenu = document.getElementById('syncStatusPopover');
-      const isAnchoredToSync = Boolean(
-        key === 'roleSwitcher' && syncMenu && syncMenu.classList.contains('is-open') && btn
-      );
-
-      menu.style.maxHeight = '';
-      const rawH = menu.scrollHeight || menu.offsetHeight || 260;
-      const maxUsableH = Math.max(160, vh - edgePad * 2);
-      const menuH = Math.min(rawH, maxUsableH);
-
-      if (isAnchoredToSync) {
-        const btnRect = btn.getBoundingClientRect();
-        const anchorCenterX = btnRect.left + btnRect.width / 2;
-        const desiredLeft = anchorCenterX - menuW / 2;
-        const menuLeft = Math.max(edgePad, Math.min(vw - edgePad - menuW, desiredLeft));
-        const clampedCenterX = Math.round(menuLeft + menuW / 2);
-        let menuTop = Math.round(btnRect.bottom + 8);
-        if (menuTop + menuH > vh - edgePad) {
-          menuTop = Math.max(edgePad, Math.round(vh - edgePad - menuH));
-        }
-        const originX = Math.round(Math.max(18, Math.min(menuW - 18, anchorCenterX - menuLeft)));
-        const originY = menuTop >= btnRect.bottom ? 'top' : 'center';
-        menu.classList.add('is-anchored-popover');
-        menu.style.setProperty('--popover-center-x', `${clampedCenterX}px`);
-        menu.style.top = `${menuTop}px`;
-        menu.style.maxHeight = `${Math.max(160, vh - menuTop - edgePad)}px`;
-        menu.style.transformOrigin = `${originX}px ${originY}`;
-        return;
-      }
-
-      menu.classList.remove('is-anchored-popover');
-      menu.style.removeProperty('--popover-center-x');
-      const headerEl = document.getElementById('appHeader');
-      const headerRect = headerEl ? headerEl.getBoundingClientRect() : null;
-      const headerBottom = headerRect && headerRect.bottom > 0 ? headerRect.bottom : 72;
-      let menuTop = Math.round(headerBottom + 8);
-      if (menuTop + menuH > vh - edgePad) {
-        menuTop = Math.max(edgePad, Math.round(vh - edgePad - menuH));
-      }
-      const menuLeft = (vw - menuW) / 2;
-      let originX = Math.round(menuW / 2);
-      if (key !== 'roleSwitcher' && btn) {
-        const btnRect = btn.getBoundingClientRect();
-        if (btnRect.width > 0) {
-          originX = Math.round(Math.max(18, Math.min(menuW - 18, (btnRect.left + btnRect.width / 2) - menuLeft)));
-        }
-      }
-      menu.style.transformOrigin = `${originX}px top`;
-      menu.style.top = `${menuTop}px`;
-      menu.style.maxHeight = `${Math.max(160, vh - menuTop - edgePad)}px`;
     }
 
     function openCustomDropdown(key) {
@@ -13788,15 +13498,19 @@ function updateMobileSheetSummary() {
       const btn = document.getElementById(cfg.btn);
       const menu = document.getElementById(cfg.menu);
       if (!btn || !menu) return;
-      const syncMenu = document.getElementById('syncStatusPopover');
-      const keepParentSync = key === 'roleSwitcher' && syncMenu && syncMenu.classList.contains('is-open');
-      closeAllCustomDropdowns(keepParentSync ? [key, 'syncStatus'] : key);
-      cancelPopoverGlassMorph(menu);
-      positionHeaderPopover(key);
+      closeAllCustomDropdowns(key);
+      const headerEl = document.getElementById('appHeader');
+      const headerRect = headerEl ? headerEl.getBoundingClientRect() : null;
+      const btnRect = btn.getBoundingClientRect();
+      const menuW = Math.min(Math.max(240, window.innerWidth - 24), 388);
+      const menuLeft = (window.innerWidth - menuW) / 2;
+      const originX = Math.round(Math.max(18, Math.min(menuW - 18, (btnRect.left + btnRect.width / 2) - menuLeft)));
+      menu.style.transformOrigin = `${originX}px top`;
+      menu.style.top = `${Math.round((headerRect && headerRect.bottom > 0 ? headerRect.bottom : 72) + 8)}px`;
       btn.setAttribute('aria-expanded', 'true');
       menu.style.transform = '';
       menu.classList.add('is-open');
-      playPopoverGlassMorph(menu, resolvePopoverMorphTrigger(key, btn), 'open');
+      triggerHaptic('tick');
       syncHeaderDropdownElevation();
     }
 
@@ -14054,8 +13768,8 @@ function updateMobileSheetSummary() {
         from: Math.max(0.05, Math.min(1, islandOpenP)),
         to: 0,
         velocity: 0,
-        stiffness: 480,
-        damping: 36,
+        stiffness: 420,
+        damping: 34,
         onHighFreq: (val) => applyIslandMorphFrame(val, true),
         onSettle: () => {
           el.classList.remove('is-visible');
@@ -14137,10 +13851,6 @@ function updateMobileSheetSummary() {
         resolvedTone = 'neutral';
       }
 
-      const alreadyVisible = islandIsVisible && el.classList.contains('is-visible') && islandOpenP > 0.65;
-      const canFluidMorph = alreadyVisible && !prefersReducedMotion() && typeof el.animate === 'function' && !isIsland;
-      const prevWidth = canFluidMorph ? el.getBoundingClientRect().width : 0;
-
       el.setAttribute('data-tone', resolvedTone);
       if (iconEl) {
         iconEl.innerHTML = buildIslandIconSvg(resolvedTone);
@@ -14162,40 +13872,18 @@ function updateMobileSheetSummary() {
       }
       syncStatusPillProgressBar(Boolean(opts.showProgress), duration);
 
+      const alreadyVisible = islandIsVisible && el.classList.contains('is-visible') && islandOpenP > 0.65;
       islandIsVisible = true;
       el.classList.add('is-visible');
 
       if (alreadyVisible) {
-        // 就地流體寬度形變（Fluid Width FLIP Morph：純 GPU scaleX/scaleY 彈簧過渡 ＋ 內文柔順淡入）
-        if (canFluidMorph && prevWidth > 0) {
-          const nextWidth = el.getBoundingClientRect().width;
-          const rawRatio = nextWidth > 0 ? prevWidth / nextWidth : 1;
-          const clampedSx = Math.max(0.62, Math.min(1.58, rawRatio));
-          const midSx = Math.abs(clampedSx - 1) > 0.04
-            ? (clampedSx < 1 ? 1.032 : 0.975)
-            : 1.036;
-          el.getAnimations().forEach((a) => a.cancel());
-          el.animate(
-            [
-              { transform: `translate3d(-50%, 0, 0) scale3d(${clampedSx.toFixed(4)}, 0.96, 1)` },
-              { transform: `translate3d(-50%, 0, 0) scale3d(${midSx.toFixed(4)}, 1.015, 1)`, offset: 0.46 },
-              { transform: 'translate3d(-50%, 0, 0) scale3d(1, 1, 1)' }
-            ],
-            { duration: 300, easing: 'cubic-bezier(0.22, 1, 0.36, 1)', fill: 'none' }
-          );
-          if (textEl && typeof textEl.animate === 'function') {
-            textEl.getAnimations().forEach((a) => a.cancel());
-            textEl.animate(
-              [{ opacity: 0.42 }, { opacity: 1 }],
-              { duration: 170, easing: 'ease-out', fill: 'none' }
-            );
-          }
-        } else if (!prefersReducedMotion() && typeof el.animate === 'function') {
+        // 就地更新（In-Place Morph）：不重播進出場，直接微幅脈衝 scaleX(1.04) -> 1
+        if (!prefersReducedMotion() && typeof el.animate === 'function') {
           el.getAnimations().forEach((a) => a.cancel());
           el.animate(
             [
               { transform: 'translate3d(-50%, 0, 0) scale3d(1, 1, 1)' },
-              { transform: 'translate3d(-50%, 0, 0) scale3d(1.035, 1.01, 1)', offset: 0.42 },
+              { transform: 'translate3d(-50%, 0, 0) scale3d(1.04, 1.01, 1)', offset: 0.42 },
               { transform: 'translate3d(-50%, 0, 0) scale3d(1, 1, 1)' }
             ],
             { duration: 220, easing: 'cubic-bezier(0.22, 1, 0.36, 1)', fill: 'none' }
@@ -14419,7 +14107,7 @@ function updateMobileSheetSummary() {
 
     function selectQuickImportCategory(cat) {
       if (!QUICK_IMPORT_CATEGORIES.includes(cat)) return;
-      if (quickImportState.selectedCategory !== cat) triggerHaptic('selection');
+      if (quickImportState.selectedCategory !== cat) triggerHaptic('tick');
       quickImportState.selectedCategory = cat;
       updateQuickImportCategoryUI();
     }
@@ -14437,10 +14125,11 @@ function updateMobileSheetSummary() {
       if (res.ok && res.changed) {
         quickImportState.autoVoteStatus = 'voted';
         quickImportState.autoVotedSpotId = dupSpot.id;
-        triggerHaptic('toggleOn', { syncGesture: false });
+        triggerHaptic('damped');
       } else if (res.ok && res.alreadyVoted) {
         quickImportState.autoVoteStatus = 'already-voted';
         quickImportState.autoVotedSpotId = null;
+        triggerHaptic('tick');
       } else {
         quickImportState.autoVoteStatus = 'readonly';
         quickImportState.autoVotedSpotId = null;
@@ -14453,7 +14142,7 @@ function updateMobileSheetSummary() {
         if (res.ok) {
           quickImportState.autoVoteStatus = 'retracted';
           quickImportState.autoVotedSpotId = null;
-          triggerHaptic('toggleOff');
+          triggerHaptic('tick');
           updateQuickImportConfirmButton();
           return;
         }
@@ -14939,7 +14628,7 @@ function updateMobileSheetSummary() {
           { duration: 150, easing: 'ease-out' }
         );
       }
-      triggerHaptic('success', { syncGesture: false });
+      triggerHaptic('confirm');
 
       const cand = quickImportState.candidate;
       const myRoleId = getActiveRoleId();
@@ -15318,7 +15007,7 @@ function updateMobileSheetSummary() {
       initPinchZoomGuard();
 
       // 3. 頂部氣泡四重收合引導之一：支援輕輕往上撥即彈性收回（拖曳期停用 CSS transition 確保 1:1 跟手＋支援速度門檻）
-      Object.entries(CUSTOM_DROPDOWNS).forEach(([key, cfg]) => {
+      Object.values(CUSTOM_DROPDOWNS).forEach((cfg) => {
         const menuEl = document.getElementById(cfg.menu);
         if (!menuEl) return;
         let popStartY = 0;
@@ -15329,7 +15018,6 @@ function updateMobileSheetSummary() {
         menuEl.addEventListener('touchstart', (e) => {
           if (!menuEl.classList.contains('is-open') || !e.touches || e.touches.length !== 1) return;
           if (e.target && typeof e.target.closest === 'function' && e.target.closest('input, textarea, select')) return;
-          cancelPopoverGlassMorph(menuEl);
           popStartY = e.touches[0].clientY;
           popStartTs = performance.now();
           popDy = 0;
@@ -15350,7 +15038,7 @@ function updateMobileSheetSummary() {
             popDy = dy;
             if (!popCrossedDismiss && popDy < -24) {
               popCrossedDismiss = true;
-              triggerHaptic('selection', { syncGesture: true });
+              triggerHaptic('tick', { syncGesture: true });
             }
             menuEl.classList.add('is-swiping');
             menuEl.style.transform = `translate3d(-50%, ${Math.max(-28, dy * 0.45).toFixed(1)}px, 0) scale(0.99)`;
@@ -15364,13 +15052,7 @@ function updateMobileSheetSummary() {
           menuEl.classList.remove('is-swiping');
           menuEl.style.transform = '';
           if (popDy < -24 || (popDy < -10 && velocityUp > 0.11)) {
-            const syncPop = document.getElementById('syncStatusPopover');
-            const swipeOpts = { fromSwipe: true, swipeDy: popDy };
-            if (key === 'roleSwitcher' && syncPop && syncPop.classList.contains('is-open')) {
-              closeCustomDropdown('roleSwitcher', swipeOpts);
-            } else {
-              closeAllCustomDropdowns(null, swipeOpts);
-            }
+            closeAllCustomDropdowns();
           }
           popDy = 0;
           popCrossedDismiss = false;
@@ -15426,7 +15108,7 @@ function updateMobileSheetSummary() {
           curDy = Math.max(0, dy);
           if (!crossedTick && curDy >= 76) {
             crossedTick = true;
-            triggerHaptic('selection', { syncGesture: true });
+            triggerHaptic('tick', { syncGesture: true });
           } else if (crossedTick && curDy < 56) {
             crossedTick = false;
           }
@@ -15443,7 +15125,7 @@ function updateMobileSheetSummary() {
           panel.classList.remove('is-dragging');
           panel.style.transform = '';
           if (curDy > 88 || projectedDy > 118) {
-            triggerHaptic('detent', { syncGesture: true });
+            triggerHaptic('snap', { syncGesture: true });
             closeSpotModal();
           }
           curDy = 0;
@@ -15456,9 +15138,6 @@ function updateMobileSheetSummary() {
       // 4. 初始化站點清單「一抓 ≡ 手風琴收摺靠向手指」排序引擎與雙模式 Liquid Glass 選擇器
       initAccordionDragReorder();
       initToggleTactilePress();
-      initLiquidGlassInteractive();
-      initAmbientSpecularLight();
-      initColorSchemeSync();
       initLgScrubPickers();
       const scrollBodyEl = document.getElementById('mobileSheetScrollBody');
       if (scrollBodyEl) {
@@ -15468,34 +15147,19 @@ function updateMobileSheetSummary() {
       if (spotActionBackdropEl) {
         spotActionBackdropEl.addEventListener('touchstart', () => closeSpotActionMenu(), { passive: true });
       }
-      window.addEventListener('resize', () => {
-        closeSpotActionMenu();
-        Object.entries(CUSTOM_DROPDOWNS).forEach(([key, ids]) => {
-          const m = document.getElementById(ids.menu);
-          if (m && m.classList.contains('is-open')) {
-            positionHeaderPopover(key);
-          }
-        });
-      }, { passive: true });
+      window.addEventListener('resize', () => closeSpotActionMenu(), { passive: true });
 
       // 5. 點擊外部（包含霧幕與地圖空白處）立即收合所有頂部氣泡（使用 composedPath 避免氣泡內原地重繪時誤關）
       document.addEventListener('click', (e) => {
         const target = e.target;
         const path = typeof e.composedPath === 'function' ? e.composedPath() : null;
-        const hitsEl = (el) => Boolean(el && (path ? path.includes(el) : (target && el.contains(target))));
-        const roleMenu = document.getElementById(CUSTOM_DROPDOWNS.roleSwitcher.menu);
-        const roleBtn = document.getElementById(CUSTOM_DROPDOWNS.roleSwitcher.btn);
-        const syncMenu = document.getElementById(CUSTOM_DROPDOWNS.syncStatus.menu);
-        if (roleMenu && roleMenu.classList.contains('is-open') && syncMenu && syncMenu.classList.contains('is-open')) {
-          if (!hitsEl(roleMenu) && !hitsEl(roleBtn) && hitsEl(syncMenu)) {
-            closeCustomDropdown('roleSwitcher');
-            return;
-          }
-        }
         const insideAny = Object.values(CUSTOM_DROPDOWNS).some((ids) => {
           const btn = document.getElementById(ids.btn);
           const menu = document.getElementById(ids.menu);
-          return hitsEl(btn) || hitsEl(menu);
+          if (path) {
+            return (btn && path.includes(btn)) || (menu && path.includes(menu));
+          }
+          return (btn && target && btn.contains(target)) || (menu && target && menu.contains(target));
         });
         if (!insideAny) closeAllCustomDropdowns();
       });
@@ -15509,12 +15173,6 @@ function updateMobileSheetSummary() {
           }
           if (lgScrubState.open) {
             closeLgScrubPicker();
-            return;
-          }
-          const roleMenu = document.getElementById(CUSTOM_DROPDOWNS.roleSwitcher.menu);
-          const syncMenu = document.getElementById(CUSTOM_DROPDOWNS.syncStatus.menu);
-          if (roleMenu && roleMenu.classList.contains('is-open') && syncMenu && syncMenu.classList.contains('is-open')) {
-            closeCustomDropdown('roleSwitcher');
             return;
           }
           closeAllCustomDropdowns();
@@ -15604,7 +15262,6 @@ function updateMobileSheetSummary() {
       selectResolveCandidate,
       selectRole,
       selectSpot,
-      setColorSchemePreference,
       setMobileExpandedPane,
       setMobileSheetDetent,
       setMobileTab,
@@ -15612,12 +15269,12 @@ function updateMobileSheetSummary() {
       setPlannedDate,
       setQuickPlannedDate,
       setTravelMode,
+      shareCurrentRoomLink,
       shiftCalendarMonth,
       startInlineRoleRename,
       switchToRoom,
       toggleDatePickerPopover,
       toggleJoinRoomInlineBox,
-      toggleLocalHaptics,
       toggleMemoryEditUnlock,
       toggleMenuSpotCheck,
       toggleMenuSpotVote,
@@ -15630,8 +15287,7 @@ function updateMobileSheetSummary() {
       toggleSyncStatusPopover,
       toggleVote,
       updatePendingRouteStopName,
-      zoomInteractiveMap,
-      __getLastHapticEvent: getLastHapticEvent
+      zoomInteractiveMap
     });
 
     initModularControllers();

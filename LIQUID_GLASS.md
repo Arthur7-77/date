@@ -1,113 +1,116 @@
-# 約會地圖（Date Map）— Apple iOS 26 Liquid Glass v2 設計與實作憲法（`LIQUID_GLASS.md`）
+# 約會地圖（Date Map）— Apple Liquid Glass 設計與實作憲法（`LIQUID_GLASS.md`）
 
-> 本文件記錄「約會地圖」PWA 現行 **Liquid Glass v2** 之光學材質、色彩模式、互動光感、動態物理、手勢與觸覺工程規格。設計與開發須優先複用 [`css/tokens.css`](css/tokens.css)、[`css/theme.css`](css/theme.css)、[`js/vrr-physics.js`](js/vrr-physics.js) 與 [`js/icons.js`](js/icons.js)；若本檔與 [`AGENTS.md`](AGENTS.md) 條文有異，一律以 `AGENTS.md` 為準。
-
----
-
-## 第一章：雙變體光學引擎（Clear vs Regular）與空間分層
-
-遵循 Apple iOS 26 Liquid Glass 精神，將「直接漂浮於地圖上的小型浮空控制」與「承載大量閱讀資訊的內容面板」明確拆分兩套光學配方，內容層徹底去陶瓷化，不靠厚硬白框或重陰影撐層次：
-
-1. **Clear Variant（高通透浮空玻璃）**
-   - **適用位置**：行動端左上懸浮主島（`#appHeader .rb-header-main-island`）、右下 44px 地圖控制膠囊（`#mobileMapFloatingTools .rb-map-float-capsule`）。
-   - **光學參數**：`--lg-glass-clear-bg` ＋ `--lg-glass-clear-blur`（淺色 `blur(16px) saturate(210%) brightness(1.06)`；深色 `blur(18px) saturate(200%) brightness(1.08)`）＋ `--lg-glass-clear-shadow`，確保地圖滿版頂到狀態列背後，讓街道與色彩自然穿透玻璃。
-2. **Regular Variant（可讀保護玻璃）**
-   - **適用位置**：底部三段主抽屜（`#mobileSheetSurface`，Peek 較透 ⇄ Half/Full 提高保護不透明度）、四顆頂部氣泡（`#headerPopoverPortal .rb-header-popover`）、站點 `⋯` 選單（`#spotActionMenuPopover`）、雙模長按滑動選單（`#lgScrubPickerPopover`）、極速匯入琉璃卡（`#shareQuickImportPanel`）。
-   - **光學參數**：`--lg-glass-regular-peek-bg` / `--lg-glass-regular-bg` / `--lg-glass-popover-bg` ＋ `--lg-glass-regular-blur`（淺色 `blur(22px) saturate(195%) brightness(1.03)`；深色 `blur(24px) saturate(190%) brightness(1.06)`）。
-3. **四層 Z 軸內容階梯（抽屜與彈窗內部嚴禁疊加第二層 Blur）**
-   - **Level -1｜內凹靜音底槽（`.lg-trough`）**：頁面指示器、輸入框底槽、導航／外觀切換軌、排序落點槽。
-   - **Level 0｜安靜資訊面（`.lg-surface-quiet` / `.rb-metric-band`）**：星等／價位／動線 3 欄橫帶、聯絡資訊列、候選站點卡，平貼不與互動鈕搶焦點。
-   - **Level +1｜三級互動按鈕**：
-     - **Tier 1（`.lg-btn-gem` / `.lg-btn-dark`）**：每屏 1–2 個最終決策鍵（`+ 新增地點`、`加入行程`、`Google 導航`）。
-     - **Tier 2（`.lg-btn-light-primary` / `.lg-btn-tint-coral` / `.lg-btn-tint-emerald`）**：核心操作鍵（`順路排程`、`想去`、`已納入`、`取消`），深色模式自動切換為煙燻霧面玻璃與高對比染色琉璃。
-     - **Tier 3（`.lg-btn-light-subtle` / `--lg-btn-surface-bg`）**：卡片與資訊列內嵌次級小鈕（`回半開`、`撥打`、`複製`、`貼上`）。
-   - **Level +2｜全站核心浮空焦點**：黑曜石動態島（`#statusMicroPill`）、極簡液態頁籤指示器、詳情主角站點折射框、四大頂部浮動氣泡與極速匯入卡。
+本文件為「約會地圖」PWA 之唯一最高設計、動態、手勢、觸覺與資料契約。凡涉及任何 UI、按鈕、彈窗、抽屜、圖示或動畫修改，必須先完整讀取本憲法，優先複用 [`css/tokens.css`](css/tokens.css) 與 [`js/icons.js`](js/icons.js)，嚴禁違反下列七大章節之效能紅線、禁止清單與防退化契約。
 
 ---
 
-## 第二章：四態色彩光學系統（Light / Dark / Warm Memory / Warm Dark Memory）
+## 第一章：有凹才有凸 — 四層 Z 軸空間階梯
 
-依據 **Modern Web Guidance**（`dark-mode`、`dark-mode-toggle`、`color`）建構零閃爍、無 JS 亦能跟隨系統的色彩架構：
+遵循「設計即引導」、「最好的設計就是沒設計」、「有凹才有凸」哲學，不靠多餘紅框或厚重陰影硬撐，而是以 Z 軸明暗深淺與光學對比自然拉出層次：
 
-1. **零閃爍（Zero-FOUC）與純 CSS 級聯**：
-   - `index.html` `<head>` 宣告 `<meta name="color-scheme" content="light dark" />`，緊接輕量內聯腳本讀取 `localStorage('date_map_color_scheme')` 即刻回填 `<meta name="color-scheme">` 與 `<meta name="theme-color">`。
-   - `css/tokens.css` 與 `css/theme.css` 以 `:root { color-scheme: light dark; }` 搭配 `:root:has(> head > meta[name="color-scheme"][content="dark"])` 與 `@media (prefers-color-scheme: dark) { :root:not(:has(> head > meta[name="color-scheme"][content="light"])) }` 驅動所有光學與語意變數，確保停用 JS 仍能自動跟隨系統深淺色。
-2. **設定面三態切換（Progressive Disclosure）**：
-   - 主頂欄不放常駐切換鈕；於 `#roleSwitcherPopover` 底部工具托盤提供「外觀模式：系統／淺色／深色」三段滑動選擇器（`role="radiogroup"`），監聽 `matchMedia('(prefers-color-scheme: dark)')` `change` 與跨分頁 `storage` 事件，並即時同步 `<meta name="theme-color">`（一般淺 `#E9EDF2`／深 `#0B0F17`；回憶淺 `#F3ECE1`／深 `#15110D`；排序暗幕淺 `#9FA4AE`／深 `#090D14`）。
-3. **四態材質協調**：
-   - **一般淺色**：冷珍珠通透玻璃 ＋ 冷石板藍陰影。
-   - **一般深色（iOS 26 Dark Liquid Glass）**：深邃午夜底色 `#0B0F17`、煙燻暗透玻璃（`rgba(23, 30, 44, 0.84)`）、高飽和提亮濾鏡、`--lg-specular-rim-dark`、WCAG AA 達標四階深色油墨（`#F8FAFC` / `#E2E8F0` / `#94A3B8` / `#7C8EA6`）。
-   - **回憶淺色 / 暖咖啡暗金回憶（`body.is-memory-mode`）**：約會日超過 30 天自動歸檔，淺色呈現溫潤暖香檳金、深色自動轉為 **Warm Espresso Amber Dark Glass**（`#15110D` ＋ `#E09F52` 暖金高光），維持 `isMemoryReadOnly()` 雙重唯讀鎖。
-   - **地圖夜間協調**：深色模式下 Leaflet 僅對 `#interactiveMap .leaflet-tile-pane` 套用夜間濾鏡（絕不影響標記、路線與控制鈕色彩）；Google Maps 引擎建立時同步傳入 `google.maps.ColorScheme`。
-
----
-
-## 第三章：360° 鏡面折光、環境微傾光線與 `.interactive()` 觸控生命力
-
-1. **360° 對角鏡面折射邊框（Specular Gradient Rim）**：
-   - 所有浮空玻璃外殼（`#appHeader .rb-header-main-island`、`.rb-map-float-capsule`、`#mobileSheetSurface`、四氣泡、`#spotActionMenuPopover`、`#lgScrubPickerPopover`、`#shareQuickImportPanel`、`#statusMicroPill`）皆於 `::after` 繪製 1px 純 GPU `mask-composite: exclude` 對角漸層邊框（`--lg-specular-rim-clear` / `--lg-specular-rim-regular` / `--lg-specular-rim-dark`），零額外 Blur 與重排。
-2. **低功耗環境微傾光線（`initAmbientSpecularLight()`）**：
-   - 依裝置傾斜角平滑調變 `--lg-light-angle`（`135deg ± 32deg`），限頻 `<= 16Hz`、`>= 1°` 死區，於 `document.hidden`、`isMotionBusy()` 或 `prefersReducedMotion()` 時自動暫停；Android 自動啟用，iOS 不強制彈出擾人授權視窗。
-3. **`.interactive()` 觸控局部內發光與彈性微膨脹（`initLiquidGlassInteractive()`）**：
-   - 落指瞬間將接觸點座標寫入 `--lg-tx` / `--lg-ty`，以 `::before` 徑向光暈（`--lg-touch-glow-light` / `--lg-touch-glow-tinted`）自指尖亮起（純 GPU `opacity` 切換）。
-   - 同步搭配**獨立 CSS `scale` 屬性**微幅彈性膨脹（`1.014`–`1.055`，鬆手採 Baseline `linear()` 阻尼彈簧 `--ease-lg-press-release` 回彈，不支援時 `@supports not` 降級至 `cubic-bezier`），完全不干擾 `transform`、`clip-path` 與 `.is-dock-morphing` 既有偽元素。
+1. **Level -1｜內凹暗槽（Recessed Troughs — `.lg-trough`）**
+   - **適用位置**：頁面指示器軌道、搜尋／連結輸入框底槽、候選清單底板、微調折疊區底槽、拖曳排序時的「內凹落點槽」。
+   - **材質語彙**：略帶冷灰藍暗度（`rgba(15, 23, 42, 0.055)`）＋ 極細內陰影（`inset 0 1.5px 3px rgba(15, 23, 42, 0.08), inset 0 -1px 0 rgba(255, 255, 255, 0.72)`），安靜下沉以襯托凸起元素。
+2. **Level 0｜安靜的靜態介面（Quiet Plane — `.lg-surface-quiet`）**
+   - **適用位置**：非互動資訊展示（Google 星等、消費價位、所在行政區、動線角色、聯絡電話區塊）。
+   - **材質語彙**：低對比柔和磨砂底板（`rgba(255, 255, 255, 0.54)`）＋ 極細髮絲邊框（`rgba(15, 23, 42, 0.06)`），安靜貼合於抽屜平面上，**嚴禁使用浮起陰影與互動按鈕搶奪視覺層次**。
+3. **Level +1｜主次分明的互動按鈕（Interactive Controls）**
+   - **Tier 1 — 寶石濃色／黑曜石主鈕（`.lg-btn-gem` / `.lg-btn-dark`）**：每屏僅保留 1～2 個最終決策行動（`+ 新增地點`、`加入行程`、`Google 地圖`、`Google 導航`）。採用高飽和濃色漸層 ＋ 頂部 `::before` 鏡面弧光 ＋ 雙層焦散落地影。
+   - **Tier 2 — 拋光瓷白／染色水晶主互動鍵（`.lg-btn-light-primary` / `.lg-btn-tint-coral` / `.lg-btn-tint-emerald`）**：用於大型淺色核心操作（`順路排程`、`Apple 地圖`、`想去`、`未納入`／`已納入`、`取消`、分類與順序觸發鍵）。採用三段冷白折射漸層 ＋ 頂部 `::before` 弧面高光膜 ＋ 內緣折射厚度 ＋ 雙層懸浮軟影；染色態（珊瑚粉／翡翠綠）維持高明度清透同色漸層，絕不灰濁。
+   - **Tier 3 — 輕量水晶輔助小鈕（`.lg-btn-light-subtle`）**：用於微型次級按鍵（`回半開`、`撥打`、`複製`、`貼上`、`重新整理`、`重新抓取`、左抽屜卡片內 `Google ↗` / `Apple ↗`、編輯與刪除圖示）。僅保留高明度純淨白底 ＋ 頂部 `1px` 亮邊 ＋ 單層極輕接觸陰影，避免滿頁五層陰影造成視覺過載與繪製耗能。
+4. **Level +2｜全站僅 4 處「真光學 Liquid Glass」浮空焦點**
+   1. 頂部**黑曜石動態島**狀態引擎（Obsidian Quiet Jewelry）：採深黑曜石立體漸層外殼（`rgba(22,26,36,0.92) -> rgba(10,12,18,0.95)`）＋ 單層 `backdrop-filter: blur(22px) saturate(180%)` ＋ `overflow: hidden` 精實圓角（`padding: 8px 15px 8px 12px`）；外殼強制 `pointer-events: none` 防誤擋（僅內部操作鈕開放 `pointer-events: auto`）；左側嚴禁實心圓貼紙，一律採 `js/icons.js` 純線條 SVG 搭配 `::before` 徑向**玻璃內發光（Ambient Inner Glow）**（`success #34D399` / `loading #E2E8F0` / `error #FB7185` / `warning #FBBF24`）。觸發遵循「不發廢話提示」原則（刪除貼上、切導航偏好、投票、勾選、切角色等畫面已自明之重複通知），保留給解析就地變形（`正在解析地點…` → `已帶入《短店名》`）、順路排程、剪貼簿複製、錯誤異常與背景收店喚醒。
+   2. 操作欄下方的**極簡液態膠囊指示器**（`━ •` ↔ `• ━`）。
+   3. 地點詳情頁正中央**主角站點折射框**。
+   4. **雙模長按滑動選單**（`#lgScrubPickerPopover`）、**頂部三顆互動氣泡**與**極速匯入琉璃浮島卡**（`#shareQuickImportModal`）。
 
 ---
 
-## 第四章：動態文法、原地氣泡形變與黑曜石動態島 v2
+## 第二章：固定 Y 軸階層與光學隔離
 
-1. **四種統一物理語彙**：
-   - **Snappy**：資訊置換、手風琴折疊（`.lg-accordion-body`）、面板退場（退出永遠快於進入）。
-   - **Liquid**：動態島誕生與流體寬度形變、頁籤指示器落定、極速匯入卡彈出、投票彈跳。
-   - **Magnetic（`js/vrr-physics.js`）**：`VelocityTracker` 4 幀去噪初速注入、0ms 可打斷 VRR 解析解彈簧（放手未過拖曳門檻必檢 `wasMidFlight` 補吸附，嚴禁空中凍結）、對數橡皮筋邊界 `d / (1 + k * |d|)`。
-   - **In-Place Glass Morphing（`playPopoverGlassMorph`）**：四顆頂部氣泡以觸發按鈕幾何原點出發，採 WAAPI `transform` 彈簧 ＋ `clip-path` ＋ `opacity` 原地展開與歸源收合，支援 0ms 打斷與上滑手勢帶初速退場。
-2. **黑曜石動態島 v2（`#statusMicroPill`）**：
-   - 固定鎖定頂部安全區中央（`z-index: 9999`，外殼永久 `pointer-events: none`，僅內部操作鈕可點擊）；`::before` 繪製左側語意徑向內發光（`success` / `loading` / `error` / `warning` / `neutral`），`::after` 補齊 360° `--lg-specular-rim-dark` 鏡面折射環；底部配 `2px` 純 GPU WAAPI 倒數細線。
-   - **流體寬度形變（Fluid Width FLIP Morph）**：動態島已顯示期間若文案或操作鈕變更（如 `正在解析地點…` → `已帶入《短店名》`），自動量測前後寬度比並以純 GPU `scale3d` 彈簧 ＋ 內文淡入就地平滑過渡，零生硬跳寬；退場採更高剛性彈簧（`stiffness: 480, damping: 36`）俐落收回。
-   - 嚴守克制原則：僅用於解析狀態、復原（Undo）、剪貼簿複製、錯誤異常與背景喚醒，絕不播送無操作價值之祝賀 Toast。
+1. **抽屜頂部永久順序**：
+   `① 抽屜標題列` → `② 全局三顆主操作鈕（無外框、overflow: visible、四邊足額留白 6px 16px 防切陰影）` → `③ 極簡液態膠囊指示器` → `④ 左右雙頁內容區`。
+2. **光學圖層隔離鐵律**：
+   - 全局三顆主操作鈕（`#mobileSheetActionRowWrap`）與下方左右雙頁捲動容器（`#mobileSheetScrollBody`）必須進行**獨立圖層隔離（`isolation: isolate` ＋ 專屬抽屜基底光學襯層）**。
+   - 確保左右切換「站點清單 ↔ 地點詳情」或上下捲動時，`順路排程` 等淺色水晶主鈕的底色與亮度 100% 恆定，絕不因採樣到下方不同分頁背景而發生跳色或水平亮度接縫。
 
 ---
 
-## 第五章：120Hz Zero-Reflow、單層 Blur 預算與無障礙不變量
+## 第三章：120Hz Zero-Reflow 與 Blur 預算紅線
 
-1. **單層 Blur 預算與顯存紀律**：
-   - 僅最外層直接懸浮於地圖上方的殼層允許 `backdrop-filter`；清單卡片、捲動內容區、彈窗內部按鈕、拖曳浮空卡一律 `backdrop-filter: none`。
-   - 嚴禁 SVG `feDisplacementMap`、嚴禁動畫 `width`/`height`/`box-shadow`、嚴禁於未經 rAF 合併的 `pointermove`/`touchmove` 交錯讀寫 layout、嚴禁對 `> 50vh` 長捲動容器常駐 `will-change`。
-2. **偽元素分工守則（防碰撞紅線）**：
-   - 浮空玻璃外殼：`::after` 專責 360° Specular Rim，`::before` 專責觸控局部內發光（或動態島語意內發光）。
-   - `#mobileSheetActionRow > button.rb-action-pill`：`.is-dock-morphing` 期間 `::before`/`::after` 專屬交棒光框，觸控發光嚴格限定 `:not(.is-dock-morphing)`。
-   - `#mobileSheetHandleHint`：`::after` 為 44px 隱形觸控熱區，`::before` 為觸控發光，並使用獨立 CSS `scale` 避免覆蓋 `translate3d(0, -50%, 0)`。
-3. **進階系統無障礙支持**：
-   - `prefers-reduced-motion: reduce`：剝除位移、縮放、環境傾角光線與裝飾動畫，保留 `150–160ms` 溫和 `opacity` 過渡，且所有 JS WAAPI 必經 `prefersReducedMotion()` 守衛。
-   - `prefers-reduced-transparency: reduce`：全站（含深色模式與動態島）移除 `backdrop-filter` 與 `::after` 折射環，改採高不透明底色 ＋ 清晰實線邊框。
-   - `prefers-contrast: more` 與 `forced-colors: active`：淺／深色模式同步拉升次級油墨與框線對比，並維持全站 `:focus-visible` 外框與 `>= 44×44px` 觸控熱區。
-
----
-
-## 第六章：語意分級觸覺引擎（Haptics v2）與即時手勢刻度
-
-以 S25 Ultra X 軸線性馬達與 iPhone 15 Pro Taptic Engine 雙平台校準，由 [`js/vrr-physics.js`](js/vrr-physics.js) 統一管理：
-
-| 語意波形 (`pattern`) | Android 脈衝 (`ms`) | 節流 (`ms`) | 適用場景 |
-| :--- | :--- | :--- | :--- |
-| `selection` | `[4]` | `16` | 詳情輪播跨卡、長按滑選跨項、交通／導航／外觀切換、快速分類 |
-| `detent` | `[9]` | `28` | 抽屜垂直跨段（Peek⇄Half⇄Full）、左右切頁過半、開／關排序模式 |
-| `boundary` | `[5]` | `180` | 抽屜頂底限、雙頁邊界、單站輪播橡皮筋撞牆（單次觸發、離開重置） |
-| `pickup` | `[6, 18, 11]` | `40` | 長按 `≡` 把手抓起卡片、滑選長按展開 |
-| `toggleOn` / `toggleOff` | `[8]` / `[5]` | `28` | 投票、勾選納入／移出、通知與觸覺開關 |
-| `success` | `[7, 34, 14]` | `60` | 新增／更新地點、極速匯入完成、一鍵順路排程完成 |
-| `warning` | `[14, 32, 7]` | `60` | 刪除站點、公休避雷、重試提示 |
-| `error` | `[11, 24, 11, 24, 17]` | `80` | 網路／解析／儲存失敗 |
-
-- **即時拖曳刻度回饋與防連震**：抽屜垂直拖曳跨越 Peek/Half 或 Half/Full 中點（含 `14px` 遲滯帶）與水平切頁過半皆於同步手勢事件內觸發單點 `detent`，放手停靠自動套用 `suppressHaptic` 防重複震動；撞擊邊界牆觸發一次性 `boundary` 刻度。
-- **iOS 同步手勢鐵律與本機靜音**：iOS 僅於同步手勢（`pointerdown` / `pointermove` / `pointerup` / `click`）內透過視覺隱藏 `<input type="checkbox" switch>` 喚起原生 Taptic Engine，所有非同步結果一律標記 `{ syncGesture: false }`；並於角色選單內提供「觸覺回饋」本機靜音開關（`date_map_haptics_enabled`），低噪點事件（開啟氣泡／彈窗／手風琴／點 Logo 等）一律零震動。
+1. **Blur 預算（僅最外層浮空容器允許）**：
+   - 僅直接懸浮於向量地圖上方的最外層外殼（底部主抽屜外殼、頂部浮動資訊島、Modal / Sheet 外殼、黑曜石動態島、極速匯入卡、懸浮滑動選單外殼）允許開啟 `backdrop-filter: blur(22px) saturate(180%)`。
+   - **絕對禁止雙層 Blur 疊加**：主抽屜與彈窗內部的任何按鈕、卡片、資訊磚嚴禁加上 `backdrop-filter`（強制 `backdrop-filter: none`）。
+2. **禁止高耗能 SVG 位移濾鏡**：
+   - **嚴禁使用 SVG `feDisplacementMap` 位移折射濾鏡**（避免拖垮 Android 120Hz 並於 iOS Safari 失效）；全平台統一採純 GPU CSS 折射光澤與邊緣高光模擬 Liquid Glass。
+3. **零重排鐵律（Zero-Reflow）**：
+   - 所有拖拉、功能欄推收、切頁與排序動畫僅限操作 GPU 合成屬性（`transform: translate3d(...)`、`opacity`、`clip-path`）；**嚴禁於動畫幀變動 `height`、`max-height`、`margin`、`padding`、`top`**。
+4. **獨立裁切舞台 1:1 物理推收 ＋ `fullOpenFactor` 抽屜連動（Round 3A 確立標準）**：
+   - **獨立裁切舞台（`.drawer-stage`）**：自 `#mobileSheetHandle` 下緣緊貼至抽屜底端並鎖定 `overflow: hidden`；`#mobileSheetFloatHeader`（`padding: 8px 16px 8px` 完整保護按鈕四邊陰影）絕對定位於舞台頂部，捲動推入負 Y 軸時於標題列下緣俐落裁切，絕不滲入毛玻璃拉桿。
+   - **嚴禁半透明原地覆蓋淡出**：`#mobileSheetFloatHeader` 恆定維持 `opacity: 1`，僅在完全推出舞台（`effectivePush >= H - 1`）時掛上 `pointer-events: none`。
+   - **1:1 剛性同步公式**：`fullOpenFactor = clamp01((progress - 0.5) / 0.5)`（Peek 與 Half 恆為 `0`），`tabScrollTop` 於左右切頁時對兩頁 `Math.min(scrollTop, H)` 線性插值，`effectivePush = tabScrollTop * fullOpenFactor`，每幀僅寫入 `translate3d(0, -effectivePush, 0)`；下抽屜回半開時背板 `::before` 依 `(1 - fullOpenFactor) * (tabScrollTop > 4 ? 1 : 0)` 淡入與抽屜同色之保護漸層防重疊。
+   - **頂部永久羽化遮罩與純物理回頂**：`#mobileSheetScrollBody` 採靜態 `padding-top: var(--action-bar-h)` 並常駐 `14px` 頂部漸層 `mask-image`；全開且 `scrollTop > 10` 時輕點標題列空白處（位移 `< 5px`、時間 `< 250ms`）以 120Hz 平滑回頂並帶出操作群組。
+   - **按鈕光學材質凍結原則**：`css/tokens.css` 既定 Tier 1／Tier 2／Tier 3 按鈕光學材質 Token 視為定案凍結，後續動態與互動疊代嚴禁擅自更動既定漸層、高光與陰影參數。
 
 ---
 
-## 第七章：資料契約、SVG 規範與防退化紅線
+## 第四章：全站動態文法、速度驅動物理與「磁吸歸位（Magnetic Capture）」
 
-1. **全站唯一 5 大標準分類（對齊 Cloudflare Worker）**：`咖啡甜點`、`美食餐廳`、`逛街散步`、`景點玩樂`、`其他地點`；歷史資料載入自動正規化。
-2. **全站唯一 Inline SVG（`js/icons.js`）**：統一由 `renderIcon(name, opts)` 渲染（`viewBox="0 0 24 24"`、`stroke-width="1.85"`、`stroke-linecap="round"`、`stroke-linejoin="round"`、`aria-hidden="true"`），嚴禁以文字假圖示或 Emoji 替代控制圖示。
-3. **絕對禁止與防退化紅線**：
-   - 嚴禁原生 `<select>`（一律用 `#lgScrubPickerPopover`）、嚴禁清單卡片 `Swipe-to-Action`、嚴禁 `carousel.js` 改回原生 `scroll-snap`、嚴禁純黑陰影 `rgba(0, 0, 0, ...)`、嚴禁雙層 `backdrop-filter`、嚴禁在動態 `clip-path` 父層掛 `filter: drop-shadow`。
-   - 不可退化：Worker `/resolve` `/expand` `/hours` `/push/*`、Firebase RTDB 即時同步與 `isMotionBusy` 鎖、`sw.js` 外部直通放行與 `navigate` `{ ignoreSearch: true }`（保護 `share_target`）、固定雙角色（`p1`/`p2`）、雙頁獨立捲動記憶、四大招牌動效與 `sw.js` `CACHE_NAME` 遞增規則。
+全站動畫嚴格統一為三種物理性格，禁止混用生硬線性或彈跳過度的雜亂曲線：
+
+1. **Snappy（高阻尼俐落）**：用於資訊置換、微調手風琴展開收合、一般面板退場（無多餘回彈、直達目標）。
+2. **Liquid（微過衝 1–2% 液態彈性）**：用於動態島誕生、指示器落定、極速匯入卡彈出、投票愛心彈跳與票數滾輪（Odometer）、納入路線圓形打勾。
+3. **Magnetic（1:1 跟指 ＋ 速度注入 ＋ 磁吸歸位）**：
+   - **`VelocityTracker` 多幀加權去噪**：保留最近 `4` 個觸控樣本並過濾超過 `50ms` 之過期點，計算加權去噪速度 `vx` / `vy`（`px/ms`）；離手瞬間注入 VRR 彈簧初速（抽屜開合、左右切頁、詳情站點輪播）。
+   - **0ms 可打斷物理**：任何飛行中彈簧於 `pointerdown` / `touchstart` 瞬間立即取消 `rAF` 並鎖定真實當前座標無縫接手跟指，絕不瞬間回彈跳回。
+   - **對數橡皮筋邊界公式**：JS 自主控制之邊界（抽屜頂底限、左右切頁邊界、單站輪播邊界）統一採 `applyRubberBand(d, k = 0.0045) = d / (1 + k * |d|)` 並以臨界阻尼回彈。**嚴禁攔截原生垂直捲動、嚴禁對清單卡片做 `scaleY` 壓扁或覆寫 iOS Safari WebKit 原生垂直橡皮筋**。
+   - 適用場景：拖曳卡片落入內凹落點槽、極簡液態膠囊指示器「雙靜點（`rgba(15,23,42,0.18)`）＋ 速度驅動微縮（最小 `scaleX(0.82) scaleY(0.88)`）與清澈水滴相變（`0.96 -> 0.45`）→ 果凍磁吸咬合（`0.88 -> 1.04 -> 1.0`）」、長按選單游標吸附與收縮歸源回觸發鈕、頂部互動氣泡收縮歸源。
+4. **統一按壓微回饋與抽屜 Follow-Through**：所有互動按鈕 `:active` 統一為 `transform: translate3d(0, 1px, 0) scale(0.965)` 並收斂外陰影；抽屜僅於垂直彈簧飛行期間疊加限幅 `±3.5px` 慣性滯後，落定即嚴格歸零。
+
+---
+
+## 第五章：全局 6 層手勢仲裁與拖曳排序規格
+
+1. **6 層手勢優先級（統一 `6px` 軸向鎖定）**：
+   `① ≡ 排序把手（touch-action: none）` > `② 詳情橫向站點軌（.detail-spot-rail）` > `③ 雙模長按滑動選單（155ms 長按 OR 6px 垂直拖動雙重觸發，上方避讓手指）` > `④ 抽屜垂直展開 / 水平 1:1 切頁` > `⑤ 清單垂直捲動` > `⑥ 底層地圖平移縮放`。
+2. **無紅框流體拖曳排序規格（Round 2–3 落地標準）**：
+   - **嚴禁紅框**：改以空間立體浮起建立抓握感。
+   - 抓起瞬間隱藏底部交通／導航工具區，騰出 `10–12` 站可視排序跑道，同時清除 `≡` 按壓灰底。
+   - 被抓起卡片浮起（`scale(1.03)` ＋ 頂緣鏡面高光 ＋ 大面積軟影），其餘卡片退遠（`scale(0.98)` ＋ 微降對比），原始／目標空位呈現 Level -1 內凹暗槽（`.lg-trough`）。
+   - 嚴格限制上下軌道邊界，並將上下邊界 `55px` 設為漸進式邊緣智慧捲動觸發區。
+
+---
+
+## 第六章：雙平台克制分級震動契約
+
+秉持「90% 輕互動單點微敲、僅關鍵決策給阻尼微雙脈衝」原則，杜絕廉價持續嗡鳴：
+
+| 震動等級 (`level`) | Android 脈衝 (`ms`) | 適用互動場景 |
+| :--- | :--- | :--- |
+| `tick` | `[6]` | 環狀站點滾動吸附、滑動選單跨越選項 |
+| `snap` | `[10]` | 抽屜三段停靠、左右 Tab 切換、長按／拖曳展開滑動選單 |
+| `damped` | `[9, 24, 5]` | 投票、納入／移出行程、刪除站點、微調手風琴開關、滑選鎖定 |
+| `confirm` | `[12, 28, 15]` | 新增／更新地點成功、極速匯入完成、一鍵順路排程完成 |
+
+- **iPhone 15 Pro（iOS Safari）同步手勢強制規範**：
+  - 透過視覺隱藏 `<input type="checkbox" switch>` ＋ `<label>` 喚起原生 Taptic Engine（0 焦點跳動、0 捲動副作用）。
+  - **嚴格限定於同步手勢事件（`pointerdown` / `pointermove` / `pointerup` / `click`）內呼叫 `label.click()`**，嚴禁置於 `setTimeout` 或非同步回呼中以免遭 Safari 靜默攔截。
+
+---
+
+## 第七章：資料契約、SVG 規範與禁止清單（Anti-Patterns）
+
+1. **全站唯一 5 大標準分類（對齊 Cloudflare Worker）**：
+   - `咖啡甜點`、`美食餐廳`、`逛街散步`、`景點玩樂`、`其他地點`。
+   - **嚴禁**出現 `浪漫景點`、`夜景微醺` 等與後端脫節的分類字串（歷史資料載入時須自動正規化至上述 5 類）。
+2. **全站 Inline SVG 規範（`js/icons.js`）**：
+   - 全站 UI 圖示統一由 [`js/icons.js`](js/icons.js) 匯出的 `renderIcon(name, opts)` 渲染，嚴守 Apple SF Symbols 圓潤幾何規格：`viewBox="0 0 24 24"`、`stroke-width="1.85"`、`stroke-linecap="round"`、`stroke-linejoin="round"`、`aria-hidden="true"`、`flex-shrink: 0`。
+   - **嚴禁**以純文字假圖示（`●`、`♡`、`❤️`、`○`、`v`、`^`、`↗`、`×`、`★`）或系統 Emoji（`✨`、`🌸`、`☕` 等）充當介面控制圖示。
+3. **防退化與絕對禁止清單**：
+   - 嚴禁使用原生 `<select>`（一律採雙模長按滑動選單）。
+   - 嚴禁雙層 `backdrop-filter` 疊加與動態移除 `backdrop-filter` 造成模糊閃切。
+   - 嚴禁使用 SVG `feDisplacementMap` 濾鏡。
+   - 嚴禁詳情頁資訊膠囊列 `flex-wrap` 導致 0/1/2 人投票切換時下方按鈕跳位（鎖死單行 `36px`）。
+   - 嚴禁 Toast 氣泡遮擋抽屜標題（固定鎖定螢幕頂部安全區中央）。
+   - 嚴禁純黑陰影 `rgba(0, 0, 0, ...)`（一律採冷色石板藍或同色系焦散影）。
+   - **防退化契約**：任何重構皆不得擅自移除既有的雙平台震動、雙頁獨立捲動記憶、固定雙角色切換（`p1`/`p2`）、`isMotionBusy` 同步鎖、PWA `share_target` 與 Cloudflare Worker 解析整合。
