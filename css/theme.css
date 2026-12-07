@@ -190,6 +190,7 @@ body.is-memory-mode {
   --lg-glass-popover-bg: linear-gradient(165deg, rgba(255, 252, 246, 0.88) 0%, rgba(248, 240, 227, 0.82) 100%);
   --lg-specular-rim-clear: linear-gradient(var(--lg-light-angle), rgba(255, 253, 248, 0.96) 0%, rgba(255, 249, 238, 0.34) 32%, rgba(120, 82, 36, 0.06) 56%, rgba(255, 251, 242, 0.80) 100%);
   --lg-specular-rim-regular: linear-gradient(var(--lg-light-angle), rgba(255, 253, 248, 0.92) 0%, rgba(255, 248, 236, 0.30) 36%, rgba(120, 82, 36, 0.08) 58%, rgba(255, 251, 242, 0.72) 100%);
+  --lg-touch-glow-light: radial-gradient(circle 88px at var(--lg-tx, 50%) var(--lg-ty, 50%), rgba(255, 252, 244, 0.82) 0%, rgba(255, 244, 224, 0.30) 44%, rgba(255, 248, 236, 0) 78%);
   --glass-sheet: var(--lg-glass-regular-bg);
   --glass-header: var(--lg-glass-regular-bg);
   --glass-pill: var(--lg-glass-popover-bg);

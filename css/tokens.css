@@ -94,11 +94,16 @@
   --lg-obsidian-start: rgba(38, 45, 58, 0.88);
   --lg-obsidian-end: rgba(20, 25, 36, 0.92);
 
-  /* 統一動效曲線基準（Emil Design Eng / Apple Fluid） */
+  /* 統一動效曲線基準（Emil Design Eng / Apple Fluid + Baseline linear() 物理彈簧） */
   --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
   --ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
   --ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);
   --ease-spring-elastic: cubic-bezier(0.34, 1.42, 0.64, 1);
+  --ease-lg-spring: linear(0, 0.078 5.6%, 0.250 11.1%, 0.445 16.7%, 0.625 22.2%, 0.772 27.8%, 0.881 33.3%, 0.954 38.9%, 0.999 44.4%, 1.022 50.0%, 1.031 55.6%, 1.032 61.1%, 1.027 66.7%, 1.021 72.2%, 1.015 77.8%, 1.010 83.3%, 1.005 88.9%, 1.003 94.4%, 1);
+  --ease-lg-press-release: linear(0, 0.095 6.3%, 0.304 12.5%, 0.541 18.8%, 0.753 25.0%, 0.913 31.3%, 1.018 37.5%, 1.073 43.8%, 1.091 50.0%, 1.085 56.3%, 1.067 62.5%, 1.046 68.8%, 1.026 75.0%, 1.010 81.3%, 1.000 87.5%, 0.994 93.8%, 1);
+  /* iOS 26 .interactive() 觸控局部內發光色帶（自落指點輻射，純 GPU opacity 切換） */
+  --lg-touch-glow-light: radial-gradient(circle 88px at var(--lg-tx, 50%) var(--lg-ty, 50%), rgba(255, 255, 255, 0.76) 0%, rgba(255, 255, 255, 0.28) 44%, rgba(255, 255, 255, 0) 78%);
+  --lg-touch-glow-tinted: radial-gradient(circle 86px at var(--lg-tx, 50%) var(--lg-ty, 50%), rgba(255, 255, 255, 0.46) 0%, rgba(255, 255, 255, 0.16) 44%, rgba(255, 255, 255, 0) 78%);
   --lg-emerald: #10B981;
   --lg-amber: #F59E0B;
 
@@ -221,6 +226,13 @@
 }
 .lg-specular-ring--dark::after {
   background: var(--lg-specular-rim-dark);
+}
+
+@supports not (animation-timing-function: linear(0, 1)) {
+  :root {
+    --ease-lg-spring: cubic-bezier(0.22, 1, 0.36, 1);
+    --ease-lg-press-release: cubic-bezier(0.22, 1, 0.36, 1);
+  }
 }
 
 @media (prefers-reduced-transparency: reduce) {

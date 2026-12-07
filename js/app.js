@@ -41,7 +41,11 @@ import {
   prefersReducedMotion,
   triggerHaptic,
   setReorderLock,
-  isReorderLocked
+  isReorderLocked,
+  initLiquidGlassInteractive,
+  initAmbientSpecularLight,
+  playPopoverGlassMorph,
+  cancelPopoverGlassMorph
 } from './vrr-physics.js';
 
 import { createBottomSheetController } from './sheet.js';
@@ -11077,26 +11081,6 @@ function updateMobileSheetSummary() {
       return room ? `${base}?room=${encodeURIComponent(room)}` : window.location.href;
     }
 
-    async function shareCurrentRoomLink() {
-      const shareUrl = buildCurrentRoomShareUrl();
-      const titleText = getCurrentRoomName();
-      const res = await shareContentOrCopy({
-        title: titleText,
-        text: `${titleText}（房號 #${state.roomId || ''}）`,
-        url: shareUrl,
-        copyText: shareUrl
-      }, copyTextToClipboard);
-
-      if (res.outcome === 'shared') {
-        triggerHaptic('tick');
-      } else if (res.outcome === 'copied') {
-        triggerHaptic('tick');
-        showStatusPill('已複製共編連結', 1650, 'ok');
-      } else if (res.outcome === 'failed') {
-        showStatusPill('無法自動複製連結，請手動複製網址', 2200, 'warn');
-      }
-    }
-
     function handlePwaShortcutAction(action) {
       if (action === 'add') {
         if (!isMemoryReadOnly()) openSpotModal();
@@ -11384,12 +11368,18 @@ function updateMobileSheetSummary() {
 
     function toggleRoleSwitcherPopover() {
       const menu = document.getElementById('roleSwitcherPopover');
-      const willOpen = menu ? !menu.classList.contains('is-open') : false;
+      const syncMenu = document.getElementById('syncStatusPopover');
+      const isOpen = Boolean(menu && menu.classList.contains('is-open'));
+      const willOpen = !isOpen;
       if (willOpen) {
         editingRoleId = null;
         renderRoleSwitcherPopover(false);
       } else {
         editingRoleId = null;
+      }
+      if (!willOpen && syncMenu && syncMenu.classList.contains('is-open')) {
+        closeCustomDropdown('roleSwitcher');
+        return;
       }
       toggleCustomDropdown('roleSwitcher');
       if (willOpen) requestAnimationFrame(() => syncRoleNavSlider(false));
@@ -13475,21 +13465,143 @@ function updateMobileSheetSummary() {
       if (backdrop) backdrop.classList.toggle('is-visible', hasOpen);
     }
 
-    function closeAllCustomDropdowns(exceptKey) {
+    function resolvePopoverMorphTrigger(key, btn) {
+      if (key === 'roleSwitcher') {
+        const syncMenu = document.getElementById('syncStatusPopover');
+        if (!syncMenu || !syncMenu.classList.contains('is-open')) {
+          return document.querySelector('#appHeader .rb-header-main-island') || btn;
+        }
+      }
+      return btn;
+    }
+
+    function cleanupClosedPopoverStyle(menu) {
+      if (!menu || menu.classList.contains('is-open')) return;
+      menu.classList.remove('is-anchored-popover');
+      menu.style.transform = '';
+      menu.style.maxHeight = '';
+      menu.style.removeProperty('--popover-center-x');
+    }
+
+    function closeCustomDropdown(key, closeOpts) {
+      const cfg = CUSTOM_DROPDOWNS[key];
+      if (!cfg) return;
+      const btn = document.getElementById(cfg.btn);
+      const menu = document.getElementById(cfg.menu);
+      const wasOpen = Boolean(menu && menu.classList.contains('is-open'));
+      if (btn) btn.setAttribute('aria-expanded', 'false');
+      if (menu) {
+        menu.classList.remove('is-open');
+        menu.style.transform = '';
+        if (wasOpen && !(closeOpts && closeOpts.immediate)) {
+          playPopoverGlassMorph(menu, resolvePopoverMorphTrigger(key, btn), 'close', {
+            fromSwipe: Boolean(closeOpts && closeOpts.fromSwipe),
+            swipeDy: closeOpts ? closeOpts.swipeDy : 0,
+            onDone: () => cleanupClosedPopoverStyle(menu)
+          });
+        } else {
+          cancelPopoverGlassMorph(menu);
+          cleanupClosedPopoverStyle(menu);
+        }
+      }
+      if (key === 'roleSwitcher') {
+        editingRoleId = null;
+      }
+      syncHeaderDropdownElevation();
+    }
+
+    function closeAllCustomDropdowns(exceptKeys, closeOpts) {
+      const keepSet = Array.isArray(exceptKeys)
+        ? new Set(exceptKeys)
+        : (exceptKeys ? new Set([exceptKeys]) : new Set());
       Object.entries(CUSTOM_DROPDOWNS).forEach(([key, ids]) => {
-        if (key === exceptKey) return;
+        if (keepSet.has(key)) return;
         const btn = document.getElementById(ids.btn);
         const menu = document.getElementById(ids.menu);
+        const wasOpen = Boolean(menu && menu.classList.contains('is-open'));
         if (btn) btn.setAttribute('aria-expanded', 'false');
         if (menu) {
           menu.classList.remove('is-open');
           menu.style.transform = '';
+          if (wasOpen && !(closeOpts && closeOpts.immediate)) {
+            playPopoverGlassMorph(menu, resolvePopoverMorphTrigger(key, btn), 'close', {
+              fromSwipe: Boolean(closeOpts && closeOpts.fromSwipe),
+              swipeDy: closeOpts ? closeOpts.swipeDy : 0,
+              onDone: () => cleanupClosedPopoverStyle(menu)
+            });
+          } else {
+            cancelPopoverGlassMorph(menu);
+            cleanupClosedPopoverStyle(menu);
+          }
         }
       });
-      if (exceptKey !== 'roleSwitcher') {
+      if (!keepSet.has('roleSwitcher')) {
         editingRoleId = null;
       }
       syncHeaderDropdownElevation();
+    }
+
+    function positionHeaderPopover(key) {
+      const cfg = CUSTOM_DROPDOWNS[key];
+      if (!cfg) return;
+      const btn = document.getElementById(cfg.btn);
+      const menu = document.getElementById(cfg.menu);
+      if (!menu) return;
+
+      const edgePad = 12;
+      const vw = window.innerWidth || 393;
+      const vh = window.innerHeight || 852;
+      const menuW = Math.min(Math.max(240, vw - edgePad * 2), 388);
+      const syncMenu = document.getElementById('syncStatusPopover');
+      const isAnchoredToSync = Boolean(
+        key === 'roleSwitcher' && syncMenu && syncMenu.classList.contains('is-open') && btn
+      );
+
+      menu.style.maxHeight = '';
+      const rawH = menu.scrollHeight || menu.offsetHeight || 260;
+      const maxUsableH = Math.max(160, vh - edgePad * 2);
+      const menuH = Math.min(rawH, maxUsableH);
+
+      if (isAnchoredToSync) {
+        const btnRect = btn.getBoundingClientRect();
+        const anchorCenterX = btnRect.left + btnRect.width / 2;
+        const desiredLeft = anchorCenterX - menuW / 2;
+        const menuLeft = Math.max(edgePad, Math.min(vw - edgePad - menuW, desiredLeft));
+        const clampedCenterX = Math.round(menuLeft + menuW / 2);
+        let menuTop = Math.round(btnRect.bottom + 8);
+        if (menuTop + menuH > vh - edgePad) {
+          menuTop = Math.max(edgePad, Math.round(vh - edgePad - menuH));
+        }
+        const originX = Math.round(Math.max(18, Math.min(menuW - 18, anchorCenterX - menuLeft)));
+        const originY = menuTop >= btnRect.bottom ? 'top' : 'center';
+        menu.classList.add('is-anchored-popover');
+        menu.style.setProperty('--popover-center-x', `${clampedCenterX}px`);
+        menu.style.top = `${menuTop}px`;
+        menu.style.maxHeight = `${Math.max(160, vh - menuTop - edgePad)}px`;
+        menu.style.transformOrigin = `${originX}px ${originY}`;
+        return;
+      }
+
+      menu.classList.remove('is-anchored-popover');
+      menu.style.removeProperty('--popover-center-x');
+      const headerEl = document.getElementById('appHeader');
+      const headerRect = headerEl ? headerEl.getBoundingClientRect() : null;
+      const headerBottom = headerRect && headerRect.bottom > 0 ? headerRect.bottom : 72;
+      let menuTop = Math.round(headerBottom + 8);
+      if (menuTop + menuH > vh - edgePad) {
+        menuTop = Math.max(edgePad, Math.round(vh - edgePad - menuH));
+      }
+      const menuLeft = (vw - menuW) / 2;
+      let originX = Math.round(menuW / 2);
+      if (key !== 'roleSwitcher' && btn) {
+        const btnRect = btn.getBoundingClientRect();
+        if (btnRect.width > 0) {
+          originX = Math.round(Math.max(18, Math.min(menuW - 18, (btnRect.left + btnRect.width / 2) - menuLeft)));
+        }
+      }
+      menu.style.transformOrigin = `${originX}px top`;
+      menu.style.top = `${menuTop}px`;
+      menu.style.maxHeight = `${Math.max(160, vh - menuTop - edgePad)}px`;
     }
 
     function openCustomDropdown(key) {
@@ -13498,18 +13610,15 @@ function updateMobileSheetSummary() {
       const btn = document.getElementById(cfg.btn);
       const menu = document.getElementById(cfg.menu);
       if (!btn || !menu) return;
-      closeAllCustomDropdowns(key);
-      const headerEl = document.getElementById('appHeader');
-      const headerRect = headerEl ? headerEl.getBoundingClientRect() : null;
-      const btnRect = btn.getBoundingClientRect();
-      const menuW = Math.min(Math.max(240, window.innerWidth - 24), 388);
-      const menuLeft = (window.innerWidth - menuW) / 2;
-      const originX = Math.round(Math.max(18, Math.min(menuW - 18, (btnRect.left + btnRect.width / 2) - menuLeft)));
-      menu.style.transformOrigin = `${originX}px top`;
-      menu.style.top = `${Math.round((headerRect && headerRect.bottom > 0 ? headerRect.bottom : 72) + 8)}px`;
+      const syncMenu = document.getElementById('syncStatusPopover');
+      const keepParentSync = key === 'roleSwitcher' && syncMenu && syncMenu.classList.contains('is-open');
+      closeAllCustomDropdowns(keepParentSync ? [key, 'syncStatus'] : key);
+      cancelPopoverGlassMorph(menu);
+      positionHeaderPopover(key);
       btn.setAttribute('aria-expanded', 'true');
       menu.style.transform = '';
       menu.classList.add('is-open');
+      playPopoverGlassMorph(menu, resolvePopoverMorphTrigger(key, btn), 'open');
       triggerHaptic('tick');
       syncHeaderDropdownElevation();
     }
@@ -15007,7 +15116,7 @@ function updateMobileSheetSummary() {
       initPinchZoomGuard();
 
       // 3. 頂部氣泡四重收合引導之一：支援輕輕往上撥即彈性收回（拖曳期停用 CSS transition 確保 1:1 跟手＋支援速度門檻）
-      Object.values(CUSTOM_DROPDOWNS).forEach((cfg) => {
+      Object.entries(CUSTOM_DROPDOWNS).forEach(([key, cfg]) => {
         const menuEl = document.getElementById(cfg.menu);
         if (!menuEl) return;
         let popStartY = 0;
@@ -15018,6 +15127,7 @@ function updateMobileSheetSummary() {
         menuEl.addEventListener('touchstart', (e) => {
           if (!menuEl.classList.contains('is-open') || !e.touches || e.touches.length !== 1) return;
           if (e.target && typeof e.target.closest === 'function' && e.target.closest('input, textarea, select')) return;
+          cancelPopoverGlassMorph(menuEl);
           popStartY = e.touches[0].clientY;
           popStartTs = performance.now();
           popDy = 0;
@@ -15052,7 +15162,13 @@ function updateMobileSheetSummary() {
           menuEl.classList.remove('is-swiping');
           menuEl.style.transform = '';
           if (popDy < -24 || (popDy < -10 && velocityUp > 0.11)) {
-            closeAllCustomDropdowns();
+            const syncPop = document.getElementById('syncStatusPopover');
+            const swipeOpts = { fromSwipe: true, swipeDy: popDy };
+            if (key === 'roleSwitcher' && syncPop && syncPop.classList.contains('is-open')) {
+              closeCustomDropdown('roleSwitcher', swipeOpts);
+            } else {
+              closeAllCustomDropdowns(null, swipeOpts);
+            }
           }
           popDy = 0;
           popCrossedDismiss = false;
@@ -15138,6 +15254,8 @@ function updateMobileSheetSummary() {
       // 4. 初始化站點清單「一抓 ≡ 手風琴收摺靠向手指」排序引擎與雙模式 Liquid Glass 選擇器
       initAccordionDragReorder();
       initToggleTactilePress();
+      initLiquidGlassInteractive();
+      initAmbientSpecularLight();
       initLgScrubPickers();
       const scrollBodyEl = document.getElementById('mobileSheetScrollBody');
       if (scrollBodyEl) {
@@ -15147,19 +15265,34 @@ function updateMobileSheetSummary() {
       if (spotActionBackdropEl) {
         spotActionBackdropEl.addEventListener('touchstart', () => closeSpotActionMenu(), { passive: true });
       }
-      window.addEventListener('resize', () => closeSpotActionMenu(), { passive: true });
+      window.addEventListener('resize', () => {
+        closeSpotActionMenu();
+        Object.entries(CUSTOM_DROPDOWNS).forEach(([key, ids]) => {
+          const m = document.getElementById(ids.menu);
+          if (m && m.classList.contains('is-open')) {
+            positionHeaderPopover(key);
+          }
+        });
+      }, { passive: true });
 
       // 5. 點擊外部（包含霧幕與地圖空白處）立即收合所有頂部氣泡（使用 composedPath 避免氣泡內原地重繪時誤關）
       document.addEventListener('click', (e) => {
         const target = e.target;
         const path = typeof e.composedPath === 'function' ? e.composedPath() : null;
+        const hitsEl = (el) => Boolean(el && (path ? path.includes(el) : (target && el.contains(target))));
+        const roleMenu = document.getElementById(CUSTOM_DROPDOWNS.roleSwitcher.menu);
+        const roleBtn = document.getElementById(CUSTOM_DROPDOWNS.roleSwitcher.btn);
+        const syncMenu = document.getElementById(CUSTOM_DROPDOWNS.syncStatus.menu);
+        if (roleMenu && roleMenu.classList.contains('is-open') && syncMenu && syncMenu.classList.contains('is-open')) {
+          if (!hitsEl(roleMenu) && !hitsEl(roleBtn) && hitsEl(syncMenu)) {
+            closeCustomDropdown('roleSwitcher');
+            return;
+          }
+        }
         const insideAny = Object.values(CUSTOM_DROPDOWNS).some((ids) => {
           const btn = document.getElementById(ids.btn);
           const menu = document.getElementById(ids.menu);
-          if (path) {
-            return (btn && path.includes(btn)) || (menu && path.includes(menu));
-          }
-          return (btn && target && btn.contains(target)) || (menu && target && menu.contains(target));
+          return hitsEl(btn) || hitsEl(menu);
         });
         if (!insideAny) closeAllCustomDropdowns();
       });
@@ -15173,6 +15306,12 @@ function updateMobileSheetSummary() {
           }
           if (lgScrubState.open) {
             closeLgScrubPicker();
+            return;
+          }
+          const roleMenu = document.getElementById(CUSTOM_DROPDOWNS.roleSwitcher.menu);
+          const syncMenu = document.getElementById(CUSTOM_DROPDOWNS.syncStatus.menu);
+          if (roleMenu && roleMenu.classList.contains('is-open') && syncMenu && syncMenu.classList.contains('is-open')) {
+            closeCustomDropdown('roleSwitcher');
             return;
           }
           closeAllCustomDropdowns();
@@ -15269,7 +15408,6 @@ function updateMobileSheetSummary() {
       setPlannedDate,
       setQuickPlannedDate,
       setTravelMode,
-      shareCurrentRoomLink,
       shiftCalendarMonth,
       startInlineRoleRename,
       switchToRoom,

@@ -740,3 +740,352 @@ export function triggerHaptic(pattern = 'tick', options = null) {
   }
   return false;
 }
+
+// ============================================================
+// iOS 26 Liquid Glass v2 — Phase 2 物理互動與光學形變引擎
+// 1. .interactive() 觸控局部內發光 ＋ 獨立 scale 微膨脹彈性回饋
+// 2. 頂部氣泡原地琉璃形變（In-Place Glass Morphing，0ms 可中斷）
+// 3. 陀螺儀環境高光角追蹤（<= 16Hz 節流、isMotionBusy / 休眠 / 降動態守衛）
+// ============================================================
+
+const SUPPORTS_LINEAR_EASING = typeof CSS !== 'undefined' &&
+  typeof CSS.supports === 'function' &&
+  CSS.supports('animation-timing-function', 'linear(0, 1)');
+
+const LG_SPRING_MORPH_EASING = SUPPORTS_LINEAR_EASING
+  ? 'linear(0, 0.078 5.6%, 0.250 11.1%, 0.445 16.7%, 0.625 22.2%, 0.772 27.8%, 0.881 33.3%, 0.954 38.9%, 0.999 44.4%, 1.022 50.0%, 1.031 55.6%, 1.032 61.1%, 1.027 66.7%, 1.021 72.2%, 1.015 77.8%, 1.010 83.3%, 1.005 88.9%, 1.003 94.4%, 1)'
+  : 'cubic-bezier(0.22, 1, 0.36, 1)';
+
+const LG_INTERACTIVE_SELECTOR = [
+  '#appHeader .rb-header-main-island',
+  '#headerLogoBadge',
+  '#mobileMapFloatingTools .rb-map-float-capsule',
+  '#mobileMapFloatingTools .rb-map-circle-tool',
+  '#mobileSheetActionRow > button.rb-action-pill',
+  '#mobileSheetHandleHint',
+  '#roleSwitcherPillBtn'
+].join(', ');
+
+let lgInteractiveInitialized = false;
+
+export function initLiquidGlassInteractive() {
+  if (lgInteractiveInitialized || typeof document === 'undefined') return;
+  lgInteractiveInitialized = true;
+
+  const activePressed = new Set();
+  let safetyTimer = null;
+
+  const clearAllPressed = () => {
+    if (safetyTimer) {
+      clearTimeout(safetyTimer);
+      safetyTimer = null;
+    }
+    if (activePressed.size === 0) return;
+    activePressed.forEach((el) => {
+      if (el && el.classList) el.classList.remove('is-lg-pressed');
+    });
+    activePressed.clear();
+  };
+
+  document.addEventListener('pointerdown', (e) => {
+    if (typeof e.button === 'number' && e.button > 0) return;
+    const target = e.target;
+    if (!target || typeof target.closest !== 'function') return;
+
+    const matched = [];
+    const primary = target.closest(LG_INTERACTIVE_SELECTOR);
+    if (!primary) return;
+
+    // 抽屜拖曳或操作列單軌變形期間，不觸發按鈕微膨脹避免搶手勢
+    if (primary.matches('#mobileSheetActionRow > button.rb-action-pill')) {
+      const sheet = document.getElementById('spotListSection');
+      const row = document.getElementById('mobileSheetActionRow');
+      if ((sheet && sheet.classList.contains('is-dragging')) || (row && row.classList.contains('is-dock-morphing'))) {
+        return;
+      }
+    }
+    if (primary.disabled || primary.getAttribute('aria-disabled') === 'true') return;
+
+    matched.push(primary);
+    // 若點在浮動島／地圖膠囊內的子按鈕，同步於外層浮空玻璃落指處綻放微光
+    const parentGlass = primary.parentElement && typeof primary.parentElement.closest === 'function'
+      ? primary.parentElement.closest('#appHeader .rb-header-main-island, #mobileMapFloatingTools .rb-map-float-capsule')
+      : null;
+    if (parentGlass && parentGlass !== primary) {
+      matched.push(parentGlass);
+    }
+
+    clearAllPressed();
+
+    // 先批次讀取所有幾何，再批次寫入 CSS 變數，嚴守零讀寫交錯重排
+    const cx = e.clientX;
+    const cy = e.clientY;
+    const coords = matched.map((el) => {
+      const r = el.getBoundingClientRect();
+      return {
+        el,
+        tx: Math.max(0, Math.min(r.width, cx - r.left)),
+        ty: Math.max(0, Math.min(r.height, cy - r.top))
+      };
+    });
+
+    coords.forEach(({ el, tx, ty }) => {
+      el.style.setProperty('--lg-tx', `${tx.toFixed(1)}px`);
+      el.style.setProperty('--lg-ty', `${ty.toFixed(1)}px`);
+      el.classList.add('is-lg-pressed');
+      activePressed.add(el);
+    });
+
+    safetyTimer = setTimeout(clearAllPressed, 650);
+  }, { passive: true });
+
+  document.addEventListener('pointerup', clearAllPressed, { passive: true });
+  document.addEventListener('pointercancel', clearAllPressed, { passive: true });
+  window.addEventListener('blur', clearAllPressed, { passive: true });
+  document.addEventListener('scroll', clearAllPressed, { passive: true, capture: true });
+  onVisibilityChange((hidden) => {
+    if (hidden) clearAllPressed();
+  });
+}
+
+// 頂部氣泡原地琉璃形變（In-Place Glass Morphing）
+const popoverMorphState = new WeakMap();
+
+export function cancelPopoverGlassMorph(menuEl) {
+  if (!menuEl) return;
+  const st = popoverMorphState.get(menuEl);
+  if (st) {
+    st.gen++;
+    st.anims.forEach((a) => {
+      try { a.cancel(); } catch (_) {}
+    });
+    st.anims = [];
+  }
+  menuEl.classList.remove('is-morphing', 'is-closing-morph');
+}
+
+export function playPopoverGlassMorph(menuEl, triggerEl, direction, opts) {
+  if (!menuEl) {
+    if (opts && typeof opts.onDone === 'function') opts.onDone();
+    return;
+  }
+  const o = opts || {};
+  let st = popoverMorphState.get(menuEl);
+  if (!st) {
+    st = { gen: 0, anims: [] };
+    popoverMorphState.set(menuEl, st);
+  }
+  st.gen++;
+  const myGen = st.gen;
+  st.anims.forEach((a) => {
+    try { a.cancel(); } catch (_) {}
+  });
+  st.anims = [];
+
+  const canAnimate = typeof menuEl.animate === 'function';
+  const reduced = prefersReducedMotion();
+
+  const finish = () => {
+    if (st.gen !== myGen) return;
+    st.anims = [];
+    menuEl.classList.remove('is-morphing', 'is-closing-morph');
+    if (typeof o.onDone === 'function') o.onDone();
+  };
+
+  if (!canAnimate) {
+    finish();
+    return;
+  }
+
+  // 減少動態模式：剝除位移／縮放／裁切，僅保留 140–150ms 溫和透明度淡入淡出
+  if (reduced) {
+    menuEl.classList.add('is-morphing');
+    if (direction === 'close') menuEl.classList.add('is-closing-morph');
+    const a = menuEl.animate(
+      direction === 'open' ? [{ opacity: 0 }, { opacity: 1 }] : [{ opacity: 1 }, { opacity: 0 }],
+      { duration: direction === 'open' ? 150 : 130, easing: 'ease-out', fill: 'none' }
+    );
+    st.anims = [a];
+    a.onfinish = finish;
+    a.oncancel = () => {
+      if (st.gen === myGen) {
+        menuEl.classList.remove('is-morphing', 'is-closing-morph');
+      }
+    };
+    return;
+  }
+
+  // 先批次讀取最終氣泡與觸發鈕幾何（避免讀寫交錯重排）
+  const menuRect = menuEl.getBoundingClientRect();
+  const trigRect = triggerEl && typeof triggerEl.getBoundingClientRect === 'function'
+    ? triggerEl.getBoundingClientRect()
+    : null;
+  const hasValidTrigger = Boolean(
+    trigRect && trigRect.width > 4 && trigRect.height > 4 &&
+    trigRect.bottom > -20 && trigRect.top < (window.innerHeight || 852) + 20
+  );
+
+  const mw = Math.max(120, menuRect.width || 320);
+  const mh = Math.max(80, menuRect.height || 220);
+
+  let dx = 0;
+  let dy = -12;
+  let insetLeft = mw * 0.22;
+  let insetRight = mw * 0.22;
+  let insetBottom = Math.max(0, mh - Math.min(mh * 0.62, 68));
+
+  if (hasValidTrigger) {
+    const trigCx = trigRect.left + trigRect.width / 2;
+    const trigCy = trigRect.top + trigRect.height / 2;
+    const menuCx = menuRect.left + mw / 2;
+    const menuCy = menuRect.top + mh / 2;
+    dx = Math.max(-mw * 0.42, Math.min(mw * 0.42, trigCx - menuCx));
+    dy = Math.max(-mh * 0.48, Math.min(mh * 0.32, trigCy - menuCy));
+
+    const localCx = Math.max(26, Math.min(mw - 26, trigCx - menuRect.left));
+    const budW = Math.max(96, Math.min(mw * 0.70, trigRect.width * 1.18));
+    const budH = Math.max(46, Math.min(mh * 0.58, trigRect.height * 1.65));
+    insetLeft = Math.max(0, localCx - budW / 2);
+    insetRight = Math.max(0, mw - (localCx + budW / 2));
+    insetBottom = Math.max(0, mh - budH);
+  }
+
+  const startClip = `inset(0px ${insetRight.toFixed(1)}px ${insetBottom.toFixed(1)}px ${insetLeft.toFixed(1)}px round 22px)`;
+  const endClip = 'inset(0px 0px 0px 0px round 24px)';
+  const startTransform = `translate3d(calc(-50% + ${(dx * 0.26).toFixed(1)}px), ${(dy * 0.20 - 6).toFixed(1)}px, 0) scale(0.88)`;
+  const endTransform = 'translate3d(-50%, 0px, 0) scale(1)';
+
+  menuEl.classList.add('is-morphing');
+
+  if (direction === 'open') {
+    // 雙軌分流：transform 採物理彈簧 linear()；clip-path 與 opacity 採單調緩出杜絕閃爍與邊框破圖
+    const transformAnim = menuEl.animate(
+      [{ transform: startTransform }, { transform: endTransform }],
+      { duration: 340, easing: LG_SPRING_MORPH_EASING, fill: 'none' }
+    );
+    const clipAnim = menuEl.animate(
+      [{ clipPath: startClip }, { clipPath: endClip }],
+      { duration: 240, easing: 'cubic-bezier(0.22, 1, 0.36, 1)', fill: 'none' }
+    );
+    const opacityAnim = menuEl.animate(
+      [{ opacity: 0.08 }, { opacity: 1 }],
+      { duration: 155, easing: 'cubic-bezier(0.23, 1, 0.32, 1)', fill: 'none' }
+    );
+    st.anims = [transformAnim, clipAnim, opacityAnim];
+    transformAnim.onfinish = finish;
+    transformAnim.oncancel = () => {
+      if (st.gen === myGen) menuEl.classList.remove('is-morphing');
+    };
+    return;
+  }
+
+  // direction === 'close'（退出快於進入，維持對稱流暢收合）
+  menuEl.classList.add('is-closing-morph');
+  const fromSwipe = Boolean(o.fromSwipe);
+  const swipeStartY = fromSwipe ? Math.max(-32, Number(o.swipeDy || -16) * 0.45) : 0;
+  const closeTransform = fromSwipe
+    ? [
+        { transform: `translate3d(-50%, ${swipeStartY.toFixed(1)}px, 0) scale(0.99)` },
+        { transform: `translate3d(-50%, ${(swipeStartY - 22).toFixed(1)}px, 0) scale(0.94)` }
+      ]
+    : [
+        { transform: endTransform },
+        { transform: startTransform }
+      ];
+
+  const closeDur = fromSwipe ? 160 : 185;
+  const closeEasing = 'cubic-bezier(0.32, 0.72, 0, 1)';
+  const tAnim = menuEl.animate(closeTransform, { duration: closeDur, easing: closeEasing, fill: 'forwards' });
+  const oAnim = menuEl.animate(
+    [{ opacity: 1 }, { opacity: 0 }],
+    { duration: closeDur - 15, easing: 'ease-in', fill: 'forwards' }
+  );
+  const anims = [tAnim, oAnim];
+  if (!fromSwipe) {
+    const cAnim = menuEl.animate(
+      [{ clipPath: endClip }, { clipPath: startClip }],
+      { duration: closeDur, easing: closeEasing, fill: 'forwards' }
+    );
+    anims.push(cAnim);
+  }
+  st.anims = anims;
+  tAnim.onfinish = () => {
+    if (st.gen !== myGen) return;
+    anims.forEach((a) => { try { a.cancel(); } catch (_) {} });
+    finish();
+  };
+  tAnim.oncancel = () => {
+    if (st.gen === myGen) menuEl.classList.remove('is-morphing', 'is-closing-morph');
+  };
+}
+
+// 陀螺儀環境高光角追蹤（--lg-light-angle 135deg ± 32deg，低功耗節流＋靜止休眠＋降動態守衛）
+let ambientSpecularStarted = false;
+let ambientSpecularBound = false;
+
+export function initAmbientSpecularLight() {
+  if (ambientSpecularStarted || typeof window === 'undefined' || typeof document === 'undefined') return;
+  if (typeof window.DeviceOrientationEvent === 'undefined') return;
+  // iOS Safari 需顯式手勢請求授權，絕不於載入時彈出突兀系統視窗；Android（如 S25 Ultra）可直接零干擾啟用
+  if (IS_IOS_DEVICE && typeof window.DeviceOrientationEvent.requestPermission === 'function') return;
+
+  ambientSpecularStarted = true;
+  const BASE_ANGLE = 135;
+  const MAX_OFFSET = 32;
+  const MIN_INTERVAL_MS = 62; // <= 16Hz 低功耗預算
+  const DEADBAND_DEG = 1.0;
+  let smoothedAngle = BASE_ANGLE;
+  let writtenAngle = BASE_ANGLE;
+  let lastWriteTs = 0;
+
+  const resetAngle = () => {
+    smoothedAngle = BASE_ANGLE;
+    if (Math.abs(writtenAngle - BASE_ANGLE) > 0.1) {
+      writtenAngle = BASE_ANGLE;
+      document.documentElement.style.setProperty('--lg-light-angle', `${BASE_ANGLE}deg`);
+    }
+  };
+
+  const onOrientation = (ev) => {
+    if (document.hidden || isMotionBusy() || prefersReducedMotion()) return;
+    const gamma = typeof ev.gamma === 'number' && Number.isFinite(ev.gamma) ? ev.gamma : null;
+    const beta = typeof ev.beta === 'number' && Number.isFinite(ev.beta) ? ev.beta : null;
+    if (gamma === null && beta === null) return;
+
+    const now = typeof performance !== 'undefined' ? performance.now() : Date.now();
+    if (now - lastWriteTs < MIN_INTERVAL_MS) return;
+
+    // 結合左右傾角 gamma 與俯仰角 beta（相對自然手持 45°）平滑映射至 ±32°
+    const gNorm = gamma !== null ? Math.max(-45, Math.min(45, gamma)) / 45 : 0;
+    const bNorm = beta !== null ? Math.max(-40, Math.min(40, beta - 45)) / 40 : 0;
+    const targetAngle = BASE_ANGLE + Math.max(-MAX_OFFSET, Math.min(MAX_OFFSET, gNorm * 24 + bNorm * 10));
+
+    smoothedAngle += (targetAngle - smoothedAngle) * 0.16;
+    if (Math.abs(smoothedAngle - writtenAngle) < DEADBAND_DEG) return;
+
+    writtenAngle = smoothedAngle;
+    lastWriteTs = now;
+    document.documentElement.style.setProperty('--lg-light-angle', `${writtenAngle.toFixed(1)}deg`);
+  };
+
+  const syncBinding = () => {
+    const shouldBind = !document.hidden && !prefersReducedMotion();
+    if (shouldBind && !ambientSpecularBound) {
+      window.addEventListener('deviceorientation', onOrientation, { passive: true });
+      ambientSpecularBound = true;
+    } else if (!shouldBind && ambientSpecularBound) {
+      window.removeEventListener('deviceorientation', onOrientation);
+      ambientSpecularBound = false;
+      if (prefersReducedMotion()) resetAngle();
+    }
+  };
+
+  syncBinding();
+  onVisibilityChange(() => syncBinding());
+  if (typeof window.matchMedia === 'function') {
+    const mq = window.matchMedia('(prefers-reduced-motion: reduce)');
+    if (typeof mq.addEventListener === 'function') {
+      mq.addEventListener('change', syncBinding);
+    }
+  }
+}
