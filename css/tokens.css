@@ -6,10 +6,21 @@
    ============================================================ */
 
 :root {
-  /* 基礎冷珍珠空間色階 */
-  --lg-bg-sheet: rgba(229, 235, 243, 0.88);
-  --lg-bg-sheet-iso: rgba(229, 235, 243, 0.96);
-  --lg-shell-blur: blur(22px) saturate(180%);
+  /* 基礎冷珍珠空間色階 ＋ @samasante/liquid-glass 清透低模糊外殼變數（去實白瓷面） */
+  --lg-bg-sheet: rgba(240, 245, 252, 0.58);
+  --lg-bg-sheet-iso: rgba(244, 248, 253, 0.92);
+  --lg-shell-blur-tier1: blur(9px) saturate(155%);
+  --lg-shell-blur-popover: blur(11px) saturate(158%);
+  --lg-shell-blur-refract: blur(6px) saturate(145%);
+  --lg-shell-blur: var(--lg-shell-blur-tier1);
+  --lg-shell-tint-header: linear-gradient(165deg, rgba(246, 250, 255, 0.44) 0%, rgba(236, 243, 252, 0.34) 100%);
+  --lg-shell-tint-capsule: linear-gradient(165deg, rgba(255, 255, 255, 0.48) 0%, rgba(240, 246, 254, 0.36) 100%);
+  --lg-shell-tint-sheet: rgba(240, 245, 252, 0.58);
+  --lg-shell-tint-popover: rgba(248, 251, 255, 0.56);
+  --lg-shell-tint-modal: rgba(246, 250, 255, 0.62);
+  --lg-shell-specular-top: rgba(255, 255, 255, 0.86);
+  --lg-shell-rim-inner: rgba(255, 255, 255, 0.24);
+  --lg-shell-outer-hairline: rgba(15, 23, 42, 0.11);
 
   /* Level -1：內凹暗槽（Recessed Troughs） */
   --lg-trough-bg: rgba(15, 23, 42, 0.055);
@@ -140,11 +151,70 @@
 }
 
 /* ============================================================
-   外殼實時模糊層（僅直接懸浮於向量地圖之上的最外層容器可用）
+   外殼實時模糊層（Tier 0 實底備援 -> Tier 1 低模糊清透 -> Tier 2 折射由 JS 掛載）
    ============================================================ */
 .lg-shell-blur {
-  backdrop-filter: var(--lg-shell-blur);
-  -webkit-backdrop-filter: var(--lg-shell-blur);
+  background-color: rgba(244, 248, 253, 0.90);
+}
+@supports (backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px)) {
+  .lg-shell-blur {
+    background-color: transparent;
+    backdrop-filter: var(--lg-shell-blur);
+    -webkit-backdrop-filter: var(--lg-shell-blur);
+  }
+}
+
+/* 指尖由內點亮 ＋ 桌機指標高光跟隨（純 GPU opacity，零 box-shadow 動畫） */
+.rb-map-circle-tool,
+.rb-header-chip,
+.rb-spot-modal-close,
+.lg-btn-light-primary,
+.lg-btn-light-subtle {
+  position: relative;
+}
+.rb-map-circle-tool::after,
+.rb-header-chip::after,
+.rb-spot-modal-close::after,
+.lg-btn-light-primary::after,
+.lg-btn-light-subtle::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  z-index: 0;
+  opacity: 0;
+  background: radial-gradient(
+    90% 90% at var(--lg-glow-x, 50%) var(--lg-glow-y, 20%),
+    rgba(255, 255, 255, 0.72) 0%,
+    rgba(255, 255, 255, 0.14) 55%,
+    rgba(255, 255, 255, 0) 100%
+  );
+  transition: opacity 160ms var(--ease-out);
+}
+@media (hover: hover) and (pointer: fine) {
+  .rb-map-circle-tool:hover::after,
+  .rb-header-chip:hover::after,
+  .rb-spot-modal-close:hover::after,
+  .lg-btn-light-primary:hover::after,
+  .lg-btn-light-subtle:hover::after {
+    opacity: 0.45;
+  }
+}
+.rb-map-circle-tool.is-lg-pressed::after,
+.rb-header-chip.is-lg-pressed::after,
+.rb-spot-modal-close.is-lg-pressed::after,
+.lg-btn-light-primary.is-lg-pressed::after,
+.lg-btn-light-subtle.is-lg-pressed::after {
+  opacity: 0.92;
+  transition: opacity 45ms ease-out;
+}
+.rb-map-circle-tool > *,
+.rb-header-chip > *,
+.rb-spot-modal-close > *,
+.lg-btn-light-subtle > * {
+  position: relative;
+  z-index: 1;
 }
 
 /* ============================================================

@@ -19,7 +19,8 @@ import {
   prefersReducedMotion,
   triggerHaptic,
   isReorderLocked
-} from './vrr-physics.js';
+} from './physics.js';
+import { updateSegmentedLensMotion } from './liquid-glass.js';
 
 const SHEET_PHYSICS = {
   sheetHeightRatio: 0.92,
@@ -682,9 +683,7 @@ export function createBottomSheetController(deps) {
           n.header.style.transform = depthActive
             ? `translate3d(0, ${headerY.toFixed(2)}px, 0) scale(${headerScale.toFixed(4)})`
             : 'translate3d(0, 0, 0)';
-          // 保留頂欄隨地圖同步後縮的立體景深（柔降對比至 0.60 並由 #headerDepthFrost 柔霧覆蓋，視覺乾淨不搶前景）
-          const headerOp = depthActive ? (1 - 0.40 * mP) : 1;
-          n.header.style.opacity = headerOp.toFixed(3);
+          // 嚴禁直接設定 #appHeader opacity < 1（防 Backdrop Root 截斷）；景深壓暗全由 #headerDepthFrost 承擔
           n.header.style.pointerEvents = mP > 0.65 ? 'none' : '';
         }
         if (n.headerFrost) {
@@ -1083,6 +1082,11 @@ export function createBottomSheetController(deps) {
     if (indicator) {
       const movingNow = Boolean(isMoving);
       indicator.classList.toggle('is-liquid-moving', movingNow);
+      updateSegmentedLensMotion('mobileExpandedSegmented', {
+        active: movingNow,
+        progress: clamped,
+        hold: movingNow && isSwipeSource ? 0.14 : 0
+      });
       const nextDirAttr = movingNow && moveDir !== 0 ? (moveDir > 0 ? 'right' : 'left') : '';
       if (indicator.dataset.moveDir !== nextDirAttr) {
         if (nextDirAttr) indicator.dataset.moveDir = nextDirAttr;
@@ -1121,7 +1125,7 @@ export function createBottomSheetController(deps) {
       const halfSide = clamped >= 0.5 ? 1 : 0;
       if (halfSide !== lastSwipeHalfSide) {
         lastSwipeHalfSide = halfSide;
-        triggerHaptic('snap', { syncGesture: Boolean(launchProgress === 'sync-touch') });
+        triggerHaptic('selection', { syncGesture: Boolean(launchProgress === 'sync-touch') });
       }
     } else {
       lastSwipeHalfSide = clamped >= 0.5 ? 1 : 0;
@@ -1259,7 +1263,7 @@ export function createBottomSheetController(deps) {
 
     callHook('onPaneChanged', nextPane, { paneChanged, immediate: Boolean(immediate), fromSwipe: Boolean(opts.fromSwipe) });
     if (paneChanged && !immediate && !opts.fromSwipe) {
-      triggerHaptic('snap', { syncGesture: Boolean(opts.fromUserGesture) });
+      triggerHaptic('soft', { syncGesture: Boolean(opts.fromUserGesture) });
     }
   }
 
@@ -1272,7 +1276,7 @@ export function createBottomSheetController(deps) {
     // 離開 FULL（回 HALF 或 PEEK）立即恢復操作列，避免半開態操作列與分頁列消失
     if (nextDetent !== 'full') setActionsTucked(false);
     if (detentChanged && !opts.immediate) {
-      triggerHaptic('snap', { syncGesture: Boolean(opts.fromUserGesture) });
+      triggerHaptic(nextDetent === 'full' ? 'medium' : 'soft', { syncGesture: Boolean(opts.fromUserGesture) });
     }
 
     if (!isMobileViewport()) {
@@ -1431,9 +1435,10 @@ export function createBottomSheetController(deps) {
     }
     const indicator = document.getElementById('mobileExpandedTabIndicator');
     if (indicator) {
-      indicator.classList.remove('is-liquid-moving');
+      indicator.classList.remove('is-liquid-moving', 'is-liquefying');
       delete indicator.dataset.moveDir;
     }
+    updateSegmentedLensMotion('mobileExpandedSegmented', { active: false, progress: expandedPane === 'detail' ? 1 : 0, hold: 0 });
     const paneList = document.getElementById('mobilePaneList');
     const paneDetail = document.getElementById('mobilePaneDetail');
     if (paneList) { paneList.style.transform = ''; paneList.style.opacity = ''; paneList.classList.remove('is-inactive-pane'); }

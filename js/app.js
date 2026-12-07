@@ -42,7 +42,12 @@ import {
   triggerHaptic,
   setReorderLock,
   isReorderLocked
-} from './vrr-physics.js';
+} from './physics.js';
+import {
+  initLiquidGlassEngine,
+  refreshShellGlass,
+  syncGlassTheme
+} from './liquid-glass.js';
 
 import { createBottomSheetController } from './sheet.js';
 import { createVirtualRingCarousel } from './carousel.js';
@@ -945,11 +950,13 @@ function updateMobileSheetSummary() {
       }
 
       probeDisplayRefreshRate();
+      initLiquidGlassEngine();
       if (shareIntent) {
         // share_target 冷啟動先讓極速匯入琉璃卡 0ms 順滑進場，340ms 後再啟動 Leaflet 下載與解析，避免首幀主執行緒擠塞
         deferLeafletBootForShare = true;
       }
       renderAll();
+      requestAnimationFrame(() => refreshShellGlass());
       // 外部叫起無本機房號時，先向 Firebase /appMeta/activeRoom 補齊預設房間，再連線或切換房間
       connectFirebaseBackground(room, {
         shouldPromptRoleOnFirstLoad: !shareIntent && hadUrlRoomBeforeRestore && !savedRoleForRoom,
@@ -1032,6 +1039,7 @@ function updateMobileSheetSummary() {
     let pendingPushTargetSpotId = '';
     let pushToggleBusy = false;
     let pushToggleStage = '';
+    let pushLastFailureHint = '';
     let hasShownOfflineSyncNotice = false;
     let lastAppliedSnapshotFingerprint = '';
     let lastSyncedActiveRoomKey = '';
@@ -6412,8 +6420,9 @@ function updateMobileSheetSummary() {
         lgScrubState.triggerEl.setAttribute('aria-expanded', 'false');
       }
       if (popover) {
-      popover.classList.remove('is-open', 'is-scrubbing', 'is-tap-open', 'is-scrub-cancel');
+        popover.classList.remove('is-open', 'is-scrubbing', 'is-tap-open', 'is-scrub-cancel');
         popover.setAttribute('aria-hidden', 'true');
+        refreshShellGlass(popover);
       }
       if (backdrop) {
         backdrop.classList.remove('is-open');
@@ -6630,6 +6639,7 @@ function updateMobileSheetSummary() {
       requestAnimationFrame(() => {
         if (!lgScrubState.open) return;
         updateLgScrubHighlight(selectedIndex, false);
+        refreshShellGlass(popover);
       });
     }
 
@@ -10548,7 +10558,7 @@ function updateMobileSheetSummary() {
 
     function toggleSpotCheck(id) {
       if (isMemoryReadOnly()) {
-        triggerHaptic('warning');
+        triggerHaptic('error');
         return;
       }
       const spot = state.spots.find(s => s.id === id);
@@ -10748,6 +10758,7 @@ function updateMobileSheetSummary() {
       if (popover) {
         popover.classList.remove('is-open');
         popover.setAttribute('aria-hidden', 'true');
+        refreshShellGlass(popover);
       }
       if (backdrop) {
         backdrop.classList.remove('is-open');
@@ -10777,7 +10788,8 @@ function updateMobileSheetSummary() {
       spotActionMenuTargetId = resolvedId;
       spotActionMenuTriggerEl = triggerEl;
       triggerEl.setAttribute('aria-expanded', 'true');
-      triggerHaptic('tick');
+      triggerHaptic('light');
+      requestAnimationFrame(() => refreshShellGlass(popover));
 
       const rect = triggerEl.getBoundingClientRect();
       const vw = window.innerWidth || 390;
@@ -11404,21 +11416,34 @@ function updateMobileSheetSummary() {
       tray.classList.toggle('hidden', !st.showToggle);
       if (!st.showToggle) return;
 
+      if (st.enabled) {
+        pushLastFailureHint = '';
+      }
       btn.setAttribute('aria-checked', st.enabled ? 'true' : 'false');
       btn.disabled = pushToggleBusy;
       if (hint) {
         if (pushToggleBusy) {
           if (pushToggleStage === 'permission') {
             hint.textContent = '等待允許通知…';
+          } else if (pushToggleStage === 'sw') {
+            hint.textContent = '連線背景服務中…';
+          } else if (pushToggleStage === 'subscribe') {
+            hint.textContent = '註冊推播通道中…';
+          } else if (pushToggleStage === 'sync') {
+            hint.textContent = '同步裝置訂閱中…';
           } else if (pushToggleStage === 'disable') {
             hint.textContent = '關閉通知中…';
           } else {
             hint.textContent = '啟用通知中…';
           }
         } else if (st.permission === 'denied') {
-          hint.textContent = '已於瀏覽器設定封鎖通知';
+          hint.textContent = st.isSamsung
+            ? '已封鎖通知 · 請至三星瀏覽器或手機應用程式設定允許'
+            : '已封鎖通知 · 請至瀏覽器或手機設定允許';
         } else if (st.enabled) {
           hint.textContent = '已開啟 · 對方新增或留言時提醒';
+        } else if (pushLastFailureHint) {
+          hint.textContent = pushLastFailureHint;
         } else {
           hint.textContent = '未開啟';
         }
@@ -11431,14 +11456,15 @@ function updateMobileSheetSummary() {
       if (!st.showToggle) return;
 
       pushToggleBusy = true;
+      pushLastFailureHint = '';
       pushToggleStage = st.enabled ? 'disable' : (st.permission === 'default' ? 'permission' : 'sw');
-      syncRolePushToggleUI();
 
       // 最外層防卡死保險絲：任何平台原生 API 異常掛起都不會讓按鈕永久鎖死變暗
       let safetyTimer = null;
       try {
         const backendUrl = getActiveBackendUrl();
         const role = getActiveRoleId();
+        // 先同步啟動授權／推播流程（確保 Notification.requestPermission 在按鈕被 disabled 前於同一手勢呼叫棧執行），再刷新忙碌態
         const opPromise = st.enabled
           ? (triggerHaptic('tap'), disableRoomPushNotifications({ backendUrl, roomId: state.roomId, role }))
           : enableRoomPushNotifications({
@@ -11451,6 +11477,7 @@ function updateMobileSheetSummary() {
                 syncRolePushToggleUI();
               }
             });
+        syncRolePushToggleUI();
 
         const safetyTimeout = new Promise((_, reject) => {
           safetyTimer = setTimeout(() => {
@@ -11462,33 +11489,54 @@ function updateMobileSheetSummary() {
 
         const res = await Promise.race([opPromise, safetyTimeout]);
         if (st.enabled) {
+          pushLastFailureHint = '';
           showStatusPill('已關閉對方更新通知', 1500, 'neutral');
         } else if (res && res.ok) {
+          pushLastFailureHint = '';
           triggerHaptic('tick');
           showStatusPill('已開啟對方更新通知', 1650, 'ok');
         } else if (res && res.reason === 'denied') {
+          pushLastFailureHint = res.browser === 'samsung'
+            ? '已封鎖通知 · 請至三星瀏覽器或手機應用程式設定允許'
+            : '已封鎖通知 · 請至網站或手機設定允許後重試';
           const msg = res.browser === 'samsung'
-            ? '請至「三星網際網路 › 設定 › 網站和下載 › 通知」允許後重試'
+            ? '請至「三星瀏覽器 › 設定 › 網站和下載 › 通知」或手機應用程式通知允許後重試'
             : '瀏覽器通知權限仍為封鎖，請於網站設定允許後重試';
-          showStatusPill(msg, 3400, 'warn');
-        } else if (res && res.reason === 'perm_timeout') {
-          const msg = res.browser === 'samsung'
-            ? '系統未回應通知授權（PERM_TIMEOUT），請檢查三星網際網路通知設定或改用 Chrome'
-            : '等待通知權限逾時（PERM_TIMEOUT），請確認瀏覽器通知設定後重試';
           showStatusPill(msg, 3600, 'warn');
+        } else if (res && (res.reason === 'perm_timeout' || res.reason === 'prompt_suppressed')) {
+          if (res.browser === 'samsung' && res.standalone) {
+            pushLastFailureHint = '三星主畫面版未彈出授權 · 請改於三星分頁或 Chrome 開啟';
+            showStatusPill('三星主畫面捷徑未彈出授權，請改用三星瀏覽器一般分頁開啟，或改用 Chrome 安裝', 4400, 'warn');
+          } else if (res.browser === 'samsung') {
+            pushLastFailureHint = '三星瀏覽器未彈出授權 · 請檢查網站與手機通知設定';
+            showStatusPill('三星瀏覽器未彈出通知授權，請檢查「設定 › 網站和下載 › 通知」與手機系統通知後重試', 4200, 'warn');
+          } else {
+            const code = res.errorCode || 'PERM_TIMEOUT';
+            pushLastFailureHint = '瀏覽器未彈出授權 · 請確認手機與網站通知設定';
+            showStatusPill(`系統未彈出通知授權（${code}），請確認瀏覽器與手機通知設定後重試`, 3600, 'warn');
+          }
+        } else if (res && res.reason === 'dismissed') {
+          pushLastFailureHint = '尚未允許通知 · 點擊可再試一次';
+          showStatusPill('尚未允許通知權限，點擊開關可再試一次', 2200, 'neutral');
         } else if (res && res.reason === 'sw_unavailable') {
+          pushLastFailureHint = '背景服務尚未就緒 · 請重開頁面後再試';
           showStatusPill('背景服務尚未就緒（SW），請完全關閉並重開 PWA 後再試', 3000, 'warn');
         } else if (res && res.errorCode === 'SUB_TIMEOUT') {
+          pushLastFailureHint = res.browser === 'samsung'
+            ? '推播註冊逾時 · 請確認網路或改用 Chrome'
+            : '推播註冊逾時 · 請確認網路後重試';
           const msg = res.browser === 'samsung'
             ? '推播註冊逾時（SUB_TIMEOUT），請確認網路或改用 Chrome 安裝 PWA'
             : '推播服務連線逾時（SUB_TIMEOUT），請確認網路後重試';
           showStatusPill(msg, 3400, 'warn');
-        } else if (res && res.reason !== 'dismissed') {
-          const code = res.errorCode || res.reason || 'ERR';
+        } else {
+          const code = (res && (res.errorCode || res.reason)) || 'ERR';
+          pushLastFailureHint = `無法開啟通知（${code}）· 請重試`;
           showStatusPill(`無法開啟通知（${code}）`, 3000, 'warn');
         }
       } catch (err) {
         const code = (err && err.name) || 'ERR';
+        pushLastFailureHint = `開啟通知逾時或失敗（${code}）· 請重試`;
         showStatusPill(`開啟通知逾時或失敗（${code}）`, 3200, 'warn');
       } finally {
         if (safetyTimer) clearTimeout(safetyTimer);
@@ -11795,6 +11843,7 @@ function updateMobileSheetSummary() {
       const readOnly = archived && !state.memoryEditUnlocked;
       document.body.classList.toggle('is-memory-mode', readOnly);
       syncAppThemeColor({ immediate: true });
+      syncGlassTheme();
 
       const unlockWrap = document.getElementById('memoryUnlockWrap');
       const unlockBtn = document.getElementById('memoryUnlockBtn');
@@ -13484,6 +13533,7 @@ function updateMobileSheetSummary() {
         if (menu) {
           menu.classList.remove('is-open');
           menu.style.transform = '';
+          refreshShellGlass(menu);
         }
       });
       if (exceptKey !== 'roleSwitcher') {
@@ -13510,8 +13560,9 @@ function updateMobileSheetSummary() {
       btn.setAttribute('aria-expanded', 'true');
       menu.style.transform = '';
       menu.classList.add('is-open');
-      triggerHaptic('tick');
+      triggerHaptic('light');
       syncHeaderDropdownElevation();
+      requestAnimationFrame(() => refreshShellGlass(menu));
     }
 
     function toggleCustomDropdown(key) {
@@ -13567,6 +13618,8 @@ function updateMobileSheetSummary() {
       document.removeEventListener('keydown', handleModalFocusTrapKeydown);
       document.addEventListener('keydown', handleModalFocusTrapKeydown);
       syncModalDepthState();
+      const panelEl = modal.querySelector('.rb-modal-panel');
+      if (panelEl) requestAnimationFrame(() => refreshShellGlass(panelEl));
     }
 
     function closeUnifiedModal(modal) {
@@ -13576,6 +13629,8 @@ function updateMobileSheetSummary() {
       }
       modal.classList.remove('is-open');
       modal.setAttribute('aria-hidden', 'true');
+      const panelEl = modal.querySelector('.rb-modal-panel');
+      if (panelEl) refreshShellGlass(panelEl);
       if (activeFocusTrapModal === modal) {
         activeFocusTrapModal = document.querySelector('.rb-modal-backdrop.is-open');
         if (!activeFocusTrapModal) {
@@ -13762,6 +13817,7 @@ function updateMobileSheetSummary() {
       if (immediate || prefersReducedMotion()) {
         el.classList.remove('is-visible');
         applyIslandMorphFrame(0, true);
+        refreshShellGlass(el);
         return;
       }
       islandSpring.start({
@@ -13774,6 +13830,7 @@ function updateMobileSheetSummary() {
         onSettle: () => {
           el.classList.remove('is-visible');
           applyIslandMorphFrame(0, true);
+          refreshShellGlass(el);
         }
       });
     }
@@ -13875,6 +13932,7 @@ function updateMobileSheetSummary() {
       const alreadyVisible = islandIsVisible && el.classList.contains('is-visible') && islandOpenP > 0.65;
       islandIsVisible = true;
       el.classList.add('is-visible');
+      requestAnimationFrame(() => refreshShellGlass(el));
 
       if (alreadyVisible) {
         // 就地更新（In-Place Morph）：不重播進出場，直接微幅脈衝 scaleX(1.04) -> 1
@@ -14361,6 +14419,7 @@ function updateMobileSheetSummary() {
           panel.style.transform = 'translate3d(0, 24px, 0) scale(0.94)';
           panel.style.opacity = '0';
           panel.classList.remove('is-content-revealed');
+          refreshShellGlass(panel);
           postCloseWarm();
           if (typeof opts.onClosed === 'function') opts.onClosed();
         }
@@ -15017,7 +15076,7 @@ function updateMobileSheetSummary() {
         let popCrossedDismiss = false;
         menuEl.addEventListener('touchstart', (e) => {
           if (!menuEl.classList.contains('is-open') || !e.touches || e.touches.length !== 1) return;
-          if (e.target && typeof e.target.closest === 'function' && e.target.closest('input, textarea, select')) return;
+          if (e.target && typeof e.target.closest === 'function' && e.target.closest('input, textarea, select, button[role="switch"]')) return;
           popStartY = e.touches[0].clientY;
           popStartTs = performance.now();
           popDy = 0;
@@ -15027,7 +15086,7 @@ function updateMobileSheetSummary() {
         menuEl.addEventListener('touchmove', (e) => {
           if (!popTracking || !e.touches || e.touches.length !== 1) return;
           const dy = e.touches[0].clientY - popStartY;
-          if (dy < 0) {
+          if (dy < -8) {
             // 若在內部可捲動清單且尚未捲到底，交給內部捲動不誤關
             const scroller = e.target && typeof e.target.closest === 'function' ? e.target.closest('.rb-cabinet-list, #dateHoursPopoverList') : null;
             if (scroller && scroller.scrollHeight > scroller.clientHeight + 2 && scroller.scrollTop + scroller.scrollHeight > scroller.clientHeight && scroller.scrollTop + scroller.clientHeight < scroller.scrollHeight - 2) {

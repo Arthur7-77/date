@@ -116,12 +116,17 @@ export function isStandalonePwa() {
   return false;
 }
 
+function isIosDevice() {
+  if (typeof navigator === 'undefined') return false;
+  const ua = navigator.userAgent || '';
+  return /iPhone|iPad|iPod/i.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+}
+
 function isIosSafariBrowser() {
   if (typeof navigator === 'undefined') return false;
   const ua = navigator.userAgent || '';
-  const isIos = /iPhone|iPad|iPod/i.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
   const isSafari = /Safari/i.test(ua) && !/CriOS|FxiOS|EdgiOS|OPiOS/i.test(ua);
-  return isIos && isSafari;
+  return isIosDevice() && isSafari;
 }
 
 /**
@@ -705,11 +710,14 @@ export function isPushNotificationSupported() {
 }
 
 /**
- * 僅於「加入主畫面的獨立 PWA」且瀏覽器支援 PushManager 時顯示開關
- * （iOS 硬性規定僅 Standalone PWA 才能授權 Web Push，避免 Safari 分頁點了沒反應）
+ * 判斷是否顯示「對方更新時通知我」開關：
+ * - iOS / iPadOS 硬性規定僅「加入主畫面的獨立 PWA」才能授權 Web Push，故 iOS 仍限定 Standalone
+ * - Android（Chrome / 三星瀏覽器）與桌面瀏覽器一般分頁亦可直接授權推播，且三星瀏覽器一般分頁可繞過 WebAPK 權限彈窗卡死問題
  */
 export function shouldShowPushToggle() {
-  return isStandalonePwa() && isPushNotificationSupported();
+  if (!isPushNotificationSupported()) return false;
+  if (isIosDevice()) return isStandalonePwa();
+  return true;
 }
 
 export function isPushPrefEnabled() {
@@ -729,6 +737,7 @@ function setPushPrefEnabled(enabled) {
 export function getPushStatus() {
   const supported = isPushNotificationSupported();
   const standalone = isStandalonePwa();
+  const showToggle = shouldShowPushToggle();
   const permission = (supported && typeof Notification !== 'undefined')
     ? String(Notification.permission || 'default')
     : 'unsupported';
@@ -736,9 +745,10 @@ export function getPushStatus() {
   return {
     supported,
     standalone,
-    showToggle: standalone && supported,
+    showToggle,
     permission,
-    enabled
+    enabled,
+    isSamsung: isSamsungInternetBrowser()
   };
 }
 
@@ -830,34 +840,141 @@ function uint8ArraysEqual(a, b) {
   return true;
 }
 
+function requestNotificationPermissionSafe({ timeoutMs = 15000, silentDropMs = 0 } = {}) {
+  const startedAt = Date.now();
+  return new Promise((resolve, reject) => {
+    let settled = false;
+    let sawBlur = false;
+    let fullTimer = null;
+    let silentTimer = null;
+
+    const onBlurOrHide = () => {
+      sawBlur = true;
+      if (silentTimer) {
+        clearTimeout(silentTimer);
+        silentTimer = null;
+      }
+    };
+
+    const cleanup = () => {
+      if (fullTimer) clearTimeout(fullTimer);
+      if (silentTimer) clearTimeout(silentTimer);
+      fullTimer = null;
+      silentTimer = null;
+      if (typeof window !== 'undefined' && typeof window.removeEventListener === 'function') {
+        window.removeEventListener('blur', onBlurOrHide);
+      }
+      if (typeof document !== 'undefined' && typeof document.removeEventListener === 'function') {
+        document.removeEventListener('visibilitychange', onBlurOrHide);
+      }
+    };
+
+    const finish = (val) => {
+      if (settled) return;
+      settled = true;
+      cleanup();
+      const livePerm = (typeof Notification !== 'undefined' && Notification.permission)
+        ? String(Notification.permission)
+        : 'default';
+      const perm = typeof val === 'string' && val ? val : livePerm;
+      resolve({ permission: perm, elapsedMs: Date.now() - startedAt, sawBlur });
+    };
+
+    const fail = (err) => {
+      if (settled) return;
+      settled = true;
+      cleanup();
+      reject(err);
+    };
+
+    if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
+      window.addEventListener('blur', onBlurOrHide);
+    }
+    if (typeof document !== 'undefined' && typeof document.addEventListener === 'function') {
+      document.addEventListener('visibilitychange', onBlurOrHide);
+    }
+
+    fullTimer = setTimeout(() => {
+      const err = new Error('Step timed out: PERM_TIMEOUT');
+      err.name = 'PERM_TIMEOUT';
+      fail(err);
+    }, timeoutMs);
+
+    // 三星主畫面 WebAPK 常見系統未彈出授權窗而永久掛起：若數秒內視窗完全未失焦且權限仍為 default，提前判定為無彈窗
+    if (silentDropMs > 0 && silentDropMs < timeoutMs) {
+      silentTimer = setTimeout(() => {
+        if (settled || sawBlur) return;
+        const stillVisibleAndFocused = (
+          (typeof document === 'undefined' || document.visibilityState !== 'hidden')
+          && (typeof document === 'undefined' || typeof document.hasFocus !== 'function' || document.hasFocus())
+        );
+        const stillDefault = typeof Notification !== 'undefined' && Notification.permission === 'default';
+        if (stillVisibleAndFocused && stillDefault) {
+          const err = new Error('Permission prompt never appeared: PERM_TIMEOUT');
+          err.name = 'PERM_TIMEOUT';
+          fail(err);
+        }
+      }, silentDropMs);
+    }
+
+    try {
+      // 同步呼叫 Notification.requestPermission，同時相容 Promise 與舊版 callback 介面
+      const maybePromise = Notification.requestPermission((cbResult) => finish(cbResult));
+      if (maybePromise && typeof maybePromise.then === 'function') {
+        maybePromise.then(finish, fail);
+      }
+    } catch (err) {
+      fail(err);
+    }
+  });
+}
+
 export async function enableRoomPushNotifications({ backendUrl, roomId, role, onStage }) {
   const emitStage = typeof onStage === 'function' ? onStage : () => {};
   const browser = isSamsungInternetBrowser() ? 'samsung' : '';
+  const standalone = isStandalonePwa();
   if (!isPushNotificationSupported()) {
-    return { ok: false, reason: 'unsupported', browser };
+    return { ok: false, reason: 'unsupported', browser, standalone };
   }
   const cleanRoom = sanitizeRoomCode(roomId);
   const cleanRole = role === 'p2' ? 'p2' : 'p1';
-  if (!cleanRoom) return { ok: false, reason: 'invalid_room', browser };
+  if (!cleanRoom) return { ok: false, reason: 'invalid_room', browser, standalone };
 
   let perm = Notification.permission;
   if (perm === 'default') {
+    // 必須在同步使用者手勢內最先呼叫 requestPermission（不可先 await 或先鎖定按鈕 DOM），再通知 UI 切換進度文字
+    const permPromise = requestNotificationPermissionSafe({
+      timeoutMs: 15000,
+      silentDropMs: (browser === 'samsung' && standalone) ? 5500 : 0
+    });
     emitStage('permission');
+    let permMeta = null;
     try {
-      // 必須在同步使用者手勢內直接呼叫（不可先 await 其他非同步 API），同時加逾時避免 Samsung Internet 靜默壓制彈窗導致永久卡死
-      perm = await withStepTimeout(Notification.requestPermission(), 15000, 'PERM_TIMEOUT');
+      permMeta = await permPromise;
+      perm = permMeta.permission;
     } catch (err) {
       if (Notification.permission === 'granted') {
         perm = 'granted';
       } else if (err && err.name === 'PERM_TIMEOUT') {
         setPushPrefEnabled(false);
-        return { ok: false, reason: 'perm_timeout', errorCode: 'PERM_TIMEOUT', browser };
+        return { ok: false, reason: 'perm_timeout', errorCode: 'PERM_TIMEOUT', browser, standalone };
       } else {
         perm = Notification.permission || 'denied';
       }
     }
+    if (perm !== 'granted') {
+      setPushPrefEnabled(false);
+      if (perm === 'denied') {
+        return { ok: false, reason: 'denied', browser, standalone };
+      }
+      // 瀏覽器瞬間回傳 default 且視窗從未失焦，代表系統靜默壓制了授權視窗（非使用者主動取消）
+      if (permMeta && permMeta.elapsedMs < 400 && !permMeta.sawBlur) {
+        return { ok: false, reason: 'prompt_suppressed', errorCode: 'PROMPT_SUPPRESSED', browser, standalone };
+      }
+      return { ok: false, reason: 'dismissed', browser, standalone };
+    }
   } else if (perm === 'denied') {
-    // 不對已為 denied 狀態呼叫 requestPermission（規範禁止重彈且 Samsung Internet 可能無限掛起），僅透過 Permissions API 核對是否剛於系統設定改回允許
+    // 不對已為 denied 狀態於 await 後重呼 requestPermission（會失去手勢且 Samsung Internet 可能無限掛起），僅核對是否已於系統設定改回允許
     let liveState = 'denied';
     try {
       if (navigator.permissions && typeof navigator.permissions.query === 'function') {
@@ -867,32 +984,21 @@ export async function enableRoomPushNotifications({ backendUrl, roomId, role, on
     } catch {}
     if (liveState === 'granted') {
       perm = 'granted';
-    } else if (liveState === 'prompt') {
-      emitStage('permission');
-      try {
-        perm = await withStepTimeout(Notification.requestPermission(), 15000, 'PERM_TIMEOUT');
-      } catch (err) {
-        if (err && err.name === 'PERM_TIMEOUT') {
-          setPushPrefEnabled(false);
-          return { ok: false, reason: 'perm_timeout', errorCode: 'PERM_TIMEOUT', browser };
-        }
-        perm = Notification.permission || 'denied';
-      }
     } else {
       setPushPrefEnabled(false);
-      return { ok: false, reason: 'denied', browser };
+      return { ok: false, reason: 'denied', browser, standalone };
     }
   }
 
   if (perm !== 'granted') {
     setPushPrefEnabled(false);
-    return { ok: false, reason: perm === 'denied' ? 'denied' : 'dismissed', browser };
+    return { ok: false, reason: perm === 'denied' ? 'denied' : 'dismissed', browser, standalone };
   }
 
   emitStage('sw');
   const reg = await getReadyPushRegistration();
   if (!reg || !reg.active || !reg.pushManager) {
-    return { ok: false, reason: 'sw_unavailable', errorCode: 'SW_NOT_ACTIVE', browser };
+    return { ok: false, reason: 'sw_unavailable', errorCode: 'SW_NOT_ACTIVE', browser, standalone };
   }
 
   emitStage('subscribe');
@@ -938,7 +1044,8 @@ export async function enableRoomPushNotifications({ backendUrl, roomId, role, on
           reason: 'subscribe_failed',
           errorCode: (retryErr && retryErr.name) || 'InvalidStateError',
           message: (retryErr && retryErr.message) || '',
-          browser
+          browser,
+          standalone
         };
       }
     } else {
@@ -947,14 +1054,15 @@ export async function enableRoomPushNotifications({ backendUrl, roomId, role, on
         reason: (err && err.name === 'NotAllowedError') ? 'denied' : 'subscribe_failed',
         errorCode: (err && err.name) || 'SubscribeError',
         message: (err && err.message) || '',
-        browser
+        browser,
+        standalone
       };
     }
   }
 
   const subJson = subscription && typeof subscription.toJSON === 'function' ? subscription.toJSON() : null;
   if (!subJson || !subJson.endpoint || !subJson.keys || !subJson.keys.p256dh || !subJson.keys.auth) {
-    return { ok: false, reason: 'invalid_subscription', browser };
+    return { ok: false, reason: 'invalid_subscription', browser, standalone };
   }
 
   emitStage('sync');
@@ -979,12 +1087,13 @@ export async function enableRoomPushNotifications({ backendUrl, roomId, role, on
       reason: 'server_error',
       errorCode: res.status ? `HTTP_${res.status}` : (res.error || 'SERVER_ERR'),
       detail: res,
-      browser
+      browser,
+      standalone
     };
   }
 
   setPushPrefEnabled(true);
-  return { ok: true, enabled: true, deviceId, browser };
+  return { ok: true, enabled: true, deviceId, browser, standalone };
 }
 
 export async function disableRoomPushNotifications({ backendUrl, roomId, role }) {

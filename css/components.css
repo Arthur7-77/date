@@ -62,7 +62,7 @@
   }
 }
 
-/* Tier 2 — 淺色水晶主鈕（消費 css/tokens.css 三段冷白折射＋::before 弧面高光＋五層光學厚度） */
+/* Tier 2 — 淺色水晶主鈕（消費 css/tokens.css 三段冷白折射＋高對比輪廓，移除已失效半截白膜規則） */
 .lg-btn-light,
 .rb-btn-secondary,
 .rb-btn-ghost {
@@ -74,24 +74,6 @@
   box-shadow: var(--lg-light-primary-shadow);
   backdrop-filter: none !important;
   -webkit-backdrop-filter: none !important;
-}
-.lg-btn-light::before,
-.rb-btn-secondary::before,
-.rb-btn-ghost::before,
-.rb-toggle-off::before,
-.rb-vote-pill-idle::before,
-.rb-vote-pill-liked::before,
-.rb-check-pill-active::before,
-.rb-header-glass-chip::before,
-.rb-qi-cancel-btn::before,
-.rb-modal-cancel-btn::before {
-  content: '';
-  position: absolute;
-  inset: 1px 1px 48% 1px;
-  border-radius: inherit;
-  background: var(--lg-light-primary-sheen);
-  pointer-events: none;
-  z-index: 0;
 }
 .lg-btn-light > *,
 .lg-btn-light-primary > *,
@@ -1322,10 +1304,10 @@ body.is-sorting-spots #mobileSheetScrollBody {
   display: inline-flex;
   align-items: center;
   gap: 8px;
-  background: linear-gradient(180deg, rgba(22, 26, 36, 0.92) 0%, rgba(10, 12, 18, 0.95) 100%);
-  backdrop-filter: blur(22px) saturate(180%);
-  -webkit-backdrop-filter: blur(22px) saturate(180%);
-  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: linear-gradient(180deg, rgba(22, 26, 36, 0.80) 0%, rgba(12, 15, 22, 0.86) 100%);
+  backdrop-filter: blur(10px) saturate(160%);
+  -webkit-backdrop-filter: blur(10px) saturate(160%);
+  border: 1px solid rgba(255, 255, 255, 0.16);
   box-shadow:
     inset 0 1px 0.5px rgba(255, 255, 255, 0.26),
     inset 0 -1px 1px rgba(2, 6, 14, 0.45),
@@ -1501,18 +1483,16 @@ html.is-dynamic-island #statusMicroPill .rb-pill-action-btn {
   font-size: 10.5px;
 }
 
-/* 統一頂部「防切邊置中 ＋ 互斥展開 ＋ 分級計時淡出」液態玻璃氣泡 */
+/* 統一頂部「防切邊置中 ＋ 互斥展開 ＋ 分級計時淡出」清透液態玻璃氣泡 */
 .rb-dropdown-panel {
   position: absolute;
-  background: var(--glass-pill);
-  backdrop-filter: blur(22px) saturate(180%);
-  -webkit-backdrop-filter: blur(22px) saturate(180%);
-  border: 1px solid #FFFFFF;
+  background: rgba(246, 250, 255, 0.92);
+  border: 1px solid var(--lg-shell-outer-hairline);
   border-radius: 18px;
   box-shadow:
     0 14px 34px rgba(15, 23, 42, 0.13),
-    0 0 0 0.5px rgba(15, 23, 42, 0.08),
-    inset 0 1px 0 #FFFFFF;
+    inset 0 1px 0 var(--lg-shell-specular-top),
+    inset 0 0 0 1px var(--lg-shell-rim-inner);
   opacity: 0;
   transform: translate3d(0, -6px, 0) scale(0.96);
   transform-origin: top center;
@@ -1522,6 +1502,13 @@ html.is-dynamic-island #statusMicroPill .rb-pill-action-btn {
     opacity 150ms var(--ease-out),
     transform 170ms var(--ease-out),
     visibility 0s linear 170ms;
+}
+@supports (backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px)) {
+  .rb-dropdown-panel {
+    background: var(--lg-shell-tint-popover);
+    backdrop-filter: var(--lg-shell-blur-popover);
+    -webkit-backdrop-filter: var(--lg-shell-blur-popover);
+  }
 }
 .rb-dropdown-panel.is-open {
   opacity: 1;
@@ -1864,15 +1851,25 @@ body:not(.is-memory-mode) #headerMemoryBadge {
     visibility 0s linear 0s;
 }
 .rb-modal-panel {
-  background: #EEF2F6;
-  border: 1px solid rgba(255, 255, 255, 0.94);
+  background: rgba(244, 248, 253, 0.94);
+  border: 1px solid var(--lg-shell-outer-hairline);
   border-radius: var(--radius-card);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.98), 0 0 0 0.5px rgba(15, 23, 42, 0.08), 0 20px 44px -8px rgba(15, 23, 42, 0.18);
+  box-shadow:
+    inset 0 1px 0 var(--lg-shell-specular-top),
+    inset 0 0 0 1px var(--lg-shell-rim-inner),
+    0 20px 44px -8px rgba(15, 23, 42, 0.18);
   opacity: 0;
   transform: translate3d(0, 14px, 0) scale(0.98);
   transition:
     opacity 160ms var(--ease-out),
     transform 180ms var(--ease-out);
+}
+@supports (backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px)) {
+  .rb-modal-panel {
+    background: var(--lg-shell-tint-modal);
+    backdrop-filter: var(--lg-shell-blur-popover);
+    -webkit-backdrop-filter: var(--lg-shell-blur-popover);
+  }
 }
 .rb-modal-backdrop.is-open .rb-modal-panel {
   will-change: transform, opacity;
@@ -1904,10 +1901,11 @@ body:not(.is-memory-mode) #headerMemoryBadge {
   }
   body.is-modal-depth-active #mainWorkspace {
     transform: scale(0.975);
-    opacity: 0.86;
   }
+  /* 嚴禁對帶有 backdrop-filter 的 #appHeader 設 opacity < 1（Backdrop Root 截斷防護） */
   body.is-modal-depth-active #appHeader {
-    opacity: 0.90;
+    opacity: 1 !important;
+    transform: scale(0.988);
   }
 }
 
@@ -2137,15 +2135,13 @@ body:not(.is-memory-mode) #headerMemoryBadge {
   max-height: min(280px, 52vh);
   padding: 6px;
   border-radius: 18px;
-  background: linear-gradient(165deg, rgba(252, 254, 255, 0.94) 0%, rgba(238, 244, 252, 0.90) 100%);
-  backdrop-filter: blur(22px) saturate(190%);
-  -webkit-backdrop-filter: blur(22px) saturate(190%);
-  border: 1px solid rgba(255, 255, 255, 0.95);
+  background: rgba(246, 250, 255, 0.92);
+  border: 1px solid var(--lg-shell-outer-hairline);
   box-shadow:
-    inset 0 1.5px 1px rgba(255, 255, 255, 1),
-    0 16px 38px rgba(15, 23, 42, 0.18),
-    0 4px 12px rgba(15, 23, 42, 0.08),
-    0 0 0 0.5px rgba(15, 23, 42, 0.08);
+    inset 0 1px 0 var(--lg-shell-specular-top),
+    inset 0 0 0 1px var(--lg-shell-rim-inner),
+    0 16px 38px rgba(15, 23, 42, 0.16),
+    0 4px 12px rgba(15, 23, 42, 0.08);
   overflow-y: auto;
   overflow-x: hidden;
   touch-action: none;
@@ -2443,16 +2439,24 @@ html.is-lg-scrubbing #spotModalScrollBody {
   width: 42px;
   height: 42px;
   border-radius: 50% !important;
-  border: 1px solid #FFFFFF;
-  background: var(--glass-control);
-  backdrop-filter: blur(22px) saturate(180%);
-  -webkit-backdrop-filter: blur(22px) saturate(180%);
-  box-shadow: var(--rim-light), var(--shadow-floating);
+  border: 1px solid var(--lg-shell-outer-hairline);
+  background: rgba(246, 250, 255, 0.90);
+  box-shadow:
+    inset 0 1px 0 var(--lg-shell-specular-top),
+    inset 0 0 0 1px var(--lg-shell-rim-inner),
+    var(--shadow-floating);
   color: var(--ink-primary);
   display: inline-flex;
   align-items: center;
   justify-content: center;
   cursor: pointer;
+}
+@supports (backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px)) {
+  .rb-map-zoom-btn {
+    background: var(--lg-shell-tint-capsule);
+    backdrop-filter: var(--lg-shell-blur-tier1);
+    -webkit-backdrop-filter: var(--lg-shell-blur-tier1);
+  }
 }
 
 /* 設計即引導：三態空間圓形立體地圖標記（已納入珊瑚圓釘 ／ 選中 1.18x 置頂光暈 ／ 候選霧白愛心圓點） */
@@ -2538,13 +2542,21 @@ html.is-lg-scrubbing #spotModalScrollBody {
   z-index: 2000;
 }
 
-/* 頂部標題列（冷霧銀灰通透 Liquid Glass 外殼 #1） */
+/* 頂部標題列（清透低模糊 Liquid Glass 外殼 #1，告別厚白霧） */
 #appHeader {
-  background: var(--glass-header);
-  backdrop-filter: blur(20px) saturate(190%);
-  -webkit-backdrop-filter: blur(20px) saturate(190%);
-  border-bottom: 1px solid rgba(255, 255, 255, 0.76);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.88), var(--shadow-card);
+  background: rgba(244, 248, 253, 0.92);
+  border-bottom: 1px solid var(--lg-shell-outer-hairline);
+  box-shadow:
+    inset 0 1px 0 var(--lg-shell-specular-top),
+    inset 0 0 0 1px var(--lg-shell-rim-inner),
+    var(--shadow-card);
+}
+@supports (backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px)) {
+  #appHeader {
+    background: var(--glass-header);
+    backdrop-filter: var(--lg-shell-blur-tier1);
+    -webkit-backdrop-filter: var(--lg-shell-blur-tier1);
+  }
 }
 #headerDateModule {
   display: inline-flex;
@@ -2624,8 +2636,11 @@ html.is-lg-scrubbing #spotModalScrollBody {
     min-height: 56px;
     z-index: 20;
     border-radius: 20px;
-    border: 1px solid rgba(255, 255, 255, 0.86);
-    box-shadow: var(--rim-light), var(--shadow-floating);
+    border: 1px solid var(--lg-shell-outer-hairline);
+    box-shadow:
+      inset 0 1px 0 var(--lg-shell-specular-top),
+      inset 0 0 0 1px var(--lg-shell-rim-inner),
+      var(--shadow-floating);
     box-sizing: border-box;
     transform-origin: center top;
     will-change: transform;
@@ -2649,8 +2664,10 @@ html.is-lg-scrubbing #spotModalScrollBody {
   #appHeader.has-open-dropdown {
     z-index: 45;
   }
+  /* 嚴禁對帶有 backdrop-filter 的 #appHeader 設 opacity < 1（防 Backdrop Root 截斷） */
   body.is-modal-depth-active #appHeader {
-    opacity: 0.88;
+    opacity: 1 !important;
+    transform: scale(0.97);
   }
   #appHeader .rb-header-inner {
     padding: 7px 10px;
@@ -2814,16 +2831,20 @@ html.is-lg-scrubbing #spotModalScrollBody {
     width: 38px;
     border-radius: 19px;
     overflow: hidden;
-    background: linear-gradient(165deg, rgba(255, 255, 255, 0.78) 0%, rgba(242, 247, 253, 0.68) 100%);
-    backdrop-filter: blur(18px) saturate(190%);
-    -webkit-backdrop-filter: blur(18px) saturate(190%);
-    border: 1px solid rgba(255, 255, 255, 0.86);
+    background: rgba(246, 250, 255, 0.90);
+    border: 1px solid var(--lg-shell-outer-hairline);
     box-shadow:
-      inset 0 1px 0.5px rgba(255, 255, 255, 0.96),
-      inset 0 -1px 0.5px rgba(255, 255, 255, 0.42),
-      0 0 0 0.5px rgba(15, 23, 42, 0.10),
+      inset 0 1px 0 var(--lg-shell-specular-top),
+      inset 0 0 0 1px var(--lg-shell-rim-inner),
       0 6px 16px -4px rgba(15, 23, 42, 0.16);
     pointer-events: auto;
+  }
+  @supports (backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px)) {
+    #mobileMapFloatingTools .rb-map-float-capsule {
+      background: var(--lg-shell-tint-capsule);
+      backdrop-filter: var(--lg-shell-blur-tier1);
+      -webkit-backdrop-filter: var(--lg-shell-blur-tier1);
+    }
   }
   #mobileMapFloatingTools .rb-map-float-divider {
     width: 22px;
@@ -2848,7 +2869,7 @@ html.is-lg-scrubbing #spotModalScrollBody {
     background: rgba(15, 23, 42, 0.06);
   }
 
-  /* 靜態液態玻璃外殼 #2：珍珠微霧抽屜外殼（28px 同心頂圓角＋64px 底部裙擺） */
+  /* 靜態液態玻璃外殼 #2：清透低模糊抽屜外殼（28px 同心頂圓角＋64px 底部裙擺） */
   #mobileSheetSurface {
     display: flex !important;
     flex-direction: column;
@@ -2859,29 +2880,35 @@ html.is-lg-scrubbing #spotModalScrollBody {
     box-sizing: border-box;
     pointer-events: auto;
     border-radius: var(--radius-sheet) var(--radius-sheet) 0 0;
-    background: var(--glass-sheet);
-    backdrop-filter: blur(18px) saturate(185%);
-    -webkit-backdrop-filter: blur(18px) saturate(185%);
-    border-top: 1px solid rgba(255, 255, 255, 0.88);
+    background: rgba(242, 246, 252, 0.92);
+    border-top: 1px solid var(--lg-shell-outer-hairline);
     box-shadow:
-      inset 0 1.5px 0.5px rgba(255, 255, 255, 0.92),
-      inset 0 -1px 0 rgba(255, 255, 255, 0.28),
+      inset 0 1.5px 0 var(--lg-shell-specular-top),
+      inset 0 0 0 1px var(--lg-shell-rim-inner),
       0 -10px 30px rgba(15, 23, 42, 0.11);
     overflow: hidden;
     transform-origin: center top;
-    transition: transform 240ms var(--ease-out), opacity 220ms var(--ease-out);
+    transition: transform 240ms var(--ease-out);
+  }
+  @supports (backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px)) {
+    #mobileSheetSurface {
+      background: var(--glass-sheet);
+      backdrop-filter: blur(10px) saturate(156%);
+      -webkit-backdrop-filter: blur(10px) saturate(156%);
+    }
   }
   /* 全開態前景浮起光感：柔和加深頂緣環境影與銳利純白反光邊，拉開前後景對比 */
   #mobileSheetSurface.is-full-lifted {
-    border-top-color: rgba(255, 255, 255, 1);
+    border-top-color: var(--lg-shell-specular-top);
     box-shadow:
-      inset 0 1.5px 0 rgba(255, 255, 255, 0.98),
-      0 -18px 44px rgba(15, 23, 42, 0.18),
+      inset 0 1.5px 0 rgba(255, 255, 255, 0.96),
+      0 -18px 44px rgba(15, 23, 42, 0.16),
       0 -3px 10px rgba(15, 23, 42, 0.08);
   }
+  /* 嚴禁對帶有 backdrop-filter 的 #mobileSheetSurface 設 opacity < 1（防 Backdrop Root 截斷） */
   body.is-modal-depth-active #mobileSheetSurface {
     transform: scale(0.95) translate3d(0, -6px, 0);
-    opacity: 0.90;
+    opacity: 1 !important;
   }
 
   /* 抽屜頂部固定吸頂結構（Zero-Reflow ＋ 獨立光學圖層隔離，左右切頁絕不跳色或出現亮度接縫） */
@@ -3522,12 +3549,13 @@ html.is-lg-scrubbing #spotModalScrollBody {
   display: none !important;
 }
 #shareQuickImportPanel.rb-quick-import-panel {
-  background: linear-gradient(165deg, rgba(247, 250, 253, 0.96) 0%, rgba(235, 240, 246, 0.96) 100%);
-  border: 1px solid rgba(255, 255, 255, 0.96);
+  background: rgba(244, 248, 253, 0.94);
+  border: 1px solid var(--lg-shell-outer-hairline);
   border-radius: 26px;
   box-shadow:
-    inset 0 1.5px 0 rgba(255, 255, 255, 0.98),
-    0 24px 54px rgba(15, 23, 42, 0.20),
+    inset 0 1.5px 0 var(--lg-shell-specular-top),
+    inset 0 0 0 1px var(--lg-shell-rim-inner),
+    0 24px 54px rgba(15, 23, 42, 0.18),
     0 6px 18px rgba(15, 23, 42, 0.08);
   padding: 16px 16px 16px;
   display: flex;
@@ -3539,6 +3567,13 @@ html.is-lg-scrubbing #spotModalScrollBody {
   will-change: transform, opacity;
   opacity: 0;
   transform: translate3d(0, 48px, 0) scale(0.95);
+}
+@supports (backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px)) {
+  #shareQuickImportPanel.rb-quick-import-panel {
+    background: var(--lg-shell-tint-popover);
+    backdrop-filter: var(--lg-shell-blur-popover);
+    -webkit-backdrop-filter: var(--lg-shell-blur-popover);
+  }
 }
 .rb-qi-top-bar {
   display: flex;
@@ -3816,13 +3851,6 @@ html.is-lg-scrubbing #spotModalScrollBody {
   transition: transform 88ms ease-out;
 }
 
-/* VRR 過載／發熱 60fps 節能模式（簡化次要微動畫） */
-@media (hover: hover) and (pointer: fine) {
-  html.vrr-eco-60 .rb-spot-card:hover {
-    transform: none;
-  }
-}
-
 /* ============================================================
    Round 3B 基礎樣式擴充（僅局部新增，不更動既定凍結 Token 與 Round 3A 樣式）
    1. 內凹落點槽（.lg-trough.rb-sort-trough / .rb-sort-trough）
@@ -3999,12 +4027,13 @@ html.is-lg-scrubbing #spotModalScrollBody {
   max-height: min(300px, 46vh);
   padding: 6px;
   border-radius: 18px;
-  background: linear-gradient(165deg, rgba(252, 254, 255, 0.92) 0%, rgba(238, 244, 252, 0.88) 100%);
-  backdrop-filter: blur(22px) saturate(180%);
-  -webkit-backdrop-filter: blur(22px) saturate(180%);
-  border: 1px solid rgba(255, 255, 255, 0.95);
+  background: var(--lg-shell-tint-popover);
+  backdrop-filter: var(--lg-shell-blur-popover);
+  -webkit-backdrop-filter: var(--lg-shell-blur-popover);
+  border: 1px solid var(--lg-shell-outer-hairline);
   box-shadow:
-    inset 0 1.5px 1px rgba(255, 255, 255, 1),
+    inset 0 1.5px 0 var(--lg-shell-specular-top),
+    inset 0 0 0 1px var(--lg-shell-rim-inner),
     0 16px 38px rgba(15, 23, 42, 0.16),
     0 4px 12px rgba(15, 23, 42, 0.08);
   overflow-y: auto;
@@ -4112,6 +4141,8 @@ html.is-lg-scrubbing #spotModalScrollBody {
   }
   #spotList.rb-sort-mode [data-spot-section="included"] .rb-spot-card,
   .rb-spot-card.is-wakeup-highlight,
+  .rb-qi-shimmer::after,
+  .rb-map-circle-tool.is-locating,
   .animate-pulse {
     animation: none !important;
   }
@@ -4120,37 +4151,57 @@ html.is-lg-scrubbing #spotModalScrollBody {
   }
 }
 
-/* 系統降低透明度偏好：外殼改近實心瓷底並關閉 backdrop-filter */
-@media (prefers-reduced-transparency: reduce) {
+/* 系統降低透明度與高對比偏好：跨引擎同步關閉模糊與 SVG 位移濾鏡並退回高對比底（補齊 Safari reduced-transparency 盲區） */
+@media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
   #appHeader,
   #mobileSheetSurface,
+  #mobileMapFloatingTools .rb-map-float-capsule,
+  .rb-map-zoom-btn,
+  #headerPopoverPortal .rb-header-popover,
   .rb-dropdown-panel,
   .rb-modal-panel,
+  #spotModal .rb-modal-panel,
+  #navProviderPromptPanel,
   #spotActionMenuPopover,
   #lgScrubPickerPopover,
-  .rb-qi-card {
+  #shareQuickImportPanel,
+  #mobileTabNav,
+  body > footer,
+  .lg-shell-blur {
     background: rgba(244, 247, 251, 0.98) !important;
     backdrop-filter: none !important;
     -webkit-backdrop-filter: none !important;
+    filter: none !important;
+    -webkit-filter: none !important;
   }
   #statusMicroPill {
     background: #16181D !important;
     backdrop-filter: none !important;
     -webkit-backdrop-filter: none !important;
+    filter: none !important;
+    -webkit-filter: none !important;
   }
 }
 
-/* 系統高對比偏好：強化髮絲框線與次級文字對比 */
+/* 系統高對比偏好：進一步強化髮絲框線與次級文字對比 */
 @media (prefers-contrast: more) {
   :root {
-    --border-hairline: rgba(15, 23, 42, 0.24);
+    --border-hairline: rgba(15, 23, 42, 0.28);
+    --lg-shell-outer-hairline: rgba(15, 23, 42, 0.36);
     --ink-l3: #334155;
     --ink-l4: #475569;
   }
   #headerDateModule,
   #roleSwitcherPillBtn,
-  .rb-spot-card {
-    border: 1px solid rgba(15, 23, 42, 0.22) !important;
+  .rb-spot-card,
+  #appHeader,
+  #mobileSheetSurface,
+  #mobileMapFloatingTools .rb-map-float-capsule,
+  .rb-map-zoom-btn,
+  #headerPopoverPortal .rb-header-popover,
+  .rb-modal-panel,
+  #shareQuickImportPanel {
+    border-color: rgba(15, 23, 42, 0.34) !important;
   }
 }
 
@@ -4245,15 +4296,36 @@ html.is-lg-scrubbing #spotModalScrollBody {
   height: 12px;
   border-radius: 999px;
   background: #FFFFFF;
-  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.22);
-  transform: translate3d(0, 0, 0);
-  transition: transform 220ms var(--ease-snappy);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.96), 0 1px 2px rgba(15, 23, 42, 0.22);
+  transform: translate3d(0, 0, 0) scale(1);
+  transition: transform 220ms var(--ease-snappy), background-color 140ms ease;
+}
+.rb-route-switch-knob::after {
+  content: '';
+  position: absolute;
+  inset: -1px;
+  border-radius: inherit;
+  border: 1px solid rgba(255, 255, 255, 0.92);
+  box-shadow: inset 0 1px 1px rgba(255, 255, 255, 0.96), 0 4px 10px rgba(15, 23, 42, 0.16);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 120ms ease;
+}
+.rb-route-switch-knob.is-liquefying {
+  background: rgba(255, 255, 255, 0.14);
+  transform: translate3d(0, 0, 0) scale(1.38);
+}
+.rb-route-switch-knob.is-liquefying::after {
+  opacity: 1;
 }
 #menuCheckBtn[aria-pressed="true"] .rb-route-switch-track {
   background: var(--lg-emerald);
 }
 #menuCheckBtn[aria-pressed="true"] .rb-route-switch-knob {
-  transform: translate3d(12px, 0, 0);
+  transform: translate3d(12px, 0, 0) scale(1);
+}
+#menuCheckBtn[aria-pressed="true"] .rb-route-switch-knob.is-liquefying {
+  transform: translate3d(12px, 0, 0) scale(1.38);
 }
 
 /* === R5-INSET-GROUPED-POPOVER === */
@@ -4295,18 +4367,17 @@ html.is-lg-scrubbing #spotModalScrollBody {
   top: 76px;
   left: 50% !important;
   right: auto !important;
-  background: linear-gradient(165deg, rgba(255, 255, 255, 0.80) 0%, rgba(242, 247, 254, 0.72) 100%) !important;
-  backdrop-filter: blur(26px) saturate(200%) !important;
-  -webkit-backdrop-filter: blur(26px) saturate(200%) !important;
-  border: 1px solid rgba(255, 255, 255, 0.84) !important;
+  background: var(--lg-shell-tint-popover) !important;
+  backdrop-filter: var(--lg-shell-blur-popover);
+  -webkit-backdrop-filter: var(--lg-shell-blur-popover);
+  border: 1px solid var(--lg-shell-outer-hairline) !important;
   box-shadow:
-    inset 0 1px 0.5px rgba(255, 255, 255, 0.96),
-    inset 0 -1px 0.5px rgba(255, 255, 255, 0.40),
-    0 0 0 0.5px rgba(15, 23, 42, 0.08),
+    inset 0 1px 0 var(--lg-shell-specular-top),
+    inset 0 0 0 1px var(--lg-shell-rim-inner),
     0 18px 40px -8px rgba(15, 23, 42, 0.18) !important;
 }
 body.is-memory-mode #headerPopoverPortal .rb-header-popover {
-  background: linear-gradient(165deg, rgba(255, 252, 246, 0.84) 0%, rgba(248, 240, 228, 0.76) 100%) !important;
+  background: var(--lg-shell-tint-popover) !important;
 }
 #headerPopoverPortal .rb-dropdown-panel.is-swiping {
   transition: none !important;
@@ -4449,15 +4520,15 @@ body.is-memory-mode #headerPopoverPortal .rb-header-popover {
   padding: 5px;
   box-sizing: border-box;
   border-radius: 16px;
-  background: rgba(255, 255, 255, 0.96);
-  backdrop-filter: blur(22px) saturate(180%);
-  -webkit-backdrop-filter: blur(22px) saturate(180%);
-  border: 1px solid rgba(255, 255, 255, 0.98);
+  background: var(--lg-shell-tint-popover);
+  backdrop-filter: var(--lg-shell-blur-popover);
+  -webkit-backdrop-filter: var(--lg-shell-blur-popover);
+  border: 1px solid var(--lg-shell-outer-hairline);
   box-shadow:
-    inset 0 1.5px 0 #FFFFFF,
+    inset 0 1px 0 var(--lg-shell-specular-top),
+    inset 0 0 0 1px var(--lg-shell-rim-inner),
     0 16px 36px rgba(15, 23, 42, 0.16),
-    0 3px 10px rgba(15, 23, 42, 0.08),
-    0 0 0 0.5px rgba(15, 23, 42, 0.08);
+    0 3px 10px rgba(15, 23, 42, 0.08);
   display: flex;
   flex-direction: column;
   opacity: 0;
@@ -4828,12 +4899,16 @@ body.is-sorting-spots #mobileSheetHandle {
   pointer-events: none !important;
   transition: opacity 200ms ease, transform 240ms var(--ease-ios-fluid) !important;
 }
+/* 排序工作台：外殼保持清透低模糊 ＋ 嚴禁對 #appHeader 直接設 opacity < 1（防 Backdrop Root） */
 body.is-sorting-spots #appHeader {
   filter: none !important;
-  opacity: 0.34 !important;
+  opacity: 1 !important;
   transform: translate3d(0, -4px, 0) scale(0.94) !important;
   pointer-events: none !important;
-  transition: opacity 200ms var(--ease-out), transform 220ms var(--ease-out) !important;
+  transition: transform 220ms var(--ease-out) !important;
+}
+body.is-sorting-spots #headerDepthFrost {
+  opacity: 0.72 !important;
 }
 body.is-sorting-spots #mobileSheetBodyStage {
   position: relative;
@@ -5796,11 +5871,13 @@ body.is-memory-mode .detail-carousel-card.is-active::before {
 /* C. 排序工作台重構：外殼單層冷珍珠毛玻璃 ＋ 聚光燈徑向羽化暗角 ＋ 地圖呼吸感 */
 @media (max-width: 767px) {
   body.is-sorting-spots #mobileSheetSurface {
-    background: rgba(229, 235, 243, 0.84) !important;
-    border-top-color: rgba(255, 255, 255, 0.92) !important;
-    box-shadow: 0 -8px 28px -6px rgba(15, 23, 42, 0.14) !important;
-    backdrop-filter: blur(22px) saturate(180%) !important;
-    -webkit-backdrop-filter: blur(22px) saturate(180%) !important;
+    background: var(--glass-sheet) !important;
+    border-top-color: var(--lg-shell-outer-hairline) !important;
+    box-shadow:
+      inset 0 1.5px 0 var(--lg-shell-specular-top),
+      0 -8px 28px -6px rgba(15, 23, 42, 0.14) !important;
+    backdrop-filter: blur(10px) saturate(156%) !important;
+    -webkit-backdrop-filter: blur(10px) saturate(156%) !important;
   }
   body.is-sorting-spots #mobileSheetScrim {
     opacity: 0.24 !important;
@@ -6128,23 +6205,24 @@ body.is-memory-mode #appHeader #syncStatusPillBtn[aria-expanded="true"] {
 }
 body.is-sorting-spots #appHeader {
   filter: none !important;
-  opacity: 0.34 !important;
+  opacity: 1 !important;
   transform: translate3d(0, -6px, 0) scale(0.945) !important;
   pointer-events: none !important;
-  transition: opacity 220ms ease, transform 260ms var(--ease-ios-fluid) !important;
+  transition: transform 260ms var(--ease-ios-fluid) !important;
 }
 
-/* 2. Z -1 層｜舞台背板：冷石板霧藍單層毛玻璃 ＋ 聚光燈羽化暗角 ＋ 配角透視縮退 */
+/* 2. Z -1 層｜舞台背板：清透單層低模糊 ＋ 聚光燈羽化暗角 ＋ 配角透視縮退 */
 @media (max-width: 767px) {
   body.is-sorting-spots #mobileSheetSurface {
-    background: rgba(206, 217, 231, 0.80) !important;
-    backdrop-filter: blur(22px) saturate(180%) !important;
-    -webkit-backdrop-filter: blur(22px) saturate(180%) !important;
-    border-top: 1px solid rgba(255, 255, 255, 0.72) !important;
-    box-shadow: 0 -16px 40px rgba(15, 23, 42, 0.22) !important;
+    background: var(--glass-sheet) !important;
+    backdrop-filter: blur(10px) saturate(156%) !important;
+    -webkit-backdrop-filter: blur(10px) saturate(156%) !important;
+    border-top: 1px solid var(--lg-shell-outer-hairline) !important;
+    box-shadow:
+      inset 0 1.5px 0 var(--lg-shell-specular-top),
+      0 -16px 40px rgba(15, 23, 42, 0.20) !important;
     transition:
       transform 360ms var(--ease-ios-fluid),
-      opacity 360ms var(--ease-ios-fluid),
       background-color 240ms var(--ease-ios-fluid),
       border-top-color 240ms ease;
   }
@@ -6494,16 +6572,21 @@ body.is-memory-mode .rb-pin-focus-label-num {
     opacity 180ms var(--ease-ios-fluid),
     visibility 0s linear 180ms;
 }
-.rb-segmented-pill.rb-ios-thumb.is-liquid-moving > .rb-lens-glass::before {
+.rb-segmented-pill.rb-ios-thumb.is-liquid-moving > .rb-lens-glass::before,
+.rb-segmented-pill.rb-ios-thumb.is-liquefying > .rb-lens-glass::before {
   opacity: 0;
   transition: opacity 40ms ease-out;
 }
-.rb-segmented-pill.rb-ios-thumb.is-liquid-moving > .rb-lens-glass::after {
+.rb-segmented-pill.rb-ios-thumb.is-liquid-moving > .rb-lens-glass::after,
+.rb-segmented-pill.rb-ios-thumb.is-liquefying > .rb-lens-glass::after {
   opacity: 1;
   visibility: visible;
   transition:
     opacity 110ms var(--ease-out),
     visibility 0s linear 0s;
+}
+.rb-segmented-pill.rb-ios-thumb.is-liquefying > .rb-lens-glass {
+  transform: scale(var(--lg-lens-sx, 1.04), var(--lg-lens-sy, 1.04));
 }
 .rb-segmented-pill.rb-ios-thumb.is-liquid-moving[data-move-dir="right"] > .rb-lens-glass::after {
   background: var(--liquid-glass-bg-right) !important;
@@ -6551,11 +6634,13 @@ body.is-memory-mode .rb-pin-focus-label-num {
     opacity 180ms var(--ease-ios-fluid),
     visibility 0s linear 180ms;
 }
-.rb-role-nav-thumb.is-liquid-moving::before {
+.rb-role-nav-thumb.is-liquid-moving::before,
+.rb-role-nav-thumb.is-liquefying::before {
   opacity: 0;
   transition: opacity 40ms ease-out;
 }
-.rb-role-nav-thumb.is-liquid-moving::after {
+.rb-role-nav-thumb.is-liquid-moving::after,
+.rb-role-nav-thumb.is-liquefying::after {
   opacity: 1;
   visibility: visible;
   transition:
@@ -6636,7 +6721,7 @@ body.is-memory-mode .rb-pin-focus-label-num {
     pointer-events: none;
     transition: opacity 180ms var(--ease-ios-fluid);
   }
-  /* 移動輕量實時 Liquid Glass 透鏡層（靜止 visibility: hidden 零離屏模糊消耗） */
+  /* 移動透鏡層（嚴禁於抽屜內疊加第二層 backdrop-filter；真折射由軌 B 自包含原地 filter: url() 驅動） */
   #mobileExpandedSegmented #mobileExpandedTabIndicator > .rb-lens-glass::after {
     content: '';
     display: block !important;
@@ -6644,11 +6729,10 @@ body.is-memory-mode .rb-pin-focus-label-num {
     inset: -0.5px;
     border-radius: 999px;
     background: var(--liquid-glass-bg) !important;
-    border: 1px solid rgba(255, 255, 255, 0.90) !important;
+    border: 1px solid rgba(255, 255, 255, 0.88) !important;
     box-shadow: var(--liquid-glass-rim) !important;
-    backdrop-filter: blur(2.5px) saturate(165%) brightness(1.03) !important;
-    -webkit-backdrop-filter: blur(2.5px) saturate(165%) brightness(1.03) !important;
-    -webkit-mask-image: -webkit-radial-gradient(white, black);
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
     isolation: isolate;
     opacity: 0;
     visibility: hidden;
@@ -6657,16 +6741,21 @@ body.is-memory-mode .rb-pin-focus-label-num {
       opacity 180ms var(--ease-ios-fluid),
       visibility 0s linear 180ms;
   }
-  #mobileExpandedSegmented #mobileExpandedTabIndicator.is-liquid-moving > .rb-lens-glass::before {
+  #mobileExpandedSegmented #mobileExpandedTabIndicator.is-liquid-moving > .rb-lens-glass::before,
+  #mobileExpandedSegmented #mobileExpandedTabIndicator.is-liquefying > .rb-lens-glass::before {
     opacity: 0;
     transition: opacity 40ms ease-out;
   }
-  #mobileExpandedSegmented #mobileExpandedTabIndicator.is-liquid-moving > .rb-lens-glass::after {
+  #mobileExpandedSegmented #mobileExpandedTabIndicator.is-liquid-moving > .rb-lens-glass::after,
+  #mobileExpandedSegmented #mobileExpandedTabIndicator.is-liquefying > .rb-lens-glass::after {
     opacity: 1;
     visibility: visible;
     transition:
       opacity 105ms var(--ease-out),
       visibility 0s linear 0s;
+  }
+  #mobileExpandedSegmented #mobileExpandedTabIndicator.is-liquefying > .rb-lens-glass {
+    transform: scale(var(--lg-lens-sx, 1.04), var(--lg-lens-sy, 1.04));
   }
   #mobileExpandedSegmented #mobileExpandedTabIndicator.is-liquid-moving[data-move-dir="right"] > .rb-lens-glass::after {
     background: var(--liquid-glass-bg-right) !important;
@@ -6690,8 +6779,15 @@ body.is-memory-mode #lgScrubPickerPopover #lgScrubHighlightPill.lg-scrub-pill {
   border-color: rgba(255, 251, 244, 0.92) !important;
 }
 
-/* 無障礙：降低透明度偏好時強制關閉透鏡模糊與半透明相變，維持高對比不透明白瓷 */
-@media (prefers-reduced-transparency: reduce) {
+/* 無障礙：降低透明度或高對比偏好時強制關閉透鏡模糊與半透明相變，維持高對比不透明實底 */
+@media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
+  body.is-sorting-spots #mobileSheetSurface {
+    background: rgba(244, 247, 251, 0.98) !important;
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+    filter: none !important;
+    -webkit-filter: none !important;
+  }
   #mobileExpandedSegmented #mobileExpandedTabIndicator.lg-dual-pill-thumb.is-liquid-moving,
   .rb-segmented-pill.rb-ios-thumb.is-liquid-moving,
   .rb-role-nav-thumb.is-liquid-moving {
@@ -6908,15 +7004,36 @@ body.is-quick-import-open #shareQuickImportPanel.rb-quick-import-panel,
   height: 18px;
   border-radius: 9999px;
   background: #FFFFFF;
-  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.22);
-  transform: translate3d(0, 0, 0);
-  transition: transform 200ms var(--ease-ios-fluid);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.96), 0 1px 3px rgba(15, 23, 42, 0.22);
+  transform: translate3d(0, 0, 0) scale(1);
+  transition: transform 200ms var(--ease-ios-fluid), background-color 140ms ease;
+}
+.rb-push-switch-knob::after {
+  content: '';
+  position: absolute;
+  inset: -1px;
+  border-radius: inherit;
+  border: 1px solid rgba(255, 255, 255, 0.94);
+  box-shadow: inset 0 1px 1px rgba(255, 255, 255, 0.98), 0 5px 12px rgba(15, 23, 42, 0.18);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 120ms ease;
+}
+.rb-push-switch-knob.is-liquefying {
+  background: rgba(255, 255, 255, 0.14);
+  transform: translate3d(0, 0, 0) scale(1.38);
+}
+.rb-push-switch-knob.is-liquefying::after {
+  opacity: 1;
 }
 #rolePushToggleBtn[aria-checked="true"] .rb-push-switch-track {
   background: var(--accent-primary);
 }
 #rolePushToggleBtn[aria-checked="true"] .rb-push-switch-knob {
-  transform: translate3d(16px, 0, 0);
+  transform: translate3d(16px, 0, 0) scale(1);
+}
+#rolePushToggleBtn[aria-checked="true"] .rb-push-switch-knob.is-liquefying {
+  transform: translate3d(16px, 0, 0) scale(1.38);
 }
 @media (hover: hover) and (pointer: fine) {
   .rb-role-push-row:hover {

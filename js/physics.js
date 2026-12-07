@@ -1,16 +1,13 @@
 // ============================================================
-// Web VRR（自適應可變更新率）物理核心、解析解彈簧、WAAPI 與 FLIP 模組
-// 哲學：硬體整數分頻（120Hz -> 60Hz -> 0fps），絕不使用非整數分頻抖動
+// 穩幀 60Hz 物理核心、水銀液化彈性、WAAPI 微互動、FLIP 與雙平台 20ms PWM 觸覺引擎
+// 哲學：全域鎖定 60Hz（120Hz 裝置採整數 1:2 分頻），將 GPU 餘裕保留給跨平台液態玻璃光學折射
 // ============================================================
 
-const vrrState = {
+const refreshState = {
   detectedHz: 60,
   isHighRefresh: false,
   probeComplete: false,
-  probeSamples: [],
-  thermalLock60: false,
-  consecutiveHeavyFrames: 0,
-  cooldownTimer: null
+  probeSamples: []
 };
 
 // 全域動畫忙碌仲裁器（供 Firebase 遠端回呼延後套用，杜絕動畫中途搶幀）
@@ -64,7 +61,7 @@ export function onMotionIdle(callback) {
   return () => idleListeners.delete(callback);
 }
 
-// 全域排序手勢互斥鎖（isReordering）：站點把手抓起期間，凍結抽屜三段垂直拖拉、左右切頁，並鎖隱 Round 3A 頂部浮動操作群組
+// 全域排序手勢互斥鎖（isReordering）：站點把手抓起期間，凍結抽屜三段垂直拖拉、左右切頁，並鎖隱頂部浮動操作群組
 let reorderLocked = false;
 
 export function setReorderLock(locked) {
@@ -83,17 +80,17 @@ export function prefersReducedMotion() {
     window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 }
 
-// 以 dt 樣本中位數判定高刷（< 11ms 視為 120Hz）
+// 以 dt 樣本中位數判定高刷（< 11ms 視為 120Hz，固定採 1:2 整數分頻穩跑 60Hz）
 function applyMedianDt(dts) {
   const sorted = [...dts].sort((a, b) => a - b);
   const medianDt = sorted[Math.floor(sorted.length / 2)];
-  vrrState.isHighRefresh = medianDt < 11;
-  vrrState.detectedHz = vrrState.isHighRefresh ? 120 : 60;
+  refreshState.isHighRefresh = medianDt < 11;
+  refreshState.detectedHz = refreshState.isHighRefresh ? 120 : 60;
 }
 
 // 啟動期一次性螢幕更新率偵測（僅跑 8 幀立即休眠回 0fps）
 export function probeDisplayRefreshRate() {
-  if (vrrState.probeComplete || typeof requestAnimationFrame !== 'function') return;
+  if (refreshState.probeComplete || typeof requestAnimationFrame !== 'function') return;
   let lastTs = 0;
   let count = 0;
   const dts = [];
@@ -109,51 +106,10 @@ export function probeDisplayRefreshRate() {
       requestAnimationFrame(sample);
       return;
     }
-    vrrState.probeComplete = true;
+    refreshState.probeComplete = true;
     if (dts.length >= 3) applyMedianDt(dts);
   }
   requestAnimationFrame(sample);
-}
-
-function scheduleThermalRecovery() {
-  if (vrrState.cooldownTimer) clearTimeout(vrrState.cooldownTimer);
-  vrrState.cooldownTimer = setTimeout(() => {
-    vrrState.cooldownTimer = null;
-    if (!isMotionBusy()) {
-      vrrState.thermalLock60 = false;
-      vrrState.consecutiveHeavyFrames = 0;
-      if (typeof document !== 'undefined' && document.documentElement) {
-        document.documentElement.classList.remove('vrr-eco-60');
-      }
-    }
-  }, 8000);
-}
-
-function recordVrrFrameMetrics(dtMs, workMs) {
-  if (!vrrState.probeComplete && dtMs > 3 && dtMs < 40) {
-    vrrState.probeSamples.push(dtMs);
-    if (vrrState.probeSamples.length >= 6) {
-      applyMedianDt(vrrState.probeSamples);
-      vrrState.probeComplete = true;
-    }
-  }
-
-  if (!vrrState.isHighRefresh) return;
-
-  // 120Hz 過載／發熱保護：連續 4 幀出現掉幀風險（dt > 11.5ms 或主執行緒運算 > 6ms），鎖定等距 60fps（stride = 2）
-  const isHeavy = dtMs > 11.5 || workMs > 6.0;
-  if (isHeavy) {
-    vrrState.consecutiveHeavyFrames++;
-    if (vrrState.consecutiveHeavyFrames >= 4 && !vrrState.thermalLock60) {
-      vrrState.thermalLock60 = true;
-      if (typeof document !== 'undefined' && document.documentElement) {
-        document.documentElement.classList.add('vrr-eco-60');
-      }
-    }
-    scheduleThermalRecovery();
-  } else {
-    vrrState.consecutiveHeavyFrames = Math.max(0, vrrState.consecutiveHeavyFrames - 1);
-  }
 }
 
 export const HEAVY_SPRING = Object.freeze({
@@ -169,8 +125,50 @@ export const SNAPPY_SPRING = Object.freeze({
 });
 
 /**
- * 雙軌低頻節流器（60Hz 穩定軌）：高刷螢幕採 1/2 整數分頻（stride = 2）＋最小間隔 >= 16.6ms，
- * 專責背景景深、頂欄預模糊透明度與 --drawer-p 按鈕變形
+ * 經典 UnitBezier 緩動求解器（對齊 @samasante/liquid-glass cubicBezier / glassEase）
+ */
+export function cubicBezier(x1, y1, x2, y2) {
+  const cx = 3 * x1;
+  const bx = 3 * (x2 - x1) - cx;
+  const ax = 1 - cx - bx;
+  const cy = 3 * y1;
+  const by = 3 * (y2 - y1) - cy;
+  const ay = 1 - cy - by;
+
+  const sampleX = (t) => ((ax * t + bx) * t + cx) * t;
+  const sampleY = (t) => ((ay * t + by) * t + cy) * t;
+  const sampleDX = (t) => (3 * ax * t + 2 * bx) * t + cx;
+
+  return function solve(x) {
+    if (x <= 0) return 0;
+    if (x >= 1) return 1;
+    let t = x;
+    for (let i = 0; i < 6; i++) {
+      const err = sampleX(t) - x;
+      if (Math.abs(err) < 1e-4) return sampleY(t);
+      const dx = sampleDX(t);
+      if (Math.abs(dx) < 1e-6) break;
+      t -= err / dx;
+    }
+    let lo = 0;
+    let hi = 1;
+    t = x;
+    for (let i = 0; i < 12 && lo < hi; i++) {
+      const cur = sampleX(t);
+      if (Math.abs(cur - x) < 1e-4) break;
+      if (x > cur) lo = t;
+      else hi = t;
+      t = (lo + hi) * 0.5;
+    }
+    return sampleY(t);
+  };
+}
+
+// 預設控制項溫潤收斂曲線（略微過衝、流暢回彈，源自 @samasante/liquid-glass glassEase）
+export const glassEase = cubicBezier(0.22, 1.08, 0.36, 1);
+
+/**
+ * 雙軌低頻節流器（固定 60Hz 節拍：高刷螢幕採 1/2 整數分頻 ＋ 最小間隔 >= 16.6ms）
  */
 export function createLowFreqThrottle(callback, options) {
   const opts = options || {};
@@ -189,8 +187,7 @@ export function createLowFreqThrottle(callback, options) {
         if (lastP >= 1 && p >= 1) return false;
         if (lastP <= 0 && p <= 0) return false;
         if (Math.abs(p - lastP) < minDelta) return false;
-        // 高刷螢幕（120Hz）強制 1/2 整數分頻，避免非整數節奏微抖
-        if (vrrState.isHighRefresh && (tick % 2 === 1) && (now - lastInvokeTs < 24)) return false;
+        if (refreshState.isHighRefresh && (tick % 2 === 1) && (now - lastInvokeTs < 24)) return false;
         if (now - lastInvokeTs < minIntervalMs) return false;
       }
       lastP = p;
@@ -208,14 +205,152 @@ export function createLowFreqThrottle(callback, options) {
 
 /**
  * 對數橡皮筋邊界阻尼公式：d' = d / (1 + k * |d|)
- * 僅供 JS 自主控制邊界（抽屜頂底限、左右切頁邊界、輪播單站邊界）使用；
- * 嚴禁攔截原生垂直捲動（保留 iOS Safari WebKit 原生橡皮筋回彈，嚴禁卡片 scaleY 壓扁）。
+ * 供 JS 自主控制大跨距邊界（抽屜頂底限、左右切頁、輪播單站邊界）使用
  */
 export function applyRubberBand(overshoot, k = 0.0045) {
   const d = Number(overshoot) || 0;
   if (d === 0) return 0;
   const coeff = typeof k === 'number' && k > 0 ? k : 0.0045;
   return d / (1 + coeff * Math.abs(d));
+}
+
+/**
+ * 封頂三次橡皮筋阻力（源自 @samasante/liquid-glass rubberBand）：
+ * limit * t * (3 + t * (t - 3)), t = min(1, |excess| / range)
+ * 供控制項滑塊／開關微越界使用，緊緻不失控
+ */
+export function applyCappedRubberBand(excess, limit, range) {
+  const raw = Number(excess) || 0;
+  if (raw === 0 || !(range > 0) || !(limit > 0)) return 0;
+  const sign = raw < 0 ? -1 : 1;
+  const abs = Math.abs(raw);
+  const t = abs < range ? abs / range : 1;
+  return sign * limit * t * (3 + t * (t - 3));
+}
+
+/**
+ * 雙驅動水銀壓縮拉伸彈簧（源自 @samasante/liquid-glass useLensWobble）：
+ * 結合按壓保持力 hold 與拖曳速度 min(0.34, pow(speed, 0.75) / 84)，於 60Hz 運行並在靜止時自動休眠 0fps
+ */
+export function createLensWobble(options) {
+  const opts = options || {};
+  const onUpdate = typeof opts.onUpdate === 'function' ? opts.onUpdate : () => {};
+  const stiffness = Number(opts.stiffness) || 176;
+  const damping = Number(opts.damping) || 13.6;
+  const stretchCeiling = Number(opts.stretchCeiling) || 0.34;
+  const speedShape = 0.75;
+  const speedDivisor = 84;
+  const MAX_STEP = 0.033;
+  const VEL_DT_MIN = 0.008;
+  const VEL_DT_MAX = 0.03;
+
+  let rafId = null;
+  let active = false;
+  let displacement = 0;
+  let speedValue = 0;
+  let holdValue = 0;
+  let prevPosition = 0;
+  let curPosition = 0;
+  let prevStamp = 0;
+  let tick = 0;
+
+  function computeTarget(pointerSpeed) {
+    const fromSpeed = Math.pow(Math.max(0, pointerSpeed), speedShape) / speedDivisor;
+    const responsive = fromSpeed < stretchCeiling ? fromSpeed : stretchCeiling;
+    const raised = responsive > holdValue ? responsive : holdValue;
+    return raised < stretchCeiling ? raised : stretchCeiling;
+  }
+
+  function step(now) {
+    if (!active) return;
+    if (typeof document !== 'undefined' && document.hidden) {
+      stop();
+      return;
+    }
+    tick++;
+    if (refreshState.isHighRefresh && (tick % 2 === 1)) {
+      rafId = requestAnimationFrame(step);
+      return;
+    }
+
+    const gap = Math.max(0.001, (now - prevStamp) / 1000);
+    const dt = gap < MAX_STEP ? gap : MAX_STEP;
+    prevStamp = now;
+
+    const velDt = gap < VEL_DT_MIN ? VEL_DT_MIN : gap > VEL_DT_MAX ? VEL_DT_MAX : gap;
+    const pointerSpeed = Math.abs((curPosition - prevPosition) / velDt);
+    prevPosition = curPosition;
+
+    const target = computeTarget(pointerSpeed);
+    const accel = stiffness * (target - displacement) - damping * speedValue;
+    speedValue += accel * dt;
+    displacement += speedValue * dt;
+
+    const isSettled =
+      Math.abs(displacement) < 6e-4 &&
+      Math.abs(speedValue) < 6e-3 &&
+      pointerSpeed < 6e-3 &&
+      holdValue === 0;
+
+    if (isSettled) {
+      displacement = 0;
+      speedValue = 0;
+      active = false;
+      rafId = null;
+      onUpdate(0, true);
+      return;
+    }
+
+    onUpdate(Math.max(0, Math.min(stretchCeiling, displacement)), false);
+    rafId = requestAnimationFrame(step);
+  }
+
+  function ensureRunning() {
+    if (prefersReducedMotion()) {
+      displacement = 0;
+      speedValue = 0;
+      onUpdate(0, true);
+      return;
+    }
+    if (active) return;
+    active = true;
+    tick = 0;
+    prevStamp = typeof performance !== 'undefined' ? performance.now() : Date.now();
+    rafId = requestAnimationFrame(step);
+  }
+
+  function stop() {
+    active = false;
+    holdValue = 0;
+    displacement = 0;
+    speedValue = 0;
+    if (rafId !== null) {
+      cancelAnimationFrame(rafId);
+      rafId = null;
+    }
+    onUpdate(0, true);
+  }
+
+  return {
+    setHold(val) {
+      holdValue = Math.max(0, Math.min(stretchCeiling, Number(val) || 0));
+      if (holdValue > 0 || Math.abs(displacement) > 6e-4 || Math.abs(speedValue) > 6e-3) {
+        ensureRunning();
+      }
+    },
+    pushPosition(pos) {
+      curPosition = Number(pos) || 0;
+      ensureRunning();
+    },
+    resetPosition(pos) {
+      const p = Number(pos) || 0;
+      curPosition = p;
+      prevPosition = p;
+    },
+    getStretch: () => displacement,
+    isActive: () => active,
+    stop
+  };
 }
 
 /**
@@ -246,7 +381,6 @@ export function createVelocityTracker(options) {
     const valid = samples.filter((s) => (ts - s.t) <= maxAgeMs);
     if (valid.length < 2) return 0;
 
-    // 過濾離手瞬間極微小靜止尾點，防止手指抬起接觸面縮小導致速度歸零
     let endIdx = valid.length - 1;
     while (
       endIdx >= 2 &&
@@ -262,7 +396,6 @@ export function createVelocityTracker(options) {
       const dt = valid[i].t - valid[i - 1].t;
       if (dt <= 0.5) continue;
       const segV = (valid[i][axisKey] - valid[i - 1][axisKey]) / dt;
-      // 越接近離手的幀權重越高（1, 2, 3...），平滑高頻觸控抖動
       const weight = i;
       weightedSum += segV * weight;
       totalWeight += weight;
@@ -322,8 +455,7 @@ export function projectMomentum(velocityPxPerSec, decelerationRate = 0.995) {
 }
 
 /**
- * Web VRR 解析解彈簧驅動器（On-Demand 0fps 休眠＋連續速度融合＋120Hz 尾韻分頻）
- * 預設抽屜從容節奏：stiffness = 220, damping = 24（~520ms–600ms，無中途氣墊煞車牆）
+ * 穩幀 60Hz 解析解彈簧驅動器（On-Demand 0fps 休眠 ＋ 連續速度融合 ＋ 120Hz 裝置固定 1:2 分頻穩跑 60fps）
  */
 export function createSpringDriver(defaults) {
   const baseCfg = Object.assign({
@@ -333,7 +465,6 @@ export function createSpringDriver(defaults) {
     maxVelocityPxPerSec: 2300,
     settlePosEps: 0.2,
     settleVelEps: 0.01,
-    tailDownshiftVelPxPerSec: 90,
     motionToken: 'spring'
   }, defaults || {});
 
@@ -384,7 +515,6 @@ export function createSpringDriver(defaults) {
     const omega0Sq = stiffness / mass;
     const omegaD = Math.sqrt(Math.max(1, omega0Sq - gamma * gamma));
     const vCap = Number(cfg.maxVelocityPxPerSec) || 2300;
-    // 連續速度融合（Velocity Blending）：飛行中反向重導且呼叫端未指定外部手勢初速時，無縫繼承飛行中真實速度
     const hasExplicitVel = runCfg && typeof runCfg.velocity === 'number' && !Number.isNaN(runCfg.velocity);
     const rawV = hasExplicitVel
       ? (runCfg.velocity !== 0 ? runCfg.velocity : (wasActive ? carriedVelocity : 0))
@@ -418,6 +548,13 @@ export function createSpringDriver(defaults) {
       }
       const dtMs = now - prevRafTs;
       prevRafTs = now;
+      if (!refreshState.probeComplete && dtMs > 3 && dtMs < 40) {
+        refreshState.probeSamples.push(dtMs);
+        if (refreshState.probeSamples.length >= 6) {
+          applyMedianDt(refreshState.probeSamples);
+          refreshState.probeComplete = true;
+        }
+      }
       tickCount++;
 
       const t = Math.max(0, (now - startTs) / 1000);
@@ -430,19 +567,14 @@ export function createSpringDriver(defaults) {
       const value = to + displacement;
       lastVelocity = velocity;
 
-      // 整數分頻降檔（120Hz -> 60Hz）：過載鎖定或進入慢速尾韻時採 stride = 2
-      const useStride2 = vrrState.isHighRefresh && (
-        vrrState.thermalLock60 ||
-        (t > 0.08 && Math.abs(velocity) < cfg.tailDownshiftVelPxPerSec)
-      );
       const settled = Math.abs(displacement) < cfg.settlePosEps && Math.abs(velocity) < cfg.settleVelEps;
 
-      if (!settled && useStride2 && (tickCount % 2 === 1)) {
+      // 穩鎖 60Hz：高刷（120Hz）螢幕一律採 1:2 整數分頻（奇數幀跳繪），確保等距節拍與光學 GPU 餘裕
+      if (!settled && refreshState.isHighRefresh && (tickCount % 2 === 1)) {
         rafId = requestAnimationFrame(step);
         return;
       }
 
-      const workStart = performance.now();
       if (settled) {
         lastVelocity = 0;
         if (onHighFreq) onHighFreq(to, 0);
@@ -467,8 +599,6 @@ export function createSpringDriver(defaults) {
         lowFreqThrottle.emit(mapProgress(value), false);
       }
 
-      const workMs = performance.now() - workStart;
-      recordVrrFrameMetrics(dtMs, workMs);
       rafId = requestAnimationFrame(step);
     }
 
@@ -535,7 +665,6 @@ export function playMicroMotion(kind, target, opts) {
     const btnEl = target;
     const iconEl = o.iconEl || null;
     const isOn = Boolean(o.isOn);
-    const colorVar = o.colorVar || null;
     const checkPathEl = o.checkPathEl || null;
     const rippleEl = btnEl ? btnEl.querySelector('.rb-toggle-ripple') : null;
 
@@ -546,16 +675,13 @@ export function playMicroMotion(kind, target, opts) {
 
     if (isOn) {
       if (iconEl && typeof iconEl.animate === 'function') {
-        // 內核圖示與震動同幀啟動（delay: 0），消除觸覺與視覺時間差
         if (checkPathEl) {
-          // 已納入圓形打勾彈性變形（scale: 0.72 -> 1.12 -> 1）
           iconEl.animate([
             { transform: 'scale(0.72)', offset: 0, easing: 'cubic-bezier(0.23, 1, 0.32, 1)' },
             { transform: 'scale(1.12)', offset: 0.48, easing: 'cubic-bezier(0.23, 1, 0.32, 1)' },
             { transform: 'scale(1)', offset: 1 }
           ], { duration: 220, delay: 0, fill: 'backwards' });
         } else {
-          // 想去愛心克制 3 段彈跳（scale: 0.78 -> 1.18 -> 1）
           iconEl.animate([
             { transform: 'scale(0.78)', offset: 0, easing: 'cubic-bezier(0.23, 1, 0.32, 1)' },
             { transform: 'scale(1.18)', offset: 0.48, easing: 'cubic-bezier(0.23, 1, 0.32, 1)' },
@@ -564,7 +690,6 @@ export function playMicroMotion(kind, target, opts) {
         }
       }
       if (btnEl && typeof btnEl.animate === 'function') {
-        // 單段釋放：自 pointerdown 輕壓的 0.965 無縫回正（移除 380ms Material 擴散圈）
         btnEl.animate([
           { transform: 'scale(0.965)', offset: 0, easing: 'cubic-bezier(0.23, 1, 0.32, 1)' },
           { transform: 'scale(1.015)', offset: 0.45, easing: 'cubic-bezier(0.23, 1, 0.32, 1)' },
@@ -595,7 +720,6 @@ export function playMicroMotion(kind, target, opts) {
         ], { duration: 200, fill: 'none' });
       }
       if (btnEl && typeof btnEl.animate === 'function') {
-        // 取消態：單段臨界阻尼俐落歸零（不再 1 -> 0.965 -> 1 二次回縮）
         btnEl.animate([
           { transform: 'scale(0.975)', offset: 0 },
           { transform: 'scale(1)', offset: 1 }
@@ -606,7 +730,7 @@ export function playMicroMotion(kind, target, opts) {
 }
 
 /**
- * 純 GPU WAAPI FLIP 列表重排工具（支援已納入調序、勾選升降與候選投票超車，不重建 DOM）
+ * 純 GPU WAAPI FLIP 列表重排工具（先批次讀取、再批次寫入，不重建 DOM）
  */
 export function runFlipTransition(rowMap, firstTopMap, options) {
   if (prefersReducedMotion() || !rowMap || !firstTopMap || firstTopMap.size === 0) return 0;
@@ -614,7 +738,6 @@ export function runFlipTransition(rowMap, firstTopMap, options) {
   const primaryId = opts.primaryId || null;
   const direction = Number(opts.direction) || 0;
 
-  // 第一階段：批次讀取所有最終位置，避免讀寫交錯造成 N 次強制重排
   const pendingMoves = [];
   rowMap.forEach((rowEl, id) => {
     const oldTop = firstTopMap.get(id);
@@ -627,7 +750,6 @@ export function runFlipTransition(rowMap, firstTopMap, options) {
 
   if (pendingMoves.length === 0) return 0;
 
-  // 第二階段：批次寫入樣式並啟動純 GPU WAAPI 位移
   pendingMoves.forEach(({ rowEl, id, dy }) => {
     if (typeof rowEl.getAnimations === 'function') {
       rowEl.getAnimations().forEach((a) => a.cancel());
@@ -661,23 +783,118 @@ export function runFlipTransition(rowMap, firstTopMap, options) {
 }
 
 // ============================================================
-// 統一雙平台克制分級震動引擎（LIQUID_GLASS.md 鐵律四）
-// Android 線性馬達克制脈衝 ＋ iOS 17.4+ 原生 <input switch> 同步手勢 Taptic
+// Liquid Glass 雙平台 20ms PWM 分級觸覺引擎（對齊 web-haptics ＋ Apple HIG）
+// Android：20ms PWM 脈寬調變還原力度分級
+// iOS Safari 17.4–27：視口內 1×1 透明 <input switch> 同步手勢觸發 Taptic Engine
 // ============================================================
-const HAPTIC_PATTERNS = Object.freeze({
-  tick: [5],
-  tap: [8],
-  damped: [8],
-  snap: [12],
-  longPress: [12],
-  confirm: [10, 28, 16],
-  warning: [12, 24, 12]
+const PWM_CYCLE_MS = 20;
+const MAX_HAPTIC_SEGMENT_MS = 1000;
+
+const HAPTIC_PRESETS = Object.freeze({
+  selection: Object.freeze([{ duration: 8, intensity: 0.3 }]),
+  rigid: Object.freeze([{ duration: 10, intensity: 1.0 }]),
+  light: Object.freeze([{ duration: 15, intensity: 0.4 }]),
+  soft: Object.freeze([{ duration: 40, intensity: 0.5 }]),
+  medium: Object.freeze([{ duration: 25, intensity: 0.7 }]),
+  heavy: Object.freeze([{ duration: 35, intensity: 1.0 }]),
+  success: Object.freeze([
+    { duration: 30, intensity: 0.5 },
+    { delay: 60, duration: 40, intensity: 1.0 }
+  ]),
+  warning: Object.freeze([
+    { duration: 40, intensity: 0.8 },
+    { delay: 100, duration: 40, intensity: 0.6 }
+  ]),
+  error: Object.freeze([
+    { duration: 40, intensity: 0.7 },
+    { delay: 40, duration: 40, intensity: 0.7 },
+    { delay: 40, duration: 40, intensity: 0.9 },
+    { delay: 40, duration: 50, intensity: 0.6 }
+  ])
 });
+
+const HAPTIC_ALIASES = Object.freeze({
+  tick: 'selection',
+  tap: 'light',
+  damped: 'soft',
+  snap: 'medium',
+  longPress: 'heavy',
+  confirm: 'success'
+});
+
+// 2A 規範：prefers-reduced-motion 下僅保留關鍵結果震動，停用連續與裝飾性微震
+const CRITICAL_HAPTICS_IN_REDUCED_MOTION = new Set(['medium', 'heavy', 'success', 'warning', 'error']);
 
 const IS_IOS_DEVICE = typeof navigator !== 'undefined' && /iPhone|iPad|iPod/i.test(navigator.userAgent || '');
 
 let iosHapticLabelEl = null;
 let lastHapticTs = 0;
+
+function resolveHapticName(name) {
+  const raw = String(name || 'selection');
+  if (Object.prototype.hasOwnProperty.call(HAPTIC_PRESETS, raw)) return raw;
+  if (Object.prototype.hasOwnProperty.call(HAPTIC_ALIASES, raw)) return HAPTIC_ALIASES[raw];
+  return 'selection';
+}
+
+function compilePwmVibrateArray(segments) {
+  const out = [];
+  for (let i = 0; i < segments.length; i++) {
+    const seg = segments[i];
+    const delay = Math.min(MAX_HAPTIC_SEGMENT_MS, Math.max(0, Math.round(Number(seg.delay) || 0)));
+    const duration = Math.min(MAX_HAPTIC_SEGMENT_MS, Math.max(0, Math.round(Number(seg.duration) || 0)));
+    const intensity = Math.max(0, Math.min(1, Number(seg.intensity ?? 1)));
+
+    if (delay > 0) {
+      if (out.length > 0 && out.length % 2 === 0) {
+        out[out.length - 1] += delay;
+      } else if (out.length > 0) {
+        out.push(delay);
+      } else {
+        out.push(0, delay);
+      }
+    }
+
+    if (duration <= 0) continue;
+
+    if (intensity <= 0) {
+      if (out.length > 0 && out.length % 2 === 0) {
+        out[out.length - 1] += duration;
+      } else if (out.length > 0) {
+        out.push(duration);
+      }
+      continue;
+    }
+
+    if (intensity >= 0.99 || duration <= 12) {
+      if (out.length % 2 === 1) {
+        out[out.length - 1] += duration;
+      } else {
+        out.push(duration);
+      }
+      continue;
+    }
+
+    const onMs = Math.max(1, Math.round(PWM_CYCLE_MS * intensity));
+    const offMs = PWM_CYCLE_MS - onMs;
+    let remaining = duration;
+    while (remaining > 0) {
+      const cycleOn = Math.min(onMs, remaining);
+      if (out.length % 2 === 1) {
+        out[out.length - 1] += cycleOn;
+      } else {
+        out.push(cycleOn);
+      }
+      remaining -= cycleOn;
+      if (remaining > 0 && offMs > 0) {
+        const cycleOff = Math.min(offMs, remaining);
+        out.push(cycleOff);
+        remaining -= cycleOff;
+      }
+    }
+  }
+  return out;
+}
 
 function ensureIosHapticBridge() {
   if (iosHapticLabelEl && iosHapticLabelEl.isConnected) return iosHapticLabelEl;
@@ -687,8 +904,8 @@ function ensureIosHapticBridge() {
     wrap = document.createElement('div');
     wrap.id = '__iosTapticBridge';
     wrap.setAttribute('aria-hidden', 'true');
-    wrap.style.cssText = 'position:fixed;top:-9999px;left:-9999px;width:1px;height:1px;opacity:0;overflow:hidden;pointer-events:none;z-index:-1;';
-    // 阻斷合成 click 冒泡至 document（不 preventDefault，確保 iOS Taptic 正常觸發且不誤關氣泡／彈窗）
+    // iOS 26.5+/27 合規：保留於視口內渲染（禁用 display:none 與 -9999px 畫面外隱藏），阻斷冒泡但不 preventDefault
+    wrap.style.cssText = 'position:fixed;top:0;left:0;width:1px;height:1px;opacity:0;overflow:hidden;pointer-events:none;z-index:-1;';
     wrap.addEventListener('click', (e) => {
       e.stopPropagation();
     });
@@ -705,30 +922,36 @@ function ensureIosHapticBridge() {
     document.body.appendChild(wrap);
     iosHapticLabelEl = lbl;
   } else {
+    wrap.style.cssText = 'position:fixed;top:0;left:0;width:1px;height:1px;opacity:0;overflow:hidden;pointer-events:none;z-index:-1;';
     iosHapticLabelEl = document.getElementById('haptic-switch-label');
   }
   return iosHapticLabelEl;
 }
 
-export function triggerHaptic(pattern = 'tick', options = null) {
+export function triggerHaptic(pattern = 'selection', options = null) {
   if (typeof document !== 'undefined' && document.hidden) return false;
-  const key = Object.prototype.hasOwnProperty.call(HAPTIC_PATTERNS, pattern) ? pattern : 'tick';
+  const key = resolveHapticName(pattern);
+  if (prefersReducedMotion() && !CRITICAL_HAPTICS_IN_REDUCED_MOTION.has(key)) {
+    return false;
+  }
+
   const syncGesture = !options || options.syncGesture !== false;
   const now = typeof performance !== 'undefined' ? performance.now() : Date.now();
-  // iOS 連續刻度略放寬間距（30ms）保持錶冠顆粒感不糊成一團；Android 維持 16ms
-  const minGap = key === 'tick' ? (IS_IOS_DEVICE ? 30 : 16) : 24;
+  const minGap = key === 'selection' ? (IS_IOS_DEVICE ? 30 : 16) : 24;
   if (now - lastHapticTs < minGap) return false;
   lastHapticTs = now;
 
   if (!IS_IOS_DEVICE && typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
     try {
-      navigator.vibrate(HAPTIC_PATTERNS[key]);
-      return true;
+      const pwmPattern = compilePwmVibrateArray(HAPTIC_PRESETS[key]);
+      if (pwmPattern.length > 0) {
+        navigator.vibrate(pwmPattern);
+        return true;
+      }
     } catch (_) {}
   }
 
-  // iOS Safari / iPhone 15 Pro 原生 Taptic Engine 輕震橋接：
-  // 嚴格限定於同步手勢事件內（pointerdown / pointermove / pointerup / click）呼叫，禁止於 setTimeout 內觸發
+  // iOS Safari 17.4–27 原生 Taptic Engine 橋接：限同步手勢內觸發首拍
   if (IS_IOS_DEVICE && syncGesture) {
     const lbl = ensureIosHapticBridge();
     if (lbl && typeof lbl.click === 'function') {

@@ -57,7 +57,7 @@
   <div id="headerPopoverBackdrop" onclick="closeAllCustomDropdowns()" aria-hidden="true"></div>
 
   <!-- 頂部極薄雙行液態玻璃懸浮欄（左：旅程空間與狀態 ｜ 右：角色身分與分享；所有氣泡統一水平置中防切邊） -->
-  <header id="appHeader" class="border-b border-[var(--border-hairline)] sm:sticky top-0 z-30 shadow-[var(--shadow-card)]">
+  <header id="appHeader" data-lg-shell="header" class="border-b border-[var(--border-hairline)] sm:sticky top-0 z-30 shadow-[var(--shadow-card)]">
     <!-- 抽屜抬升至全開時專屬小面積景深霧化層（固定 blur(8px)，僅由 JS 動畫 opacity: 0 -> 1） -->
     <div id="headerDepthFrost" aria-hidden="true"></div>
     <div class="rb-header-inner max-w-7xl mx-auto px-3.5 sm:px-6 py-2.5 sm:py-3 flex items-center justify-between gap-2 sm:gap-4">
@@ -306,7 +306,7 @@
           </button>
         </div>
 
-        <!-- 僅於獨立安裝 PWA 顯示（iOS 僅限主畫面獨立 PWA 可授權 Web Push），收斂於底部工具托盤零主畫面干擾 -->
+        <!-- iOS 僅限主畫面獨立 PWA 顯示；Android（含三星瀏覽器一般分頁）與桌面瀏覽器支援 PushManager 即顯示 -->
         <div id="rolePushTray" class="rb-role-push-tray hidden">
           <button type="button" id="rolePushToggleBtn" role="switch" aria-checked="false"
             onclick="togglePartnerPushNotification()"
@@ -324,9 +324,9 @@
     </div>
   </div><!-- /#headerPopoverPortal -->
 
-  <!-- 平板端常駐分頁切換器（Apple iOS 凹槽滑塊） -->
-  <nav id="mobileTabNav" aria-label="檢視切換" class="lg:hidden sticky top-0 z-20 bg-[var(--glass-bg)] backdrop-blur-md border-b border-[var(--border-hairline)] px-4 py-2 mt-4">
-    <div id="mobileTabSegmented" class="rb-segmented rb-ios-track grid grid-cols-2 gap-1">
+  <!-- 平板端常駐分頁切換器（Apple iOS 凹槽滑塊 ＋ Track B 原地透鏡） -->
+  <nav id="mobileTabNav" aria-label="檢視切換" class="lg:hidden sticky top-0 z-20 lg-shell-blur bg-[var(--glass-bg)] border-b border-[var(--border-hairline)] px-4 py-2 mt-4">
+    <div id="mobileTabSegmented" data-lg-lens="segmented" class="rb-segmented rb-ios-track grid grid-cols-2 gap-1">
       <div id="mobileTabIndicator" class="rb-segmented-pill rb-ios-thumb"><span class="rb-lens-glass" aria-hidden="true"></span></div>
       <button type="button" id="mobileTabListBtn" onclick="setMobileTab('list')"
         class="rb-btn h-9 rounded-full text-xs font-semibold text-[var(--ink-primary)] flex items-center justify-center gap-2 cursor-pointer">
@@ -350,7 +350,7 @@
     <section id="spotListSection" data-detent="peek" class="lg:col-span-5 flex flex-col gap-4 rb-surface rb-spotlight rounded-[16px] p-4 sm:p-6">
       <!-- 地圖層專屬浮動工具（右側單列垂直膠囊：縮放 ＋／－ 與 總覽／聚焦；停靠抽屜頂緣上方 14px，p ∈ [0.52, 0.78] 平滑淡出） -->
       <div id="mobileMapFloatingTools" class="md:hidden" role="group" aria-label="地圖層輔助工具">
-        <div class="rb-map-float-capsule" role="group" aria-label="地圖視野切換">
+        <div class="rb-map-float-capsule" data-lg-shell="capsule" role="group" aria-label="地圖視野切換">
           <button type="button" onclick="fitAllMapMarkers()" data-map-view="overview" aria-label="全局預覽所有站點" title="全局預覽"
             class="rb-btn rb-map-circle-tool">
             <svg class="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -859,8 +859,8 @@
     </section>
   </main>
 
-  <!-- 底部：多點路線串聯控制列（純淨暖白毛玻璃＋極細髮絲邊框） -->
-  <footer class="hidden md:block bg-[var(--glass-bg)] backdrop-blur-md border-t border-[var(--border-hairline)] py-4 px-4 sm:px-6 mt-auto">
+  <!-- 底部：多點路線串聯控制列（清透低模糊 Liquid Glass＋極細髮絲邊框） -->
+  <footer class="hidden md:block lg-shell-blur bg-[var(--glass-bg)] border-t border-[var(--border-hairline)] py-4 px-4 sm:px-6 mt-auto">
     <div class="max-w-7xl mx-auto flex flex-col gap-4">
       <div class="flex items-center gap-2 overflow-x-auto no-scrollbar pb-0.5 text-xs">
         <span class="font-bold text-cocoa shrink-0 flex items-center gap-1.5">

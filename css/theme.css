@@ -4,17 +4,17 @@
    ============================================================ */
 
 :root {
-  /* 1. 底層微霧畫布與真 iOS 26 Liquid Glass 通透外殼（讓地圖環境色自然折射，內部卡片保持純淨零 Blur） */
+  /* 1. 底層微霧畫布與清透 Liquid Glass 外殼（讓地圖道路與環境色自然透出折射，內部卡片維持純淨零 Blur） */
   --bg-canvas: #E9EDF2;
-  --glass-sheet: rgba(232, 238, 246, 0.78);
+  --glass-sheet: var(--lg-shell-tint-sheet);
   /* 頂部浮動欄專屬：高通透冷銀 Liquid Glass（吸收並柔化地圖色彩） */
-  --glass-header: linear-gradient(165deg, rgba(236, 242, 250, 0.68) 0%, rgba(246, 250, 255, 0.56) 100%);
-  --header-chip-bg: linear-gradient(180deg, rgba(255, 255, 255, 0.88) 0%, rgba(238, 243, 251, 0.78) 100%);
-  --header-chip-border: rgba(15, 23, 42, 0.13);
-  --header-chip-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.94), 0 1px 3px rgba(15, 23, 42, 0.09);
-  --glass-control: rgba(244, 248, 253, 0.72);
-  --glass-pill: rgba(255, 255, 255, 0.90);
-  --glass-lens: rgba(255, 255, 255, 0.96);
+  --glass-header: var(--lg-shell-tint-header);
+  --header-chip-bg: linear-gradient(180deg, rgba(255, 255, 255, 0.72) 0%, rgba(238, 243, 251, 0.56) 100%);
+  --header-chip-border: rgba(15, 23, 42, 0.12);
+  --header-chip-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.92), 0 1px 3px rgba(15, 23, 42, 0.08);
+  --glass-control: rgba(246, 250, 255, 0.48);
+  --glass-pill: var(--lg-shell-tint-popover);
+  --glass-lens: rgba(255, 255, 255, 0.94);
   --glass-track: rgba(15, 23, 42, 0.065);
 
   /* 2. 三層材質系統（統一對齊 css/tokens.css 單一真相來源） */
@@ -181,12 +181,21 @@
   --text-muted: var(--ink-muted);
 }
 
-/* 歷史回憶模式（約會日已過 >30 天自動歸檔：溫潤暖琥珀／微香檳金全套懷舊色調） */
+/* 歷史回憶模式（約會日已過 >30 天自動歸檔：溫潤暖琥珀／微香檳金全套懷舊色調 ＋ 清透折射參數） */
 body.is-memory-mode {
   --bg-canvas: #F3ECE1;
-  --glass-sheet: rgba(249, 242, 231, 0.80);
-  --glass-header: rgba(252, 247, 239, 0.74);
-  --glass-pill: rgba(255, 251, 244, 0.94);
+  --lg-shell-tint-header: linear-gradient(165deg, rgba(253, 247, 236, 0.50) 0%, rgba(247, 238, 224, 0.40) 100%);
+  --lg-shell-tint-capsule: linear-gradient(165deg, rgba(255, 251, 243, 0.54) 0%, rgba(247, 237, 221, 0.42) 100%);
+  --lg-shell-tint-sheet: rgba(250, 243, 231, 0.62);
+  --lg-shell-tint-popover: rgba(252, 247, 238, 0.60);
+  --lg-shell-tint-modal: rgba(252, 247, 238, 0.66);
+  --lg-shell-specular-top: rgba(255, 253, 248, 0.90);
+  --lg-shell-rim-inner: rgba(255, 251, 244, 0.28);
+  --lg-shell-outer-hairline: rgba(120, 82, 36, 0.18);
+  --glass-sheet: var(--lg-shell-tint-sheet);
+  --glass-header: var(--lg-shell-tint-header);
+  --glass-control: rgba(252, 247, 239, 0.52);
+  --glass-pill: var(--lg-shell-tint-popover);
   --lg-trough-bg: rgba(120, 82, 36, 0.075);
   --lg-trough-border: rgba(120, 82, 36, 0.09);
   --lg-trough-shadow: inset 0 1px 3px rgba(120, 82, 36, 0.10), 0 1px 0 rgba(255, 252, 246, 0.78);
@@ -262,6 +271,28 @@ body.is-memory-mode {
   .rb-toggle-btn {
     border: 1px solid ButtonBorder !important;
   }
+  #appHeader,
+  #mobileSheetSurface,
+  #mobileMapFloatingTools .rb-map-float-capsule,
+  .rb-map-zoom-btn,
+  #headerPopoverPortal .rb-header-popover,
+  .rb-dropdown-panel,
+  .rb-modal-panel,
+  #spotActionMenuPopover,
+  #lgScrubPickerPopover,
+  #shareQuickImportPanel,
+  #statusMicroPill,
+  #mobileTabNav,
+  body > footer,
+  .lg-shell-blur {
+    background: Canvas !important;
+    color: CanvasText !important;
+    border-color: CanvasText !important;
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+    filter: none !important;
+    -webkit-filter: none !important;
+  }
 }
 
 /* Plus Jakarta Sans 度量對齊 Fallback，降低慢速網路字體切換 CLS */
@@ -309,13 +340,22 @@ button,
   -webkit-touch-callout: none;
 }
 
-/* 全站統一鍵盤焦點指示（僅鍵盤／輔助裝置顯示，不干擾滑鼠與觸控點擊） */
+/* 全站統一鍵盤焦點指示（僅鍵盤／輔助裝置顯示；確保淺底、珊瑚紅主鍵與黑曜石動態島皆 >= 3:1） */
 :where(button, a, [role="button"], [tabindex="0"], input, textarea):focus-visible {
   outline: 2px solid var(--accent-primary);
   outline-offset: 2px;
 }
+:where(.lg-btn-gem, #mobilePrimaryAddSpotBtn, .rb-btn-primary):focus-visible {
+  outline: 2px solid #0F172A;
+  outline-offset: 2px;
+  box-shadow: 0 0 0 4px rgba(255, 255, 255, 0.88);
+}
+#statusMicroPill :where(button, a):focus-visible {
+  outline: 2px solid #FFFFFF;
+  outline-offset: 2px;
+}
 body.is-memory-mode :where(button, a, [role="button"], [tabindex="0"], input, textarea):focus-visible {
-  outline-color: #C47F35;
+  outline-color: #9A5F21;
 }
 
 /* 精簡捲軸 */

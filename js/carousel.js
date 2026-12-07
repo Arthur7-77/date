@@ -14,7 +14,7 @@ import {
   triggerHaptic,
   setMotionBusy,
   prefersReducedMotion
-} from './vrr-physics.js';
+} from './physics.js';
 
 function mod(n, m) {
   return ((n % m) + m) % m;
@@ -223,7 +223,7 @@ export function createVirtualRingCarousel(options) {
     lastCommittedSpotId = spotId;
     activeId = spotId;
     if (fireFallbackHaptic) {
-      triggerHaptic('tick', { syncGesture: false });
+      triggerHaptic('selection', { syncGesture: false });
     }
     onSelectSpot(spotId, dir, Number(speedFactor) || 0);
   }
@@ -245,7 +245,7 @@ export function createVirtualRingCarousel(options) {
       pendingCommitDir = dir;
       // 同步使用者手勢內即刻觸發 tick 震動（確保 iPhone 15 Pro Safari Taptic 絕不遭非同步攔截）
       if (fromSyncGesture) {
-        triggerHaptic('tick', { syncGesture: true });
+        triggerHaptic('selection', { syncGesture: true });
       }
       // Batch 7/8：目標站點確立當下即與輪播同幀連動詳情資訊卡（隨手速加速，支援 0ms 中斷）
       onDragProgress(0, 0, false);
@@ -388,7 +388,7 @@ export function createVirtualRingCarousel(options) {
               const dragSf = Math.min(1, Math.abs(velocityTracker.getVelocity()) / 1.4);
               onDragProgress(0, 0, false);
               commitSpotOnSettle(crossedItem.id, dragDir, false, dragSf);
-              triggerHaptic('tick', { syncGesture: true });
+              triggerHaptic('selection', { syncGesture: true });
               return;
             }
           }

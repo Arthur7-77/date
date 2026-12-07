@@ -1,4 +1,5 @@
 # Local tooling & Wrangler isolated Worker dependencies
+node_modules/
 .wrangler/
 worker/.wrangler/
 worker/node_modules/
