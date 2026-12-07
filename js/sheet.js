@@ -760,6 +760,7 @@ export function createBottomSheetController(deps) {
 
   let detailSwipeScrollPinY = 0;
   let lastSwipeHalfSide = 0;
+  let paneBoundaryHit = false;
   let scrollToTopRafId = 0;
   let scrollGuideTimer = null;
   let scrollAnimToken = 0;
@@ -1116,15 +1117,24 @@ export function createBottomSheetController(deps) {
       lens.style.transform = 'scale3d(1, 1, 1)';
     }
 
-    // 跨越 50% 門檻：僅於同步手指拖曳（isSyncTouch）觸發 iOS Taptic，非同步彈簧幀改標記 syncGesture: false
+    // 跨越 50% 門檻：僅於同步手指拖曳（sync-touch）觸發 iOS Taptic，非同步彈簧幀改標記 syncGesture: false
     if (isMoving) {
       const halfSide = clamped >= 0.5 ? 1 : 0;
       if (halfSide !== lastSwipeHalfSide) {
         lastSwipeHalfSide = halfSide;
-        triggerHaptic('snap', { syncGesture: Boolean(launchProgress === 'sync-touch') });
+        triggerHaptic('detent', { syncGesture: Boolean(launchProgress === 'sync-touch') });
+      }
+      if (launchProgress === 'sync-touch') {
+        if (!paneBoundaryHit && (rawP < -0.045 || rawP > 1.045)) {
+          paneBoundaryHit = true;
+          triggerHaptic('boundary', { syncGesture: true });
+        } else if (paneBoundaryHit && rawP >= -0.01 && rawP <= 1.01) {
+          paneBoundaryHit = false;
+        }
       }
     } else {
       lastSwipeHalfSide = clamped >= 0.5 ? 1 : 0;
+      paneBoundaryHit = false;
     }
   }
 
@@ -1259,7 +1269,7 @@ export function createBottomSheetController(deps) {
 
     callHook('onPaneChanged', nextPane, { paneChanged, immediate: Boolean(immediate), fromSwipe: Boolean(opts.fromSwipe) });
     if (paneChanged && !immediate && !opts.fromSwipe) {
-      triggerHaptic('snap', { syncGesture: Boolean(opts.fromUserGesture) });
+      triggerHaptic('detent', { syncGesture: Boolean(opts.fromUserGesture) });
     }
   }
 
@@ -1271,8 +1281,8 @@ export function createBottomSheetController(deps) {
     detent = nextDetent;
     // 離開 FULL（回 HALF 或 PEEK）立即恢復操作列，避免半開態操作列與分頁列消失
     if (nextDetent !== 'full') setActionsTucked(false);
-    if (detentChanged && !opts.immediate) {
-      triggerHaptic('snap', { syncGesture: Boolean(opts.fromUserGesture) });
+    if (detentChanged && !opts.immediate && !opts.suppressHaptic) {
+      triggerHaptic('detent', { syncGesture: Boolean(opts.fromUserGesture) });
     }
 
     if (!isMobileViewport()) {
@@ -1685,6 +1695,10 @@ export function createBottomSheetController(deps) {
 
     let lastYTs = 0;
     let wasSheetMidFlight = false;
+    let dragZoneDetent = 'peek';
+    let lastCrossedDetent = null;
+    let hitTopWall = false;
+    let hitBottomWall = false;
 
     const findNearestDetent = (y, m) => {
       const candidates = ['peek', 'half', 'full'];
@@ -1710,6 +1724,11 @@ export function createBottomSheetController(deps) {
       dragOriginY = curY;
       dragStartSheetY = currentY;
       pendingY = dragStartSheetY;
+      const mNow = cachedMetrics || getDetentMetrics();
+      dragZoneDetent = findNearestDetent(dragStartSheetY, mNow);
+      lastCrossedDetent = null;
+      hitTopWall = false;
+      hitBottomWall = false;
       // 保留捲動→拖曳邊界交接初速，避免臨界上／下拉時速度歸零回彈
       if (lastY !== curY && lastYTs > 0 && (now - lastYTs) < 60) {
         velTracker.reset(lastY, lastYTs);
@@ -1922,6 +1941,42 @@ export function createBottomSheetController(deps) {
       else if (rawY > m.yPeek) pendingY = m.yPeek + applyRubberBand(rawY - m.yPeek, SHEET_PHYSICS.rubberBandK);
       else pendingY = rawY;
 
+      // 同步手勢即時跨檔與橡皮筋撞牆微震（含遲滯帶防中點抖動連發，並確保 iOS Taptic 同步觸發）
+      const midPeekHalf = (m.yPeek + m.yHalf) / 2;
+      const midHalfFull = (m.yHalf + m.yFull) / 2;
+      const zoneHyst = 14;
+      let nextZone = dragZoneDetent;
+      if (dragZoneDetent === 'peek') {
+        if (pendingY < midHalfFull - zoneHyst) nextZone = 'full';
+        else if (pendingY < midPeekHalf - zoneHyst) nextZone = 'half';
+      } else if (dragZoneDetent === 'half') {
+        if (pendingY > midPeekHalf + zoneHyst) nextZone = 'peek';
+        else if (pendingY < midHalfFull - zoneHyst) nextZone = 'full';
+      } else if (dragZoneDetent === 'full') {
+        if (pendingY > midPeekHalf + zoneHyst) nextZone = 'peek';
+        else if (pendingY > midHalfFull + zoneHyst) nextZone = 'half';
+      }
+      if (nextZone !== dragZoneDetent) {
+        dragZoneDetent = nextZone;
+        lastCrossedDetent = nextZone;
+        triggerHaptic('detent', { syncGesture: true });
+      }
+
+      if (startDetent !== 'full') {
+        if (!hitTopWall && rawY < m.yFull - 14) {
+          hitTopWall = true;
+          triggerHaptic('boundary', { syncGesture: true });
+        } else if (hitTopWall && rawY > m.yFull - 4) {
+          hitTopWall = false;
+        }
+      }
+      if (!hitBottomWall && rawY > m.yPeek + 14) {
+        hitBottomWall = true;
+        triggerHaptic('boundary', { syncGesture: true });
+      } else if (hitBottomWall && rawY < m.yPeek + 4) {
+        hitBottomWall = false;
+      }
+
       if (!dragRafId) {
         dragRafId = requestAnimationFrame(() => {
           dragRafId = 0;
@@ -1994,7 +2049,16 @@ export function createBottomSheetController(deps) {
       }
       const vy = velTracker.getVelocity(performance.now());
       const target = resolveTargetSheetDetent(currentY, vy, startDetent, m, dragStartSheetY);
-      snapToDetent(target, vy, { metrics: m, recenterMap: target !== 'full', fromUserGesture: true });
+      const alreadyCrossedTarget = lastCrossedDetent === target;
+      lastCrossedDetent = null;
+      hitTopWall = false;
+      hitBottomWall = false;
+      snapToDetent(target, vy, {
+        metrics: m,
+        recenterMap: target !== 'full',
+        fromUserGesture: true,
+        suppressHaptic: alreadyCrossedTarget
+      });
     };
 
     el.addEventListener('touchend', (e) => {

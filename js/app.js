@@ -40,6 +40,9 @@ import {
   onVisibilityChange,
   prefersReducedMotion,
   triggerHaptic,
+  isHapticsEnabled,
+  setHapticsEnabled,
+  getLastHapticEvent,
   setReorderLock,
   isReorderLocked,
   initLiquidGlassInteractive,
@@ -505,7 +508,6 @@ function updateMobileSheetSummary() {
     }
 
     function setQuickPlannedDate(type) {
-      triggerHaptic('tick');
       closeAllCustomDropdowns();
       setPlannedDate(getQuickPlannedDateString(type));
     }
@@ -730,7 +732,6 @@ function updateMobileSheetSummary() {
     }
 
     async function handlePwaInstallClick() {
-      triggerHaptic('tick');
       const res = await triggerPwaInstall();
       closeAllCustomDropdowns();
       if (res && res.outcome === 'accepted') {
@@ -741,7 +742,6 @@ function updateMobileSheetSummary() {
     }
 
     function handleHeaderLogoClick() {
-      triggerHaptic('tick');
       const badge = document.getElementById('headerLogoBadge');
       const svg = badge ? badge.querySelector('svg') : null;
       if (svg && typeof svg.animate === 'function' && !prefersReducedMotion()) {
@@ -2468,7 +2468,6 @@ function updateMobileSheetSummary() {
 
     // 未選偏好時攔截首次點擊：先詢問一次，選完於同一個使用者手勢內開啟外部地圖（防行動瀏覽器攔截彈窗）
     function handleDetailPrimaryMapClick(e) {
-      triggerHaptic('tap');
       if (hasChosenNavProvider()) return;
       if (e) e.preventDefault();
       openNavProviderPrompt(() => {
@@ -2586,7 +2585,7 @@ function updateMobileSheetSummary() {
       const activeSpot = state.spots.find(s => s.id === state.selectedId) || state.spots[0] || null;
       syncDetailPrimaryMapLink(activeSpot, provider);
       if (changed) {
-        triggerHaptic('tick');
+        triggerHaptic('selection');
         if (!opts.silent) {
           showStatusPill(
             provider === 'apple' ? '預設導航：Apple 地圖' : '預設導航：Google 地圖',
@@ -5199,7 +5198,6 @@ function updateMobileSheetSummary() {
         return;
       }
       previewWeeklyDrawerOpen = !previewWeeklyDrawerOpen;
-      triggerHaptic('tick');
       renderPreviewWeeklyDrawer(spot);
     }
 
@@ -6050,7 +6048,7 @@ function updateMobileSheetSummary() {
         : '已依動線排程';
       renderAll();
       saveState();
-      triggerHaptic('confirm');
+      triggerHaptic('success');
       startUndoOptimizeWindow(prevOrderIds, { durationMs: UNDO_OPTIMIZE_DURATION_MS, message: undoMsg });
       setTimeout(() => fitAllMapMarkers(), 150);
     }
@@ -6069,7 +6067,7 @@ function updateMobileSheetSummary() {
       byId.forEach(s => restored.push(s));
       state.spots = restored;
       clearUndoOptimizeState();
-      triggerHaptic('damped');
+      triggerHaptic('toggleOff');
       renderAll();
       saveState();
       showStatusPill('已還原排程前順序', 1500, 'neutral');
@@ -6392,7 +6390,7 @@ function updateMobileSheetSummary() {
       pill.style.opacity = '1';
 
       if (fireTickHaptic && prevIdx !== index) {
-        triggerHaptic('tick', { syncGesture: syncGesture !== false });
+        triggerHaptic('selection', { syncGesture: syncGesture !== false });
       }
     }
 
@@ -6400,7 +6398,7 @@ function updateMobileSheetSummary() {
       if (index < 0 || index >= lgScrubState.items.length) return;
       const chosen = lgScrubState.items[index];
       const onSelect = lgScrubState.onSelect;
-      triggerHaptic('damped');
+      triggerHaptic('detent');
       closeLgScrubPicker();
       if (typeof onSelect === 'function' && chosen) {
         onSelect(chosen.value, chosen);
@@ -6690,7 +6688,7 @@ function updateMobileSheetSummary() {
         if (!press) return;
         clearHold();
         lgScrubState.outOfRange = false;
-        triggerHaptic('longPress', { syncGesture });
+        triggerHaptic('pickup', { syncGesture });
         openLgScrubPicker(press.kind, press.trigger, { scrubMode: true });
         press.scrubbed = true;
       };
@@ -6738,7 +6736,6 @@ function updateMobileSheetSummary() {
             closeLgScrubPicker();
             return;
           }
-          triggerHaptic('tick');
           openLgScrubPicker(kind, trigger, { scrubMode: false });
         });
       };
@@ -7071,7 +7068,6 @@ function updateMobileSheetSummary() {
       const body = document.getElementById('modalAdvancedAccordionBody');
       const isOpen = body ? body.classList.contains('is-open') : false;
       setModalAdvancedAccordionOpen(!isOpen);
-      triggerHaptic('damped');
     }
 
     // 精簡 2 行式「已辨識預覽條」＋手風琴右側「已自動帶入」微徽章同步
@@ -7126,7 +7122,6 @@ function updateMobileSheetSummary() {
     }
 
     function openSpotModal(spotId) {
-      triggerHaptic('tap');
       const modal = document.getElementById('spotModal');
       const titleEl = document.getElementById('spotModalTitle');
       const submitBtn = document.getElementById('saveSpotSubmitBtn');
@@ -7278,7 +7273,7 @@ function updateMobileSheetSummary() {
         }
         lastPastedNormalizedKey = cleaned;
         input.value = cleaned;
-        triggerHaptic('tick');
+        triggerHaptic('selection');
         const inputWrap = input.closest('.rb-modal-input-flex');
         if (inputWrap) {
           inputWrap.classList.add('is-paste-flash');
@@ -7626,7 +7621,7 @@ function updateMobileSheetSummary() {
       state.selectedId = existing.id;
       lastFocusedSpotId = null;
       saveState();
-      triggerHaptic('confirm');
+      triggerHaptic('success');
       closeSpotModal();
       schedulePostModalRender({
         toastMessage: `已更新「${finalName}」`,
@@ -7846,7 +7841,7 @@ function updateMobileSheetSummary() {
 
           recordLocalActor('add-spot', newSpot);
           saveState();
-          triggerHaptic('confirm');
+          triggerHaptic('success', { syncGesture: false });
           closeSpotModal();
           schedulePostModalRender({
             toastMessage: `已新增「${finalName}」至第 ${insertIdx + 1} 站`,
@@ -8920,7 +8915,7 @@ function updateMobileSheetSummary() {
         return;
       }
       if (copyTextToClipboard(spot.phone)) {
-        triggerHaptic('tick');
+        triggerHaptic('selection');
         showStatusPill(`已複製電話：${spot.phone}`);
       } else {
         showStatusPill('無法自動複製電話');
@@ -10560,7 +10555,7 @@ function updateMobileSheetSummary() {
       captureReorderFlip(id, 0);
       spot.checked = !spot.checked;
       const isIncluded = spot.checked;
-      triggerHaptic('damped');
+      triggerHaptic(isIncluded ? 'toggleOn' : 'toggleOff');
       if (isIncluded) recordLocalActor('include-spot', spot);
       renderAll();
       saveState();
@@ -10704,7 +10699,7 @@ function updateMobileSheetSummary() {
         spot.lastVotedAt = 0;
       }
       delete spot.votedByMe;
-      triggerHaptic('damped');
+      triggerHaptic(added ? 'toggleOn' : 'toggleOff');
       if (added) recordLocalActor('vote-spot', spot);
       renderAll();
       saveState();
@@ -10781,7 +10776,6 @@ function updateMobileSheetSummary() {
       spotActionMenuTargetId = resolvedId;
       spotActionMenuTriggerEl = triggerEl;
       triggerEl.setAttribute('aria-expanded', 'true');
-      triggerHaptic('tick');
 
       const rect = triggerEl.getBoundingClientRect();
       const vw = window.innerWidth || 390;
@@ -10862,7 +10856,7 @@ function updateMobileSheetSummary() {
       }
       if (lastOrderBeforeOptimize) clearUndoOptimizeState();
       saveState();
-      triggerHaptic('damped');
+      triggerHaptic('toggleOff');
       renderAll();
 
       const shortRemoved = smartShortSpotName(removed.name);
@@ -10891,7 +10885,7 @@ function updateMobileSheetSummary() {
       }
       if (lastOrderBeforeOptimize) clearUndoOptimizeState();
       saveState();
-      triggerHaptic('confirm');
+      triggerHaptic('success');
       renderAll();
 
       const shortName = smartShortSpotName(snap.spot.name);
@@ -10915,7 +10909,7 @@ function updateMobileSheetSummary() {
         time: timeStr
       });
       input.value = '';
-      triggerHaptic('tap');
+      triggerHaptic('selection');
       recordLocalActor('comment-spot', spot, text);
       saveState();
       renderSpotList();
@@ -10957,7 +10951,7 @@ function updateMobileSheetSummary() {
       if (!['transit', 'walking', 'driving'].includes(mode)) return;
       const prevMode = state.travelMode;
       if (prevMode !== mode) {
-        triggerHaptic('tick');
+        triggerHaptic('selection');
         // 若抽屜展開後尚未量測過交通方式滑塊起點，先同步對齊舊按鈕位置再切入滑動動畫
         [
           { indId: 'mobileTravelModeIndicator', sel: `.mobile-mode-btn[data-mobile-mode="${prevMode}"]` },
@@ -11008,7 +11002,6 @@ function updateMobileSheetSummary() {
         showStatusPill('目前尚無地點，請先新增地點');
         return;
       }
-      triggerHaptic('tap');
       if (!hasChosenNavProvider()) {
         openNavProviderPrompt(() => openChainedRoute());
         return;
@@ -11204,9 +11197,9 @@ function updateMobileSheetSummary() {
       }, copyTextToClipboard);
 
       if (res.outcome === 'shared') {
-        triggerHaptic('tick');
+        triggerHaptic('selection', { syncGesture: false });
       } else if (res.outcome === 'copied') {
-        triggerHaptic('tick');
+        triggerHaptic('selection', { syncGesture: false });
         showStatusPill('已複製完整約會行程文字', 1800, 'success');
       } else if (res.outcome === 'failed') {
         showStatusPill('無法自動複製，請手動複製行程', 2200, 'warning');
@@ -11347,6 +11340,7 @@ function updateMobileSheetSummary() {
       }).join('');
 
       syncNavProviderUI();
+      syncRoleHapticsToggleUI();
       syncRolePushToggleUI();
       if (editingRoleId) {
         requestAnimationFrame(() => {
@@ -11383,6 +11377,26 @@ function updateMobileSheetSummary() {
       }
       toggleCustomDropdown('roleSwitcher');
       if (willOpen) requestAnimationFrame(() => syncRoleNavSlider(false));
+    }
+
+    function syncRoleHapticsToggleUI() {
+      const btn = document.getElementById('roleHapticsToggleBtn');
+      const hint = document.getElementById('roleHapticsStatusHint');
+      if (!btn) return;
+      const enabled = isHapticsEnabled();
+      btn.setAttribute('aria-checked', enabled ? 'true' : 'false');
+      if (hint) {
+        hint.textContent = enabled ? '已開啟' : '已靜音';
+      }
+    }
+
+    function toggleLocalHaptics() {
+      const next = !isHapticsEnabled();
+      setHapticsEnabled(next);
+      syncRoleHapticsToggleUI();
+      if (next) {
+        triggerHaptic('toggleOn', { syncGesture: true });
+      }
     }
 
     function syncRolePushToggleUI() {
@@ -11430,7 +11444,7 @@ function updateMobileSheetSummary() {
         const backendUrl = getActiveBackendUrl();
         const role = getActiveRoleId();
         const opPromise = st.enabled
-          ? (triggerHaptic('tap'), disableRoomPushNotifications({ backendUrl, roomId: state.roomId, role }))
+          ? (triggerHaptic('toggleOff'), disableRoomPushNotifications({ backendUrl, roomId: state.roomId, role }))
           : enableRoomPushNotifications({
               backendUrl,
               roomId: state.roomId,
@@ -11454,7 +11468,7 @@ function updateMobileSheetSummary() {
         if (st.enabled) {
           showStatusPill('已關閉對方更新通知', 1500, 'neutral');
         } else if (res && res.ok) {
-          triggerHaptic('tick');
+          triggerHaptic('success', { syncGesture: false });
           showStatusPill('已開啟對方更新通知', 1650, 'ok');
         } else if (res && res.reason === 'denied') {
           const msg = res.browser === 'samsung'
@@ -12500,7 +12514,7 @@ function updateMobileSheetSummary() {
         const target = clamp(Math.round((s.floatCenter - slot0Center) / s.pitch), 0, s.count - 1);
         if (target === s.curIdx) return;
         moveSlot(s, target);
-        triggerHaptic('tick', { syncGesture });
+        triggerHaptic('selection', { syncGesture });
       };
 
       // ---------- 55px 邊緣智慧捲動（加裝托盤邊界鎖：僅長清單溢界時才捲動） ----------
@@ -12684,7 +12698,7 @@ function updateMobileSheetSummary() {
             doneBtn.addEventListener('click', (ev) => {
               ev.preventDefault();
               ev.stopPropagation();
-              triggerHaptic('snap', { syncGesture: true });
+              triggerHaptic('detent', { syncGesture: true });
               exitWorkbench({ discard: false });
             });
           }
@@ -12862,7 +12876,7 @@ function updateMobileSheetSummary() {
         if (allRowsBefore) playFlip(allRowsBefore, firstTopMap, 260);
 
         try { listEl.setPointerCapture(e.pointerId); } catch (_) {}
-        triggerHaptic('snap', { syncGesture: Boolean(options.fromSyncGesture) });
+        triggerHaptic('pickup', { syncGesture: Boolean(options.fromSyncGesture) });
       };
 
       // ---------- 單次放手落槽完畢 → 停留於連續排序工作台（phase = 'workbench'） ----------
@@ -13050,7 +13064,7 @@ function updateMobileSheetSummary() {
 
       // ---------- 著陸：極輕微落座壓縮 → 停留於連續排序托盤（去除過度掃光與鄰居震波） ----------
       const onLand = (s) => {
-        if (!isIOSDevice) triggerHaptic('damped', { syncGesture: false });
+        if (!isIOSDevice) triggerHaptic('detent', { syncGesture: false });
         s.rowEl.classList.remove('is-snap');
         if (!prefersReducedMotion()) {
           if (floatBody && typeof floatBody.animate === 'function') {
@@ -13159,7 +13173,7 @@ function updateMobileSheetSummary() {
         if (tiltTimer) { clearTimeout(tiltTimer); tiltTimer = null; }
         if (floatBody) floatBody.style.rotate = '0deg';
         phase = 'settling';
-        if (isIOSDevice) triggerHaptic('damped');
+        if (isIOSDevice) triggerHaptic('detent', { syncGesture: true });
 
         const vy = velTracker.getVelocity(performance.now()) * 1000;
         const target = slotCenterOf(s, s.curIdx);
@@ -13219,7 +13233,7 @@ function updateMobileSheetSummary() {
         if (Math.hypot(e.clientX - tap.x, e.clientY - tap.y) < 10) {
           e.stopPropagation();
           armOutsideClickSuppress(e.clientX, e.clientY);
-          triggerHaptic('snap', { syncGesture: true });
+          triggerHaptic('detent', { syncGesture: true });
           exitWorkbench({ discard: false });
         }
       }, true);
@@ -13619,7 +13633,6 @@ function updateMobileSheetSummary() {
       menu.style.transform = '';
       menu.classList.add('is-open');
       playPopoverGlassMorph(menu, resolvePopoverMorphTrigger(key, btn), 'open');
-      triggerHaptic('tick');
       syncHeaderDropdownElevation();
     }
 
@@ -14216,7 +14229,7 @@ function updateMobileSheetSummary() {
 
     function selectQuickImportCategory(cat) {
       if (!QUICK_IMPORT_CATEGORIES.includes(cat)) return;
-      if (quickImportState.selectedCategory !== cat) triggerHaptic('tick');
+      if (quickImportState.selectedCategory !== cat) triggerHaptic('selection');
       quickImportState.selectedCategory = cat;
       updateQuickImportCategoryUI();
     }
@@ -14234,11 +14247,10 @@ function updateMobileSheetSummary() {
       if (res.ok && res.changed) {
         quickImportState.autoVoteStatus = 'voted';
         quickImportState.autoVotedSpotId = dupSpot.id;
-        triggerHaptic('damped');
+        triggerHaptic('toggleOn', { syncGesture: false });
       } else if (res.ok && res.alreadyVoted) {
         quickImportState.autoVoteStatus = 'already-voted';
         quickImportState.autoVotedSpotId = null;
-        triggerHaptic('tick');
       } else {
         quickImportState.autoVoteStatus = 'readonly';
         quickImportState.autoVotedSpotId = null;
@@ -14251,7 +14263,7 @@ function updateMobileSheetSummary() {
         if (res.ok) {
           quickImportState.autoVoteStatus = 'retracted';
           quickImportState.autoVotedSpotId = null;
-          triggerHaptic('tick');
+          triggerHaptic('toggleOff');
           updateQuickImportConfirmButton();
           return;
         }
@@ -14737,7 +14749,7 @@ function updateMobileSheetSummary() {
           { duration: 150, easing: 'ease-out' }
         );
       }
-      triggerHaptic('confirm');
+      triggerHaptic('success', { syncGesture: false });
 
       const cand = quickImportState.candidate;
       const myRoleId = getActiveRoleId();
@@ -15148,7 +15160,7 @@ function updateMobileSheetSummary() {
             popDy = dy;
             if (!popCrossedDismiss && popDy < -24) {
               popCrossedDismiss = true;
-              triggerHaptic('tick', { syncGesture: true });
+              triggerHaptic('selection', { syncGesture: true });
             }
             menuEl.classList.add('is-swiping');
             menuEl.style.transform = `translate3d(-50%, ${Math.max(-28, dy * 0.45).toFixed(1)}px, 0) scale(0.99)`;
@@ -15224,7 +15236,7 @@ function updateMobileSheetSummary() {
           curDy = Math.max(0, dy);
           if (!crossedTick && curDy >= 76) {
             crossedTick = true;
-            triggerHaptic('tick', { syncGesture: true });
+            triggerHaptic('selection', { syncGesture: true });
           } else if (crossedTick && curDy < 56) {
             crossedTick = false;
           }
@@ -15241,7 +15253,7 @@ function updateMobileSheetSummary() {
           panel.classList.remove('is-dragging');
           panel.style.transform = '';
           if (curDy > 88 || projectedDy > 118) {
-            triggerHaptic('snap', { syncGesture: true });
+            triggerHaptic('detent', { syncGesture: true });
             closeSpotModal();
           }
           curDy = 0;
@@ -15413,6 +15425,7 @@ function updateMobileSheetSummary() {
       switchToRoom,
       toggleDatePickerPopover,
       toggleJoinRoomInlineBox,
+      toggleLocalHaptics,
       toggleMemoryEditUnlock,
       toggleMenuSpotCheck,
       toggleMenuSpotVote,
@@ -15425,7 +15438,8 @@ function updateMobileSheetSummary() {
       toggleSyncStatusPopover,
       toggleVote,
       updatePendingRouteStopName,
-      zoomInteractiveMap
+      zoomInteractiveMap,
+      __getLastHapticEvent: getLastHapticEvent
     });
 
     initModularControllers();

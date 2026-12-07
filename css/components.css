@@ -6894,11 +6894,17 @@ body.is-quick-import-open #shareQuickImportPanel.rb-quick-import-panel,
   transform: translate3d(0, 0, 0);
   transition: transform 200ms var(--ease-ios-fluid);
 }
+.rb-role-push-row[aria-checked="true"] .rb-push-switch-track,
 #rolePushToggleBtn[aria-checked="true"] .rb-push-switch-track {
   background: var(--accent-primary);
 }
+.rb-role-push-row[aria-checked="true"] .rb-push-switch-knob,
 #rolePushToggleBtn[aria-checked="true"] .rb-push-switch-knob {
   transform: translate3d(16px, 0, 0);
+}
+.rb-role-push-row:focus-visible {
+  outline: 2px solid var(--accent-primary);
+  outline-offset: 2px;
 }
 @media (hover: hover) and (pointer: fine) {
   .rb-role-push-row:hover {

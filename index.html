@@ -294,6 +294,21 @@
           </button>
         </div>
 
+        <!-- 本機觸覺回饋開關（預設開啟，靜音偏好僅存於本機） -->
+        <div id="roleHapticsTray" class="rb-role-push-tray">
+          <button type="button" id="roleHapticsToggleBtn" role="switch" aria-checked="true"
+            onclick="toggleLocalHaptics()"
+            class="rb-role-push-row rb-btn">
+            <span class="min-w-0 flex flex-col text-left">
+              <span class="text-[11.5px] font-bold text-[var(--ink-primary)] leading-tight">觸覺回饋</span>
+              <span id="roleHapticsStatusHint" class="text-[10px] text-[var(--ink-muted)] mt-0.5 leading-tight">已開啟</span>
+            </span>
+            <span class="rb-push-switch-track" aria-hidden="true">
+              <span class="rb-push-switch-knob"></span>
+            </span>
+          </button>
+        </div>
+
         <!-- 僅於獨立安裝 PWA 顯示（iOS 僅限主畫面獨立 PWA 可授權 Web Push），收斂於底部工具托盤零主畫面干擾 -->
         <div id="rolePushTray" class="rb-role-push-tray hidden">
           <button type="button" id="rolePushToggleBtn" role="switch" aria-checked="false"

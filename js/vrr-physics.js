@@ -661,23 +661,80 @@ export function runFlipTransition(rowMap, firstTopMap, options) {
 }
 
 // ============================================================
-// 統一雙平台克制分級震動引擎（LIQUID_GLASS.md 鐵律四）
-// Android 線性馬達克制脈衝 ＋ iOS 17.4+ 原生 <input switch> 同步手勢 Taptic
+// 統一雙平台語意震動引擎（Liquid Glass v2 Phase 3 — S25U X 軸線性馬達校準 ＋ iOS Taptic）
+// Android 線性馬達 9 階語意脈衝 ＋ iOS 17.4+ 原生 <input switch> 嚴格同步手勢 Taptic
 // ============================================================
+const HAPTIC_STORAGE_KEY = 'date_map_haptics_enabled';
+
 const HAPTIC_PATTERNS = Object.freeze({
-  tick: [5],
-  tap: [8],
-  damped: [8],
-  snap: [12],
-  longPress: [12],
-  confirm: [10, 28, 16],
-  warning: [12, 24, 12]
+  selection: [4],
+  detent: [9],
+  boundary: [5],
+  pickup: [6, 18, 11],
+  toggleOn: [8],
+  toggleOff: [5],
+  success: [7, 34, 14],
+  warning: [14, 32, 7],
+  error: [11, 24, 11, 24, 17]
+});
+
+// 向後相容別名映射，確保舊呼叫端亦自動對齊至新語意層級
+const HAPTIC_ALIASES = Object.freeze({
+  tick: 'selection',
+  tap: 'toggleOn',
+  damped: 'toggleOff',
+  snap: 'detent',
+  longPress: 'pickup',
+  confirm: 'success'
 });
 
 const IS_IOS_DEVICE = typeof navigator !== 'undefined' && /iPhone|iPad|iPod/i.test(navigator.userAgent || '');
 
 let iosHapticLabelEl = null;
 let lastHapticTs = 0;
+let lastBoundaryTs = 0;
+let lastHapticEvent = null;
+let cachedHapticsEnabled = null;
+
+function readHapticsPreference() {
+  if (cachedHapticsEnabled !== null) return cachedHapticsEnabled;
+  try {
+    if (typeof localStorage !== 'undefined') {
+      const raw = localStorage.getItem(HAPTIC_STORAGE_KEY);
+      if (raw === '0' || raw === 'false') {
+        cachedHapticsEnabled = false;
+        return false;
+      }
+    }
+  } catch (_) {}
+  cachedHapticsEnabled = true;
+  return true;
+}
+
+export function isHapticsEnabled() {
+  return readHapticsPreference();
+}
+
+export function setHapticsEnabled(enabled) {
+  const next = Boolean(enabled);
+  cachedHapticsEnabled = next;
+  try {
+    if (typeof localStorage !== 'undefined') {
+      localStorage.setItem(HAPTIC_STORAGE_KEY, next ? '1' : '0');
+    }
+  } catch (_) {}
+  return next;
+}
+
+export function getLastHapticEvent() {
+  return lastHapticEvent;
+}
+
+function resolveHapticKey(pattern) {
+  if (Object.prototype.hasOwnProperty.call(HAPTIC_PATTERNS, pattern)) return pattern;
+  if (Object.prototype.hasOwnProperty.call(HAPTIC_ALIASES, pattern)) return HAPTIC_ALIASES[pattern];
+  return 'selection';
+}
 
 function ensureIosHapticBridge() {
   if (iosHapticLabelEl && iosHapticLabelEl.isConnected) return iosHapticLabelEl;
@@ -710,30 +767,41 @@ function ensureIosHapticBridge() {
   return iosHapticLabelEl;
 }
 
-export function triggerHaptic(pattern = 'tick', options = null) {
+export function triggerHaptic(pattern = 'selection', options = null) {
+  if (!readHapticsPreference()) return false;
   if (typeof document !== 'undefined' && document.hidden) return false;
-  const key = Object.prototype.hasOwnProperty.call(HAPTIC_PATTERNS, pattern) ? pattern : 'tick';
+  const key = resolveHapticKey(pattern);
   const syncGesture = !options || options.syncGesture !== false;
   const now = typeof performance !== 'undefined' ? performance.now() : Date.now();
-  // iOS 連續刻度略放寬間距（30ms）保持錶冠顆粒感不糊成一團；Android 維持 16ms
-  const minGap = key === 'tick' ? (IS_IOS_DEVICE ? 30 : 16) : 24;
+
+  if (key === 'boundary' && now - lastBoundaryTs < 180) return false;
+
+  // 依語意分級設定防抖間距：刻度維持錶冠顆粒感不糊成一團，重要回饋保留呼吸空間
+  const minGap = key === 'selection'
+    ? (IS_IOS_DEVICE ? 28 : 16)
+    : (key === 'detent' ? 32 : (key === 'toggleOn' || key === 'toggleOff' ? 24 : 38));
   if (now - lastHapticTs < minGap) return false;
+
   lastHapticTs = now;
+  if (key === 'boundary') lastBoundaryTs = now;
 
   if (!IS_IOS_DEVICE && typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
     try {
-      navigator.vibrate(HAPTIC_PATTERNS[key]);
+      const pulse = HAPTIC_PATTERNS[key];
+      navigator.vibrate(pulse);
+      lastHapticEvent = { key, pulse, platform: 'android', syncGesture, ts: now };
       return true;
     } catch (_) {}
   }
 
   // iOS Safari / iPhone 15 Pro 原生 Taptic Engine 輕震橋接：
-  // 嚴格限定於同步手勢事件內（pointerdown / pointermove / pointerup / click）呼叫，禁止於 setTimeout 內觸發
+  // 嚴格限定於同步手勢事件內（pointerdown / pointermove / pointerup / click）呼叫，禁止於非同步回呼觸發
   if (IS_IOS_DEVICE && syncGesture) {
     const lbl = ensureIosHapticBridge();
     if (lbl && typeof lbl.click === 'function') {
       try {
         lbl.click();
+        lastHapticEvent = { key, pulse: HAPTIC_PATTERNS[key], platform: 'ios', syncGesture: true, ts: now };
         return true;
       } catch (_) {}
     }
