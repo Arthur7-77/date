@@ -925,6 +925,10 @@ function updateMobileSheetSummary() {
       }
 
       probeDisplayRefreshRate();
+      if (shareIntent) {
+        // share_target 冷啟動先讓極速匯入琉璃卡 0ms 順滑進場，340ms 後再啟動 Leaflet 下載與解析，避免首幀主執行緒擠塞
+        deferLeafletBootForShare = true;
+      }
       renderAll();
       // 外部叫起無本機房號時，先向 Firebase /appMeta/activeRoom 補齊預設房間，再連線或切換房間
       connectFirebaseBackground(room, {
@@ -936,6 +940,12 @@ function updateMobileSheetSummary() {
           resolveActiveRoomFallbackForShare(room);
         }
         startShareQuickImport(shareIntent, earlyShareResolvePromise);
+        setTimeout(() => {
+          if (deferLeafletBootForShare) {
+            deferLeafletBootForShare = false;
+            loadLeafletAssetsOnDemand();
+          }
+        }, 340);
       }
       checkBackendHealth(false);
       registerAppServiceWorker({
@@ -9387,10 +9397,12 @@ function updateMobileSheetSummary() {
     }
 
     let leafletLoadPromise = null;
+    let deferLeafletBootForShare = false;
 
     // 僅於 Google Maps 異常降級時按需動態載入 Leaflet 1.9.4（避免首屏同步阻塞）
     function loadLeafletAssetsOnDemand() {
       if (typeof L !== 'undefined') return Promise.resolve(true);
+      if (deferLeafletBootForShare) return Promise.resolve(false);
       if (leafletLoadPromise) return leafletLoadPromise;
       leafletLoadPromise = new Promise((resolve) => {
         if (!document.querySelector('link[data-leaflet-css]')) {
@@ -9418,9 +9430,15 @@ function updateMobileSheetSummary() {
         script.async = true;
         script.onload = () => {
           resolve(typeof L !== 'undefined');
-          if (typeof L !== 'undefined' && typeof renderInteractiveMap === 'function') {
+          const runDeferredMapRender = () => {
+            if (typeof L === 'undefined' || typeof renderInteractiveMap !== 'function') return;
+            if (isMotionBusy()) {
+              setTimeout(runDeferredMapRender, 120);
+              return;
+            }
             renderInteractiveMap();
-          }
+          };
+          runDeferredMapRender();
         };
         script.onerror = () => {
           leafletLoadPromise = null;
@@ -13900,8 +13918,42 @@ function updateMobileSheetSummary() {
       quickImportState.requestId++;
       quickImportState.autoVotedSpotId = null;
       quickImportState.autoVoteStatus = 'none';
+      // 解除 opacity:0 當下立刻給 #mobileSheetSurface 兩幀合成層提示（不強制同步 reflow）
+      const revealSurfaceEl = document.getElementById('mobileSheetSurface');
+      if (revealSurfaceEl) {
+        revealSurfaceEl.style.willChange = 'transform, opacity';
+        requestAnimationFrame(() => {
+          requestAnimationFrame(() => {
+            if (!document.body.classList.contains('is-quick-import-open')) {
+              revealSurfaceEl.style.willChange = '';
+            }
+          });
+        });
+      }
       document.body.classList.remove('is-quick-import-open');
+      if (deferLeafletBootForShare) {
+        deferLeafletBootForShare = false;
+        loadLeafletAssetsOnDemand();
+      }
+      const postCloseWarm = () => {
+        // 僅於閒置且非動畫中補齊抽屜幾何快取，絕不在退場當幀強制觸發 offsetHeight 重排
+        const runIdleWarm = () => {
+          if (isMotionBusy()) {
+            setTimeout(runIdleWarm, 140);
+            return;
+          }
+          if (sheetController && typeof sheetController.warmColdGeometry === 'function') {
+            sheetController.warmColdGeometry();
+          }
+        };
+        if (typeof window.requestIdleCallback === 'function') {
+          window.requestIdleCallback(runIdleWarm, { timeout: 260 });
+        } else {
+          setTimeout(runIdleWarm, 80);
+        }
+      };
       if (!modal || !modal.classList.contains('is-open')) {
+        postCloseWarm();
         if (typeof opts.onClosed === 'function') opts.onClosed();
         return;
       }
@@ -13909,6 +13961,7 @@ function updateMobileSheetSummary() {
       const finishClose = () => {
         closeUnifiedModal(modal);
         if (panel) panel.classList.remove('is-content-revealed');
+        postCloseWarm();
         if (typeof opts.onClosed === 'function') opts.onClosed();
       };
 
@@ -13943,6 +13996,7 @@ function updateMobileSheetSummary() {
           panel.style.transform = 'translate3d(0, 24px, 0) scale(0.94)';
           panel.style.opacity = '0';
           panel.classList.remove('is-content-revealed');
+          postCloseWarm();
           if (typeof opts.onClosed === 'function') opts.onClosed();
         }
       });
@@ -14186,15 +14240,18 @@ function updateMobileSheetSummary() {
     function confirmShareQuickImport() {
       if (!quickImportState.active || quickImportState.resolving || !quickImportState.candidate) return;
 
-      // 重複站點防呆：「直接查看」收起卡片、平滑移向該標點並開啟詳情頁
+      // 重複站點防呆：「查看地點」待琉璃卡完成退場與抽屜現形後再平滑展開詳情頁，避免四軌動畫碰撞卡頓
       if (quickImportState.duplicateSpot) {
         const targetId = quickImportState.duplicateSpot.id;
-        closeShareQuickImport();
-        setTimeout(() => {
-          if (targetId && state.spots.some((s) => s && s.id === targetId)) {
-            openSpotDetailFromList(targetId);
+        closeShareQuickImport({
+          onClosed() {
+            requestAnimationFrame(() => {
+              if (targetId && state.spots.some((s) => s && s.id === targetId)) {
+                openSpotDetailFromList(targetId);
+              }
+            });
           }
-        }, 80);
+        });
         return;
       }
 
@@ -14242,32 +14299,55 @@ function updateMobileSheetSummary() {
       state.spots.push(newSpot);
       state.selectedId = newSpot.id;
       if (lastOrderBeforeOptimize) clearUndoOptimizeState(true);
-      const shortName = smartShortSpotName(newSpot.name);
       recordLocalActor('add-spot', newSpot);
-      saveState();
 
-      // 先於原地完成清單與標點渲染（暫緩運鏡，等待第 2 拍浮島退場後由第 3 拍聚焦）
-      deferMapPanForModalClose = true;
-      renderAll();
-      deferMapPanForModalClose = false;
+      // 第 2 拍（0ms 優先啟動琉璃卡退場與抽屜浮現，絕不於點擊當幀同步跑整包 renderAll 造成 100ms+ 長任務）
+      closeShareQuickImport({
+        onClosed() {
+          // 第 3 拍：若使用者已搶先拖曳／展開抽屜（isMotionBusy），自動讓位至抽屜定格後再補齊次要區塊與地圖運鏡
+          const runPostImportPolish = () => {
+            if (isMotionBusy()) {
+              setTimeout(runPostImportPolish, 120);
+              return;
+            }
+            deferMapPanForModalClose = true;
+            try { renderPreview(); } catch (_) {}
+            deferMapPanForModalClose = false;
 
-      // 第 2 拍（0–250ms 浮島下沉歸位、底層抽屜回彈 scale(1)）
-      closeShareQuickImport();
+            const liveSpot = state.spots.find((s) => s && s.id === newSpot.id);
+            if (liveSpot && getMobileSheetDetent() !== 'full') {
+              focusSpotPairOnActiveMap(liveSpot, isMobileSheetViewport() ? 'half' : undefined);
+              requestAnimationFrame(() => {
+                animateNewMapPinsEntrance([liveSpot.id], { quickImport: true });
+              });
+            }
 
-      // 第 3 拍（200–600ms 空間焦點 panTo ＋ 新標點 Q 彈 scale(0.2→1.15→1)）
-      setTimeout(() => {
-        if (isMobileSheetViewport() && getMobileSheetDetent() === 'full') {
-          setMobileSheetDetent('half', { pane: 'list', recenterMap: false });
+            const runSecondaryIdle = () => {
+              if (isMotionBusy()) {
+                setTimeout(runSecondaryIdle, 160);
+                return;
+              }
+              try { renderTimeline(); } catch (_) {}
+              try { upsertCabinetRecord(); } catch (_) {}
+              try { updateModeButtons(); } catch (_) {}
+            };
+            if (typeof window.requestIdleCallback === 'function') {
+              window.requestIdleCallback(runSecondaryIdle, { timeout: 360 });
+            } else {
+              setTimeout(runSecondaryIdle, 120);
+            }
+          };
+          requestAnimationFrame(runPostImportPolish);
         }
-        const liveSpot = state.spots.find((s) => s && s.id === newSpot.id);
-        if (liveSpot) {
-          focusSpotPairOnActiveMap(liveSpot, isMobileSheetViewport() ? 'half' : undefined);
-          requestAnimationFrame(() => {
-            animateNewMapPinsEntrance([liveSpot.id], { quickImport: true });
-          });
-        }
-        // 極速匯入卡已搭配地圖運鏡與標點 Q 彈進場，不再疊跳動態島搶焦
-      }, 200);
+      });
+
+      // 下一幀先完成輕量清單與寫檔，與退場動畫錯峰零阻塞
+      requestAnimationFrame(() => {
+        saveState();
+        try { renderSpotList(); } catch (_) {}
+        try { updateMobileSheetSummary(); } catch (_) {}
+        try { syncActiveRoleHeaderUI(); } catch (_) {}
+      });
     }
 
     function escapeHtml(str) {
@@ -14330,10 +14410,17 @@ function updateMobileSheetSummary() {
     }
 
     // 首屏載入後 120ms / requestIdleCallback 預熱 GPU 合成層與詳情軌道幾何，消除首次切頁與首次彈窗掉幀
-    function scheduleGpuLayerPrewarm() {
+    function scheduleGpuLayerPrewarm(options) {
+      const opts = options || {};
       const doPrewarm = () => {
         if (detailCarousel) detailCarousel.refreshMetrics();
-        if (sheetController) sheetController.refreshMetrics();
+        if (sheetController) {
+          sheetController.refreshMetrics();
+          if (typeof sheetController.warmColdGeometry === 'function') {
+            sheetController.warmColdGeometry();
+          }
+        }
+        // 提前對抽屜外殼與前 5 張卡提示 GPU 合成層（已保留 opacity:1 滑離視窗底緣，冷啟動即可完成預光柵化）
         const surfaceEl = document.getElementById('mobileSheetSurface');
         const firstCards = Array.from(document.querySelectorAll('#spotList > [data-spot-id]')).slice(0, 5);
         const warmTargets = [surfaceEl, ...firstCards].filter(Boolean);
@@ -14344,15 +14431,11 @@ function updateMobileSheetSummary() {
             if (surfaceEl) surfaceEl.style.willChange = '';
           });
         });
-        const prewarmEls = [
-          document.getElementById('spotModal'),
-          document.getElementById('shareQuickImportModal'),
-          document.getElementById('statusMicroPill')
-        ].filter(Boolean);
-        prewarmEls.forEach((el) => {
-          void el.offsetHeight;
-        });
       };
+      if (opts.immediate) {
+        requestAnimationFrame(doPrewarm);
+        return;
+      }
       setTimeout(() => {
         if (typeof window.requestIdleCallback === 'function') {
           window.requestIdleCallback(doPrewarm, { timeout: 300 });

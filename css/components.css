@@ -2649,10 +2649,8 @@ html.is-lg-scrubbing #spotModalScrollBody {
   #appHeader.has-open-dropdown {
     z-index: 45;
   }
-  body.is-modal-depth-active #appHeader,
-  body.is-modal-depth-active .rb-map-canvas-stage {
-    opacity: 0.86;
-    filter: brightness(0.94);
+  body.is-modal-depth-active #appHeader {
+    opacity: 0.88;
   }
   #appHeader .rb-header-inner {
     padding: 7px 10px;
@@ -4383,9 +4381,8 @@ body.is-memory-mode #headerPopoverPortal .rb-header-popover {
 }
 @media (max-width: 767px) {
   body.is-quick-import-open #mobileSheetSurface {
-    opacity: 0 !important;
     pointer-events: none !important;
-    transform: translate3d(0, 28px, 0) scale(0.96) !important;
+    transform: translate3d(0, 220px, 0) !important;
   }
   body.is-quick-import-open #mobileMapFloatingTools {
     opacity: 0 !important;

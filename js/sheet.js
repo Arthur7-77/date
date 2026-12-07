@@ -132,11 +132,13 @@ export function createBottomSheetController(deps) {
   let cachedSegTravelPx = 62;
   let cachedSegPillW = 71;
   let cachedSwipeStepPx = 0;
+  let cachedActionRowW = 0;
   let lastPaneProgress = 0;
   let lastActiveTabSide = -1;
   let lastFullZone = false;
   let lastFullLifted = false;
   let lastToolsHidden = false;
+  let lastMapDepthActive = false;
   let lastBodyExpanded = null;
   let lastBodyDetent = '';
   let nodes = null;
@@ -252,6 +254,7 @@ export function createBottomSheetController(deps) {
   function refreshMetrics() {
     if (cachedDockLbls && cachedDockLbls.viewportW !== cachedViewportW) {
       cachedDockLbls = null;
+      cachedActionRowW = 0;
     }
     measureSafeAreaBottomPx();
     measureSegmentedTravelPx();
@@ -349,15 +352,15 @@ export function createBottomSheetController(deps) {
       };
     }
     if (!cachedDockLbls.m0 && lbl0 && lbl0.offsetWidth > 8) {
-      cachedDockLbls.w0 = lbl0.getBoundingClientRect().width;
+      cachedDockLbls.w0 = lbl0.offsetWidth;
       cachedDockLbls.m0 = true;
     }
     if (!cachedDockLbls.m1 && lbl1 && lbl1.offsetWidth > 8) {
-      cachedDockLbls.w1 = lbl1.getBoundingClientRect().width;
+      cachedDockLbls.w1 = lbl1.offsetWidth;
       cachedDockLbls.m1 = true;
     }
     if (!cachedDockLbls.m2 && lbl2 && lbl2.offsetWidth > 8) {
-      cachedDockLbls.w2 = lbl2.getBoundingClientRect().width;
+      cachedDockLbls.w2 = lbl2.offsetWidth;
       cachedDockLbls.m2 = true;
     }
     return cachedDockLbls;
@@ -408,9 +411,10 @@ export function createBottomSheetController(deps) {
     const segNav = document.getElementById('mobileExpandedSegmentedNav');
     if (!btn0 || !btn1 || !btn2) return null;
 
-    // 先批次讀取（在任何寫入之前），杜絕強制同步重排
-    const rowRectW = actionRow.getBoundingClientRect().width;
-    const W = rowRectW > 200 ? rowRectW : Math.max(280, cachedViewportW - 32);
+    // 先批次讀取（採用不受 scale() 影響的 clientWidth 與預快取寬度，杜絕強制同步重排與縮放誤差）
+    const rowClientW = actionRow.clientWidth;
+    if (rowClientW > 200) cachedActionRowW = rowClientW;
+    const W = rowClientW > 200 ? rowClientW : (cachedActionRowW > 200 ? cachedActionRowW : Math.max(280, cachedViewportW - 32));
     const gap = 8;
     const avail = Math.max(120, W - 38 - gap * 2);
     const w0Exp = avail * (1.2 / 2.2);
@@ -655,38 +659,43 @@ export function createBottomSheetController(deps) {
     }
 
     // iOS 堆疊卡片空間景深：背景地圖與頂欄 1:1 同步後縮（scale 1 -> 0.935 / 0.94），搭配柔和景深霧幕拉開 Z 軸層次
+    // 起始門檻設於 p = 0.56，避免 peek → half 彈簧微過衝誤觸全螢幕地圖圖層切換；歸零時維持 translate3d(0,0,0) 防止 2D/3D 圖層反覆拆建
     if (isMobileViewport()) {
-      const mP = smoothstep(clamp01((p - 0.5) / 0.5));
-      if (n.mapStage) {
-        const mapScale = 1 - 0.065 * mP;
-        const mapY = -6 * mP;
-        n.mapStage.style.transform = mP > 0.002
-          ? `translate3d(0, ${mapY.toFixed(2)}px, 0) scale(${mapScale.toFixed(4)})`
-          : 'scale(1)';
-      }
-      if (n.scrim) {
-        n.scrim.style.opacity = (0.18 * mP).toFixed(3);
-        n.scrim.style.pointerEvents = p > 0.72 ? 'auto' : 'none';
-      }
-      if (n.header && !document.body.classList.contains('is-modal-depth-active')) {
-        const headerScale = 1 - 0.06 * mP;
-        const headerY = -4 * mP;
-        n.header.style.transform = mP > 0.002
-          ? `translate3d(0, ${headerY.toFixed(2)}px, 0) scale(${headerScale.toFixed(4)})`
-          : 'scale(1)';
-        // 保留頂欄隨地圖同步後縮的立體景深（柔降對比至 0.60 並由 #headerDepthFrost 柔霧覆蓋，視覺乾淨不搶前景）
-        const headerOp = mP > 0.002 ? (1 - 0.40 * mP) : 1;
-        n.header.style.opacity = headerOp.toFixed(3);
-        n.header.style.pointerEvents = mP > 0.65 ? 'none' : '';
-      }
-      if (n.headerFrost) {
-        n.headerFrost.style.opacity = mP.toFixed(3);
-      }
-      if (n.surface) {
-        const nextFullLifted = mP > 0.65;
-        if (nextFullLifted !== lastFullLifted) {
-          lastFullLifted = nextFullLifted;
-          n.surface.classList.toggle('is-full-lifted', nextFullLifted);
+      const mP = smoothstep(clamp01((p - 0.56) / 0.44));
+      const depthActive = mP > 0.002;
+      if (depthActive || lastMapDepthActive) {
+        lastMapDepthActive = depthActive;
+        if (n.mapStage) {
+          const mapScale = 1 - 0.065 * mP;
+          const mapY = -6 * mP;
+          n.mapStage.style.transform = depthActive
+            ? `translate3d(0, ${mapY.toFixed(2)}px, 0) scale(${mapScale.toFixed(4)})`
+            : 'translate3d(0, 0, 0)';
+        }
+        if (n.scrim) {
+          n.scrim.style.opacity = depthActive ? (0.18 * mP).toFixed(3) : '0';
+          n.scrim.style.pointerEvents = p > 0.72 ? 'auto' : 'none';
+        }
+        if (n.header && !document.body.classList.contains('is-modal-depth-active')) {
+          const headerScale = 1 - 0.06 * mP;
+          const headerY = -4 * mP;
+          n.header.style.transform = depthActive
+            ? `translate3d(0, ${headerY.toFixed(2)}px, 0) scale(${headerScale.toFixed(4)})`
+            : 'translate3d(0, 0, 0)';
+          // 保留頂欄隨地圖同步後縮的立體景深（柔降對比至 0.60 並由 #headerDepthFrost 柔霧覆蓋，視覺乾淨不搶前景）
+          const headerOp = depthActive ? (1 - 0.40 * mP) : 1;
+          n.header.style.opacity = headerOp.toFixed(3);
+          n.header.style.pointerEvents = mP > 0.65 ? 'none' : '';
+        }
+        if (n.headerFrost) {
+          n.headerFrost.style.opacity = depthActive ? mP.toFixed(3) : '0';
+        }
+        if (n.surface) {
+          const nextFullLifted = mP > 0.65;
+          if (nextFullLifted !== lastFullLifted) {
+            lastFullLifted = nextFullLifted;
+            n.surface.classList.toggle('is-full-lifted', nextFullLifted);
+          }
         }
       }
     }
@@ -2055,6 +2064,42 @@ export function createBottomSheetController(deps) {
     else snapToDetent('half', 0, { fromUserGesture: true });
   }
 
+  // 冷啟動／彈窗收合後幾何與圖層預熱：提前建立 3 片底墊節點、快取三鍵文字寬度（m0/m1/m2）與分頁軌道尺寸，消滅首次展開抽屜時的 DOM 插入與重排
+  function warmColdGeometry() {
+    if (!isMobileViewport()) return;
+    const n = getNodes();
+    if (n.actionRow) {
+      ensureDockShadowPads(n.actionRow);
+      if (n.actionRow.clientWidth > 200) {
+        cachedActionRowW = n.actionRow.clientWidth;
+      }
+    }
+    const btn0 = document.getElementById('mobilePrimaryAddSpotBtn');
+    const btn1 = document.getElementById('mobileOptimizeRouteBtn');
+    const btn2 = document.getElementById('mobilePrimaryNavBtn');
+    const lbl0 = btn0 ? btn0.querySelector('.morph-label') : null;
+    const lbl1 = btn1 ? btn1.querySelector('.morph-label') : null;
+    const lbl2 = btn2 ? btn2.querySelector('.morph-label') : null;
+    const w0 = (lbl0 && lbl0.offsetWidth > 8) ? lbl0.offsetWidth : 0;
+    const w1 = (lbl1 && lbl1.offsetWidth > 8) ? lbl1.offsetWidth : 0;
+    const w2 = (lbl2 && lbl2.offsetWidth > 8) ? lbl2.offsetWidth : 0;
+    cachedDockLbls = {
+      navText: lbl2 ? lbl2.textContent : '',
+      viewportW: cachedViewportW,
+      w0: w0 || 54,
+      w1: w1 || 54,
+      w2: w2 || 78,
+      m0: Boolean(w0),
+      m1: Boolean(w1),
+      m2: Boolean(w2)
+    };
+    const viewport = document.getElementById('mobileSwipeViewport');
+    if (viewport && viewport.clientWidth > 0) {
+      cachedSwipeStepPx = Math.max(240, viewport.clientWidth) + SHEET_PHYSICS.paneGutterPx;
+    }
+    measureSegmentedTravelPx();
+  }
+
   function init() {
     syncCachedViewport();
     lastResizeW = cachedViewportW;
@@ -2087,29 +2132,6 @@ export function createBottomSheetController(deps) {
       refreshMetrics();
       snapToDetent('peek', 0, { immediate: true, recenterMap: false });
 
-      // 冷啟動閒置預熱：提前量測並快取三鍵文字寬度與水平分頁軌道尺寸，消滅第一次展開抽屜時的強制同步重排
-      const warmColdGeometry = () => {
-        if (!isMobileViewport()) return;
-        const btn0 = document.getElementById('mobilePrimaryAddSpotBtn');
-        const btn1 = document.getElementById('mobileOptimizeRouteBtn');
-        const btn2 = document.getElementById('mobilePrimaryNavBtn');
-        const lbl0 = btn0 ? btn0.querySelector('.morph-label') : null;
-        const lbl1 = btn1 ? btn1.querySelector('.morph-label') : null;
-        const lbl2 = btn2 ? btn2.querySelector('.morph-label') : null;
-        cachedDockLbls = {
-          measured: Boolean(lbl0 && lbl0.offsetWidth > 8 && lbl1 && lbl1.offsetWidth > 8),
-          navText: lbl2 ? lbl2.textContent : '',
-          viewportW: cachedViewportW,
-          w0: (lbl0 && lbl0.offsetWidth) ? lbl0.offsetWidth : 54,
-          w1: (lbl1 && lbl1.offsetWidth) ? lbl1.offsetWidth : 54,
-          w2: (lbl2 && lbl2.offsetWidth) ? lbl2.offsetWidth : 78
-        };
-        const viewport = document.getElementById('mobileSwipeViewport');
-        if (viewport && viewport.clientWidth > 0) {
-          cachedSwipeStepPx = Math.max(240, viewport.clientWidth) + SHEET_PHYSICS.paneGutterPx;
-        }
-        measureSegmentedTravelPx();
-      };
       if (typeof requestIdleCallback === 'function') {
         requestIdleCallback(warmColdGeometry, { timeout: 320 });
       } else {
@@ -2122,6 +2144,7 @@ export function createBottomSheetController(deps) {
     init,
     isMobileViewport,
     refreshMetrics,
+    warmColdGeometry,
     getDetentMetrics,
     getDetent: () => detent,
     getExpandedPane: () => expandedPane,
