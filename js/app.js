@@ -1031,6 +1031,7 @@ function updateMobileSheetSummary() {
     let pendingRemoteSync = null;
     let pendingPushTargetSpotId = '';
     let pushToggleBusy = false;
+    let pushToggleStage = '';
     let hasShownOfflineSyncNotice = false;
     let lastAppliedSnapshotFingerprint = '';
     let lastSyncedActiveRoomKey = '';
@@ -11406,8 +11407,16 @@ function updateMobileSheetSummary() {
       btn.setAttribute('aria-checked', st.enabled ? 'true' : 'false');
       btn.disabled = pushToggleBusy;
       if (hint) {
-        if (st.permission === 'denied') {
-          hint.textContent = '已於系統設定封鎖通知';
+        if (pushToggleBusy) {
+          if (pushToggleStage === 'permission') {
+            hint.textContent = '等待允許通知…';
+          } else if (pushToggleStage === 'disable') {
+            hint.textContent = '關閉通知中…';
+          } else {
+            hint.textContent = '啟用通知中…';
+          }
+        } else if (st.permission === 'denied') {
+          hint.textContent = '已於瀏覽器設定封鎖通知';
         } else if (st.enabled) {
           hint.textContent = '已開啟 · 對方新增或留言時提醒';
         } else {
@@ -11420,35 +11429,71 @@ function updateMobileSheetSummary() {
       if (pushToggleBusy) return;
       const st = getPushStatus();
       if (!st.showToggle) return;
-      triggerHaptic('tap');
 
       pushToggleBusy = true;
+      pushToggleStage = st.enabled ? 'disable' : (st.permission === 'default' ? 'permission' : 'sw');
       syncRolePushToggleUI();
+
+      // 最外層防卡死保險絲：任何平台原生 API 異常掛起都不會讓按鈕永久鎖死變暗
+      let safetyTimer = null;
       try {
         const backendUrl = getActiveBackendUrl();
         const role = getActiveRoleId();
+        const opPromise = st.enabled
+          ? (triggerHaptic('tap'), disableRoomPushNotifications({ backendUrl, roomId: state.roomId, role }))
+          : enableRoomPushNotifications({
+              backendUrl,
+              roomId: state.roomId,
+              role,
+              onStage: (stage) => {
+                if (!pushToggleBusy) return;
+                pushToggleStage = stage;
+                syncRolePushToggleUI();
+              }
+            });
+
+        const safetyTimeout = new Promise((_, reject) => {
+          safetyTimer = setTimeout(() => {
+            const err = new Error('Push toggle safety timeout');
+            err.name = 'OP_TIMEOUT';
+            reject(err);
+          }, 26000);
+        });
+
+        const res = await Promise.race([opPromise, safetyTimeout]);
         if (st.enabled) {
-          await disableRoomPushNotifications({ backendUrl, roomId: state.roomId, role });
           showStatusPill('已關閉對方更新通知', 1500, 'neutral');
-        } else {
-          const res = await enableRoomPushNotifications({ backendUrl, roomId: state.roomId, role });
-          if (res.ok) {
-            triggerHaptic('tick');
-            showStatusPill('已開啟對方更新通知', 1650, 'ok');
-          } else if (res.reason === 'denied') {
-            showStatusPill('瀏覽器通知權限仍為封鎖，請於網站設定允許後重試', 2800, 'warn');
-          } else if (res.reason === 'sw_unavailable') {
-            showStatusPill('背景服務尚未就緒，請重新開啟 PWA 後再試', 2600, 'warn');
-          } else if (res.reason !== 'dismissed') {
-            const code = res.errorCode || res.reason || 'ERR';
-            showStatusPill(`無法開啟通知（${code}）`, 2800, 'warn');
-          }
+        } else if (res && res.ok) {
+          triggerHaptic('tick');
+          showStatusPill('已開啟對方更新通知', 1650, 'ok');
+        } else if (res && res.reason === 'denied') {
+          const msg = res.browser === 'samsung'
+            ? '請至「三星網際網路 › 設定 › 網站和下載 › 通知」允許後重試'
+            : '瀏覽器通知權限仍為封鎖，請於網站設定允許後重試';
+          showStatusPill(msg, 3400, 'warn');
+        } else if (res && res.reason === 'perm_timeout') {
+          const msg = res.browser === 'samsung'
+            ? '系統未回應通知授權（PERM_TIMEOUT），請檢查三星網際網路通知設定或改用 Chrome'
+            : '等待通知權限逾時（PERM_TIMEOUT），請確認瀏覽器通知設定後重試';
+          showStatusPill(msg, 3600, 'warn');
+        } else if (res && res.reason === 'sw_unavailable') {
+          showStatusPill('背景服務尚未就緒（SW），請完全關閉並重開 PWA 後再試', 3000, 'warn');
+        } else if (res && res.errorCode === 'SUB_TIMEOUT') {
+          const msg = res.browser === 'samsung'
+            ? '推播註冊逾時（SUB_TIMEOUT），請確認網路或改用 Chrome 安裝 PWA'
+            : '推播服務連線逾時（SUB_TIMEOUT），請確認網路後重試';
+          showStatusPill(msg, 3400, 'warn');
+        } else if (res && res.reason !== 'dismissed') {
+          const code = res.errorCode || res.reason || 'ERR';
+          showStatusPill(`無法開啟通知（${code}）`, 3000, 'warn');
         }
       } catch (err) {
         const code = (err && err.name) || 'ERR';
-        showStatusPill(`開啟通知失敗（${code}）`, 2800, 'warn');
+        showStatusPill(`開啟通知逾時或失敗（${code}）`, 3200, 'warn');
       } finally {
+        if (safetyTimer) clearTimeout(safetyTimer);
         pushToggleBusy = false;
+        pushToggleStage = '';
         syncRolePushToggleUI();
       }
     }

@@ -614,6 +614,7 @@ export function registerAppServiceWorker(options) {
     navigator.serviceWorker.register('./sw.js', { scope: './' })
       .then((reg) => {
         activeRegistration = reg;
+        cachedSwRegistration = reg;
         lastSwUpdateCheckAt = Date.now();
       })
       .catch(() => {});
@@ -648,6 +649,26 @@ const PUSH_DEVICE_ID_KEY = 'date_map_push_device_id';
 const BADGE_CLEAR_MIN_INTERVAL_MS = 3000;
 
 let lastUnreadClearAt = 0;
+let cachedSwRegistration = null;
+
+function isSamsungInternetBrowser() {
+  if (typeof navigator === 'undefined') return false;
+  return /SamsungBrowser\//i.test(navigator.userAgent || '');
+}
+
+function withStepTimeout(promise, ms, stepCode) {
+  let timer = null;
+  const timeoutPromise = new Promise((_, reject) => {
+    timer = setTimeout(() => {
+      const err = new Error(`Step timed out: ${stepCode}`);
+      err.name = stepCode;
+      reject(err);
+    }, ms);
+  });
+  return Promise.race([Promise.resolve(promise), timeoutPromise]).finally(() => {
+    if (timer) clearTimeout(timer);
+  });
+}
 
 export function getOrCreatePushDeviceId() {
   try {
@@ -735,13 +756,17 @@ function urlBase64ToUint8Array(base64String) {
 async function postPushEndpoint(backendUrl, path, payload, keepalive = false) {
   const base = String(backendUrl || '').trim().replace(/\/+$/, '');
   if (!base) return { ok: false, error: 'missing_backend_url' };
+  const controller = (!keepalive && typeof AbortController !== 'undefined') ? new AbortController() : null;
+  const timer = controller ? setTimeout(() => controller.abort(), 10000) : null;
   try {
-    const res = await fetch(`${base}${path}`, {
+    const fetchOptions = {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(payload),
       keepalive: Boolean(keepalive)
-    });
+    };
+    if (controller) fetchOptions.signal = controller.signal;
+    const res = await fetch(`${base}${path}`, fetchOptions);
     let data = null;
     try {
       data = await res.json();
@@ -750,12 +775,15 @@ async function postPushEndpoint(backendUrl, path, payload, keepalive = false) {
     }
     return { ok: Boolean(res.ok && data && data.ok !== false), status: res.status, data };
   } catch (err) {
+    const isAbort = Boolean(err && err.name === 'AbortError');
     return {
       ok: false,
       status: 0,
-      error: (err && err.name) || 'NetworkError',
+      error: isAbort ? 'HTTP_TIMEOUT' : ((err && err.name) || 'NetworkError'),
       message: (err && err.message) || ''
     };
+  } finally {
+    if (timer) clearTimeout(timer);
   }
 }
 
@@ -763,30 +791,35 @@ async function getReadyPushRegistration() {
   if (!isPushNotificationSupported()) return null;
   let reg = null;
   try {
-    reg = await navigator.serviceWorker.getRegistration();
+    reg = await withStepTimeout(navigator.serviceWorker.getRegistration(), 4000, 'SW_GET_TIMEOUT');
   } catch {}
   if (!reg) {
     try {
-      reg = await navigator.serviceWorker.getRegistration('./');
+      reg = await withStepTimeout(navigator.serviceWorker.getRegistration('./'), 4000, 'SW_GET_TIMEOUT');
     } catch {}
+  }
+  if (!reg && cachedSwRegistration && cachedSwRegistration.pushManager) {
+    reg = cachedSwRegistration;
   }
   if (!reg) {
     try {
-      reg = await navigator.serviceWorker.register('./sw.js', { scope: './' });
+      reg = await withStepTimeout(navigator.serviceWorker.register('./sw.js', { scope: './' }), 5000, 'SW_REG_TIMEOUT');
     } catch {
       return null;
     }
   }
-  if (reg && reg.active) return reg;
-  try {
-    const readyReg = await Promise.race([
-      navigator.serviceWorker.ready,
-      new Promise((resolve) => setTimeout(() => resolve(null), 6000))
-    ]);
-    return readyReg || reg;
-  } catch {
+  if (reg && reg.active) {
+    cachedSwRegistration = reg;
     return reg;
   }
+  try {
+    const readyReg = await withStepTimeout(navigator.serviceWorker.ready, 5000, 'SW_READY_TIMEOUT');
+    if (readyReg && readyReg.active) {
+      cachedSwRegistration = readyReg;
+      return readyReg;
+    }
+  } catch {}
+  return (reg && reg.active) ? reg : null;
 }
 
 function uint8ArraysEqual(a, b) {
@@ -797,66 +830,115 @@ function uint8ArraysEqual(a, b) {
   return true;
 }
 
-export async function enableRoomPushNotifications({ backendUrl, roomId, role }) {
+export async function enableRoomPushNotifications({ backendUrl, roomId, role, onStage }) {
+  const emitStage = typeof onStage === 'function' ? onStage : () => {};
+  const browser = isSamsungInternetBrowser() ? 'samsung' : '';
   if (!isPushNotificationSupported()) {
-    return { ok: false, reason: 'unsupported' };
+    return { ok: false, reason: 'unsupported', browser };
   }
   const cleanRoom = sanitizeRoomCode(roomId);
   const cleanRole = role === 'p2' ? 'p2' : 'p1';
-  if (!cleanRoom) return { ok: false, reason: 'invalid_room' };
+  if (!cleanRoom) return { ok: false, reason: 'invalid_room', browser };
 
   let perm = Notification.permission;
-  if (perm !== 'granted') {
+  if (perm === 'default') {
+    emitStage('permission');
     try {
-      perm = await Notification.requestPermission();
-    } catch {
-      perm = Notification.permission || 'denied';
+      // 必須在同步使用者手勢內直接呼叫（不可先 await 其他非同步 API），同時加逾時避免 Samsung Internet 靜默壓制彈窗導致永久卡死
+      perm = await withStepTimeout(Notification.requestPermission(), 15000, 'PERM_TIMEOUT');
+    } catch (err) {
+      if (Notification.permission === 'granted') {
+        perm = 'granted';
+      } else if (err && err.name === 'PERM_TIMEOUT') {
+        setPushPrefEnabled(false);
+        return { ok: false, reason: 'perm_timeout', errorCode: 'PERM_TIMEOUT', browser };
+      } else {
+        perm = Notification.permission || 'denied';
+      }
+    }
+  } else if (perm === 'denied') {
+    // 不對已為 denied 狀態呼叫 requestPermission（規範禁止重彈且 Samsung Internet 可能無限掛起），僅透過 Permissions API 核對是否剛於系統設定改回允許
+    let liveState = 'denied';
+    try {
+      if (navigator.permissions && typeof navigator.permissions.query === 'function') {
+        const q = await withStepTimeout(navigator.permissions.query({ name: 'notifications' }), 1500, 'PERM_QUERY_TIMEOUT');
+        if (q && q.state) liveState = q.state;
+      }
+    } catch {}
+    if (liveState === 'granted') {
+      perm = 'granted';
+    } else if (liveState === 'prompt') {
+      emitStage('permission');
+      try {
+        perm = await withStepTimeout(Notification.requestPermission(), 15000, 'PERM_TIMEOUT');
+      } catch (err) {
+        if (err && err.name === 'PERM_TIMEOUT') {
+          setPushPrefEnabled(false);
+          return { ok: false, reason: 'perm_timeout', errorCode: 'PERM_TIMEOUT', browser };
+        }
+        perm = Notification.permission || 'denied';
+      }
+    } else {
+      setPushPrefEnabled(false);
+      return { ok: false, reason: 'denied', browser };
     }
   }
+
   if (perm !== 'granted') {
     setPushPrefEnabled(false);
-    return { ok: false, reason: perm === 'denied' ? 'denied' : 'dismissed' };
+    return { ok: false, reason: perm === 'denied' ? 'denied' : 'dismissed', browser };
   }
 
+  emitStage('sw');
   const reg = await getReadyPushRegistration();
-  if (!reg || !reg.pushManager) {
-    return { ok: false, reason: 'sw_unavailable' };
+  if (!reg || !reg.active || !reg.pushManager) {
+    return { ok: false, reason: 'sw_unavailable', errorCode: 'SW_NOT_ACTIVE', browser };
   }
 
+  emitStage('subscribe');
   const expectedKey = urlBase64ToUint8Array(VAPID_PUBLIC_KEY);
   let subscription = null;
   try {
-    subscription = await reg.pushManager.getSubscription();
+    subscription = await withStepTimeout(reg.pushManager.getSubscription(), 6000, 'GETSUB_TIMEOUT');
     // 若既有訂閱綁定的是舊 VAPID 公鑰，先主動退訂再以最新公鑰重建，避免 InvalidStateError 或 401
     if (subscription && subscription.options && subscription.options.applicationServerKey) {
       const existingKey = new Uint8Array(subscription.options.applicationServerKey);
       if (!uint8ArraysEqual(existingKey, expectedKey)) {
-        try { await subscription.unsubscribe(); } catch {}
+        try { await withStepTimeout(subscription.unsubscribe(), 6000, 'UNSUB_TIMEOUT'); } catch {}
         subscription = null;
       }
     }
     if (!subscription) {
-      subscription = await reg.pushManager.subscribe({
-        userVisibleOnly: true,
-        applicationServerKey: expectedKey
-      });
+      subscription = await withStepTimeout(
+        reg.pushManager.subscribe({
+          userVisibleOnly: true,
+          applicationServerKey: expectedKey
+        }),
+        12000,
+        'SUB_TIMEOUT'
+      );
     }
   } catch (err) {
     // 遇到 InvalidStateError（瀏覽器殘留不相容訂閱）時自動清掉重試一次
     if (err && err.name === 'InvalidStateError') {
       try {
-        const stale = await reg.pushManager.getSubscription();
-        if (stale) await stale.unsubscribe();
-        subscription = await reg.pushManager.subscribe({
-          userVisibleOnly: true,
-          applicationServerKey: expectedKey
-        });
+        const stale = await withStepTimeout(reg.pushManager.getSubscription(), 5000, 'GETSUB_TIMEOUT');
+        if (stale) await withStepTimeout(stale.unsubscribe(), 5000, 'UNSUB_TIMEOUT');
+        subscription = await withStepTimeout(
+          reg.pushManager.subscribe({
+            userVisibleOnly: true,
+            applicationServerKey: expectedKey
+          }),
+          12000,
+          'SUB_TIMEOUT'
+        );
       } catch (retryErr) {
         return {
           ok: false,
           reason: 'subscribe_failed',
           errorCode: (retryErr && retryErr.name) || 'InvalidStateError',
-          message: (retryErr && retryErr.message) || ''
+          message: (retryErr && retryErr.message) || '',
+          browser
         };
       }
     } else {
@@ -864,16 +946,18 @@ export async function enableRoomPushNotifications({ backendUrl, roomId, role }) 
         ok: false,
         reason: (err && err.name === 'NotAllowedError') ? 'denied' : 'subscribe_failed',
         errorCode: (err && err.name) || 'SubscribeError',
-        message: (err && err.message) || ''
+        message: (err && err.message) || '',
+        browser
       };
     }
   }
 
   const subJson = subscription && typeof subscription.toJSON === 'function' ? subscription.toJSON() : null;
   if (!subJson || !subJson.endpoint || !subJson.keys || !subJson.keys.p256dh || !subJson.keys.auth) {
-    return { ok: false, reason: 'invalid_subscription' };
+    return { ok: false, reason: 'invalid_subscription', browser };
   }
 
+  emitStage('sync');
   const deviceId = getOrCreatePushDeviceId();
   const res = await postPushEndpoint(backendUrl, '/push/subscribe', {
     action: 'subscribe',
@@ -894,12 +978,13 @@ export async function enableRoomPushNotifications({ backendUrl, roomId, role }) 
       ok: false,
       reason: 'server_error',
       errorCode: res.status ? `HTTP_${res.status}` : (res.error || 'SERVER_ERR'),
-      detail: res
+      detail: res,
+      browser
     };
   }
 
   setPushPrefEnabled(true);
-  return { ok: true, enabled: true, deviceId };
+  return { ok: true, enabled: true, deviceId, browser };
 }
 
 export async function disableRoomPushNotifications({ backendUrl, roomId, role }) {
@@ -922,8 +1007,10 @@ export async function disableRoomPushNotifications({ backendUrl, roomId, role })
   if (isPushNotificationSupported()) {
     try {
       const reg = await getReadyPushRegistration();
-      const sub = reg && reg.pushManager ? await reg.pushManager.getSubscription() : null;
-      if (sub) await sub.unsubscribe();
+      const sub = reg && reg.pushManager
+        ? await withStepTimeout(reg.pushManager.getSubscription(), 5000, 'GETSUB_TIMEOUT')
+        : null;
+      if (sub) await withStepTimeout(sub.unsubscribe(), 5000, 'UNSUB_TIMEOUT');
     } catch {}
   }
 
