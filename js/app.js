@@ -1966,6 +1966,7 @@ function updateMobileSheetSummary() {
     let activeModalResolveController = null;
     let activeModalResolvePromise = null;
     let modalMetaFetchedAt = 0;
+    let modalAppleUrl = '';
     let currentResolveCandidates = [];
     let pasteTriggeredFlag = false;
     let lastFailedResolveInput = '';
@@ -1993,7 +1994,7 @@ function updateMobileSheetSummary() {
     function isAppleMapsUrl(urlStr) {
       const u = preprocessLocationInput(urlStr);
       if (!u) return false;
-      return /(?:(?:https?:\/\/)?(?:maps\.apple\/p\/[^\s/?#]+|(?:beta\.)?maps\.apple\.com(?:\/|\?|$))|(?:^|\s)maps:(?:\/\/|\?))/i.test(u);
+      return /(?:(?:https?:\/\/)?(?:(?:beta\.)?maps\.apple(?:\.com)?\/(?:p|t|g)\/[^\s/?#]+|(?:beta\.)?maps\.apple\.com(?:\/|\?|$))|(?:^|\s)maps:(?:\/\/|\?))/i.test(u);
     }
 
     function isGoogleMapsUrl(urlStr) {
@@ -2009,13 +2010,55 @@ function updateMobileSheetSummary() {
 
     function extractMapUrlFromText(rawText) {
       const cleaned = preprocessLocationInput(rawText);
+      // 先偵測單行未編碼空白的 Apple 地圖長連結（例如 Safari 位址列複製出的 address=..., 台灣&coordinate=...&name=...）
+      const lines = cleaned.split(/[\r\n]+/);
+      for (const line of lines) {
+        const lm = line.match(/((?:https?:\/\/|maps:\/\/|maps:\?)?(?:beta\.)?maps\.apple\.com(?:\/[^\s?#]*)?\?[^\r\n]+)/i);
+        if (lm && lm[1] && /[?&](?:coordinate|ll|sll|center|name|q|query|address|place-id|auid|source|destination|daddr|saddr)=/i.test(lm[1])) {
+          let fullApple = lm[1].trim().replace(/[.,;!?]+$/, '').replace(/ /g, '%20');
+          if (/^(?:beta\.)?maps\.apple\.com/i.test(fullApple)) fullApple = `https://${fullApple}`;
+          return fullApple;
+        }
+      }
       const m = cleaned.match(MAP_URL_EXTRACT_RE);
       if (!m || !m[0]) return '';
       let matched = m[0].trim().replace(/[.,;!?]+$/, '');
-      if (/^(?:maps\.apple\/p\/|(?:beta\.)?maps\.apple\.com)/i.test(matched)) {
+      if (/^(?:(?:beta\.)?maps\.apple(?:\.com)?\/(?:p|t|g)\/|(?:beta\.)?maps\.apple\.com)/i.test(matched)) {
         matched = `https://${matched}`;
       }
+      // Apple 短網址若帶 .com 會 404，正規化回 maps.apple/p/<token>
+      matched = matched.replace(/^https?:\/\/(?:beta\.)?maps\.apple\.com\/p\/([^\s/?#]+)/i, 'https://maps.apple/p/$1');
       return matched;
+    }
+
+    // 從 Apple 地圖連結（含 /search、/place、舊版 ?q=）抽出可供雲端文字備援查詢的店名／地址
+    function extractAppleFallbackQueryFromUrl(rawUrl, extraLeadingText) {
+      const candidates = [];
+      const pushClean = (val) => {
+        const s = String(val || '').replace(/[\r\n]+/g, ' ').replace(/\s{2,}/g, ' ').trim();
+        if (!s || isAppleMeaninglessTitle(s) || parseCoordPair(s)) return;
+        if (!candidates.includes(s)) candidates.push(s);
+      };
+      if (rawUrl && isAppleMapsUrl(rawUrl)) {
+        try {
+          const normalized = rawUrl
+            .replace(/^maps:\/\//i, 'https://maps.apple.com/')
+            .replace(/^maps:\?/i, 'https://maps.apple.com/?')
+            .replace(/ /g, '%20');
+          const u = new URL(normalized);
+          const p = u.searchParams;
+          const rawName = (p.get('name') || p.get('q') || p.get('query') || '').replace(/[\r\n]+/g, ' ').trim();
+          const rawAddr = cleanTaiwanAddressForApple((p.get('address') || '').replace(/[\r\n]+/g, ' ').trim());
+          const cleanName = cleanNameForAppleSearch(rawName);
+          if (cleanName && rawAddr) pushClean(buildAppleTextQuery(cleanName, rawAddr));
+          if (cleanName) pushClean(cleanName);
+          if (rawAddr) pushClean(rawAddr);
+        } catch (_) {}
+      }
+      if (extraLeadingText) {
+        pushClean(cleanNameForAppleSearch(extraLeadingText));
+      }
+      return candidates[0] || '';
     }
 
     // 裝置環境與 Apple Unified Maps URLs（iOS 18.4+ / iPadOS 18.4+ / macOS 15.4+ 或非 Apple 瀏覽器）偵測
@@ -2093,38 +2136,112 @@ function updateMobileSheetSummary() {
       return `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(formatSpotForDirectionsParam(spot))}`;
     }
 
-    // 單點 Apple 地圖連結產生器（自動相容 Unified 與舊版系統）
-    function buildAppleMapsSpotUrl(spot) {
-      if (!spot) return '#';
-      const unified = supportsAppleUnifiedUrls();
-      const pair = parseCoordPair(spot.coords);
-      const name = String(spot.name || '').trim();
-      const address = String(spot.address || '').trim();
-      const queryFallback = [name, address].filter(Boolean).join(' ').trim() || '約會地點';
+    // 判定是否已具備 Apple 原生 POI 識別碼（place-id / auid / maps.apple/p 短網址）
+    function isDirectApplePlaceUrl(urlStr) {
+      const u = String(urlStr || '').trim();
+      if (!u || !/^https?:\/\//i.test(u) || !isAppleMapsUrl(u)) return false;
+      return /maps\.apple\/p\/[^\s/?#]+|[?&](?:place-id|auid)=[^&#]+/i.test(u);
+    }
 
-      if (unified) {
+    // 清洗店名供 Apple 地圖 POI 搜尋：剝除 Google 常見 SEO 後綴（保留合法分店名），排除無意義標題與純座標
+    function cleanNameForAppleSearch(rawName) {
+      const s = String(rawName || '').trim();
+      if (!s || s === '約會地點' || isAppleMeaninglessTitle(s) || parseCoordPair(s)) return '';
+      const parts = s.split(/\s*[｜]\s*|\s+\|\s+/).map(p => p.trim()).filter(Boolean);
+      if (parts.length > 1 && parts[0].length >= 2) {
+        const branchTail = parts[1];
+        const isShortBranch = branchTail.length <= 8 && /(?:[店館站廠區廳樓]|門市|分店|旗艦|本館|總店)$/.test(branchTail);
+        return isShortBranch ? `${parts[0]} ${branchTail}` : parts[0];
+      }
+      return s;
+    }
+
+    // 清洗台灣地址前綴（郵遞區號與「台灣」），提升 Apple 地圖地理編碼與 POI 配對率
+    function cleanTaiwanAddressForApple(rawAddr) {
+      const s = String(rawAddr || '').trim();
+      if (!s) return '';
+      return s
+        .replace(/^\s*(?:\d{3,6}\s*)?(?:台|臺)灣\s*/, '')
+        .replace(/^\s*\d{3,6}\s*(?=(?:台|臺|新北|桃園|基隆|新竹|苗栗|彰化|南投|雲林|嘉義|屏東|宜蘭|花蓮|台東|澎湖|金門|連江))/, '')
+        .replace(/\s{2,}/g, ' ')
+        .trim();
+    }
+
+    // 組合 Apple 文字查詢字串（避免店名與地址重複拼接）
+    function buildAppleTextQuery(searchName, cleanAddr) {
+      if (searchName && cleanAddr) {
+        const normName = normalizeCityToken(searchName);
+        const normAddr = normalizeCityToken(cleanAddr);
+        if (normName.includes(normAddr)) return searchName;
+        if (normAddr.includes(normName)) return cleanAddr;
+        return `${searchName} ${cleanAddr}`;
+      }
+      return searchName || cleanAddr || '';
+    }
+
+    // 單點 Apple 地圖連結產生器（優先還原原生 Apple POI，其餘以座標錨定搜尋開啟商家資訊卡）
+    function buildAppleMapsSpotUrl(spot, unifiedOverride) {
+      if (!spot) return '#';
+      if (isDirectApplePlaceUrl(spot.appleUrl)) {
+        return String(spot.appleUrl).trim();
+      }
+      if (isDirectApplePlaceUrl(spot.url)) {
+        return String(spot.url).trim();
+      }
+      const unified = typeof unifiedOverride === 'boolean' ? unifiedOverride : supportsAppleUnifiedUrls();
+      const pair = parseCoordPair(spot.coords);
+      const coordStr = pair ? formatCoordPair(pair[0], pair[1]) : '';
+      const rawName = String(spot.name || '').trim();
+      const searchName = cleanNameForAppleSearch(rawName);
+      const address = cleanTaiwanAddressForApple(spot.address);
+
+      // 有有效店名：走 /search?query=...&center=...&span=...（或舊版 ?q=...&sll=...&spn=...）
+      // 避免 /place?coordinate=... 或 ?q=...&ll=... 強制落成「定位到座標但無商家資訊的純圖釘」
+      if (searchName) {
         if (pair) {
-          const coordStr = formatCoordPair(pair[0], pair[1]);
-          let url = `https://maps.apple.com/place?coordinate=${coordStr}&name=${encodeURIComponent(name || '約會地點')}`;
-          if (address) url += `&address=${encodeURIComponent(address)}`;
-          return url;
+          return unified
+            ? `https://maps.apple.com/search?query=${encodeURIComponent(searchName)}&center=${coordStr}&span=0.003,0.003`
+            : `https://maps.apple.com/?q=${encodeURIComponent(searchName)}&sll=${coordStr}&spn=0.003,0.003`;
         }
-        return `https://maps.apple.com/search?query=${encodeURIComponent(queryFallback)}`;
+        const queryWithLoc = buildAppleTextQuery(searchName, address);
+        return unified
+          ? `https://maps.apple.com/search?query=${encodeURIComponent(queryWithLoc)}`
+          : `https://maps.apple.com/?q=${encodeURIComponent(queryWithLoc)}`;
+      }
+
+      if (address) {
+        if (pair) {
+          return unified
+            ? `https://maps.apple.com/search?query=${encodeURIComponent(address)}&center=${coordStr}&span=0.003,0.003`
+            : `https://maps.apple.com/?q=${encodeURIComponent(address)}&sll=${coordStr}&spn=0.003,0.003`;
+        }
+        return unified
+          ? `https://maps.apple.com/search?query=${encodeURIComponent(address)}`
+          : `https://maps.apple.com/?q=${encodeURIComponent(address)}`;
       }
 
       if (pair) {
-        const coordStr = formatCoordPair(pair[0], pair[1]);
-        return `https://maps.apple.com/?q=${encodeURIComponent(name || '約會地點')}&ll=${coordStr}`;
+        return unified
+          ? `https://maps.apple.com/place?coordinate=${coordStr}&name=${encodeURIComponent(rawName || '約會地點')}`
+          : `https://maps.apple.com/?q=${encodeURIComponent(rawName || '約會地點')}&ll=${coordStr}`;
       }
-      return `https://maps.apple.com/?q=${encodeURIComponent(queryFallback)}`;
+
+      const fallback = rawName || '約會地點';
+      return unified
+        ? `https://maps.apple.com/search?query=${encodeURIComponent(fallback)}`
+        : `https://maps.apple.com/?q=${encodeURIComponent(fallback)}`;
     }
 
-    // Apple 地圖停靠點格式化（台灣地區優先使用精準經緯度 lat,lng，無座標再退回店名＋地址）
+    // Apple 地圖路線停靠點格式化（優先使用店名＋清洗後地址讓 Apple 地圖識別 POI 資訊卡；無文字資訊再退回經緯度）
     function formatAppleStopParam(spot) {
       if (!spot) return '';
+      const searchName = cleanNameForAppleSearch(spot.name);
+      const cleanAddr = cleanTaiwanAddressForApple(spot.address);
+      const textQuery = buildAppleTextQuery(searchName, cleanAddr);
+      if (textQuery) return textQuery;
       const pair = parseCoordPair(spot.coords);
       if (pair) return formatCoordPair(pair[0], pair[1]);
-      return [spot.name, spot.address].map(v => String(v || '').trim()).filter(Boolean).join(' ').trim();
+      return String(spot.name || '').trim();
     }
 
     // Apple 地圖多點／單點路線 URL 產生器（含交通模式對應與新舊系統自動相容）
@@ -2711,7 +2828,7 @@ function updateMobileSheetSummary() {
       const pin = extractGooglePlacePinCoords(normalized);
       if (pin) return { coords: pin, coordSource: 'google_pin' };
 
-      const qCoordMatch = normalized.match(/[?&](?:q|query|ll|center)=(?:loc:)?(2[1-5]\.\d+),(12[0-2]\.\d+|119\.9\d+)/i);
+      const qCoordMatch = normalized.match(/[?&](?:q|query|ll|sll|center|coordinate)=(?:loc:)?(2[1-5]\.\d+),(12[0-2]\.\d+|119\.9\d+)/i);
       if (qCoordMatch) {
         const lat = parseFloat(qCoordMatch[1]);
         const lng = parseFloat(qCoordMatch[2]);
@@ -2837,9 +2954,13 @@ function updateMobileSheetSummary() {
       } else {
         try {
           const parsed = new URL(targetUrl);
-          const qParam = parsed.searchParams.get('q') || parsed.searchParams.get('query') || parsed.searchParams.get('daddr');
+          const qParam = parsed.searchParams.get('name') || parsed.searchParams.get('q') || parsed.searchParams.get('query') || parsed.searchParams.get('daddr');
+          const addrParam = parsed.searchParams.get('address') || '';
+          if (addrParam) {
+            extractedAddress = extractTaiwanAddressFromText(addrParam.replace(/[\r\n]+/g, ' ')) || cleanTaiwanAddressForApple(addrParam.replace(/[\r\n]+/g, ' '));
+          }
           if (qParam) {
-            extractedAddress = extractTaiwanAddressFromText(qParam);
+            if (!extractedAddress) extractedAddress = extractTaiwanAddressFromText(qParam);
             if (!looksLikeCoordinateText(qParam)) {
               const parenName = qParam.match(/\(([^()]{2,50})\)\s*$/);
               extractedName = cleanExtractedPlaceTitle(parenName ? parenName[1] : qParam, { fromUrl: true });
@@ -3709,6 +3830,8 @@ function updateMobileSheetSummary() {
       const providerEl = document.getElementById('inputSourceProvider');
       if (providerEl) providerEl.value = detectedProvider;
       modalMetaFetchedAt = Date.now();
+      const candidateAppleUrl = [data.finalUrl, opts.fallbackUrl].find(u => isDirectApplePlaceUrl(u)) || '';
+      if (candidateAppleUrl) modalAppleUrl = candidateAppleUrl;
 
       const resolvedUrlEl = document.getElementById('resolvedUrl');
       if (resolvedUrlEl) {
@@ -4072,6 +4195,61 @@ function updateMobileSheetSummary() {
               const shortTitle = resolvedTitle ? smartShortSpotName(resolvedTitle) : '地點資訊';
               morphResolveIsland(`已帶入《${shortTitle}》`, 'success', 1800);
               return;
+            }
+
+            // Apple 地圖連結若 Worker 回傳 NO_MATCH，自動從連結參數或前置店名抽出文字再查一次雲端
+            if (isUrlInput && isAppleMapsUrl(rawMatchedUrl || cleanedQuery)) {
+              const rawMatchToken = (cleanedQuery.match(MAP_URL_EXTRACT_RE) || [])[0] || rawMatchedUrl;
+              const leadTxt = extractLeadingTextFromShareInput(cleanedQuery, rawMatchToken);
+              const appleFallbackText = extractAppleFallbackQueryFromUrl(rawMatchedUrl || cleanedQuery, leadTxt);
+              if (appleFallbackText) {
+                const retryData = await resolveViaWorker(appleFallbackText, { nocache: false, signal: ctrl.signal });
+                if (requestId !== activeShortUrlRequestId) return;
+                if (retryData && !retryData.networkOrServerError && retryData.status === 'RESOLVED') {
+                  applyWorkerResolvedDataToModal(Object.assign({}, retryData, { provider: 'apple' }), {
+                    requestId,
+                    isUrlInput: true,
+                    isCandidateSelection: false,
+                    fallbackUrl: rawMatchedUrl
+                  });
+                  const resolvedTitle = (document.getElementById('resolvedName')?.value || retryData.title || '').trim();
+                  morphResolveIsland(`已帶入《${smartShortSpotName(resolvedTitle || '地點資訊')}》`, 'success', 1800);
+                  return;
+                }
+                if (retryData && !retryData.networkOrServerError && retryData.status === 'AMBIGUOUS' && retryData.candidates && retryData.candidates.length > 0) {
+                  // 若 Apple 連結自帶精準座標且有 150m 內吻合分店，直接自動選中該分店
+                  const urlCoordInfo = extractTaiwanCoordsFromUrl(rawMatchedUrl || cleanedQuery);
+                  const urlCoordPair = parseCoordPair(urlCoordInfo && urlCoordInfo.coords);
+                  if (urlCoordPair) {
+                    const ranked = retryData.candidates
+                      .map((c) => {
+                        const cp = parseCoordPair(c && c.coords);
+                        return { c, dist: cp ? computeCoordsDistanceMeters(urlCoordPair, cp) : Infinity };
+                      })
+                      .sort((a, b) => a.dist - b.dist);
+                    if (ranked[0] && ranked[0].dist <= 150 && ranked[0].c && ranked[0].c.placeId) {
+                      const detailUrl = buildPlaceIdLookupUrl(ranked[0].c.title || appleFallbackText, ranked[0].c.placeId);
+                      const detailData = await resolveViaWorker(detailUrl, { nocache: false, signal: ctrl.signal });
+                      if (requestId !== activeShortUrlRequestId) return;
+                      if (detailData && !detailData.networkOrServerError && detailData.status === 'RESOLVED') {
+                        applyWorkerResolvedDataToModal(Object.assign({}, detailData, { provider: 'apple' }), {
+                          requestId,
+                          isUrlInput: true,
+                          isCandidateSelection: false,
+                          fallbackUrl: rawMatchedUrl
+                        });
+                        const resolvedTitle = (document.getElementById('resolvedName')?.value || detailData.title || '').trim();
+                        morphResolveIsland(`已帶入《${smartShortSpotName(resolvedTitle || '地點資訊')}》`, 'success', 1800);
+                        return;
+                      }
+                    }
+                  }
+                  renderCandidatePicker(retryData.candidates);
+                  if (hint) setParseHint(hint, `找到 ${retryData.candidates.length} 筆相符地點，請從下方清單點選正確分店。`, 'accent');
+                  morphResolveIsland(`找到 ${retryData.candidates.length} 個分店，請選擇`, 'warning', 2200);
+                  return;
+                }
+              }
             }
 
             // 純店名查詢若 Worker 回傳 NO_MATCH，先嘗試台灣開放地圖基本定位，避免無反應
@@ -6882,6 +7060,7 @@ function updateMobileSheetSummary() {
         if (placeIdInput) placeIdInput.value = existing.placeId || '';
         if (sourceProviderInput) sourceProviderInput.value = existing.sourceProvider || '';
         modalMetaFetchedAt = existing.metaFetchedAt || 0;
+        modalAppleUrl = isDirectApplePlaceUrl(existing.appleUrl) ? existing.appleUrl : (isDirectApplePlaceUrl(existing.url) ? existing.url : '');
         coordsInput.value = existing.coords || '';
         coordSourceInput.value = existing.coordSource || '';
         addressInput.value = existing.address || '';
@@ -6919,6 +7098,7 @@ function updateMobileSheetSummary() {
         if (placeIdInput) placeIdInput.value = '';
         if (sourceProviderInput) sourceProviderInput.value = '';
         modalMetaFetchedAt = 0;
+        modalAppleUrl = '';
         coordsInput.value = '';
         coordSourceInput.value = '';
         addressInput.value = '';
@@ -7003,6 +7183,7 @@ function updateMobileSheetSummary() {
         if (el) el.value = '';
       });
       modalMetaFetchedAt = 0;
+      modalAppleUrl = '';
       updateModalCoordBadge('', '');
       renderModalWeeklyPreview(null);
       clearCandidatePicker();
@@ -7114,8 +7295,11 @@ function updateMobileSheetSummary() {
         clearMultiStopMode(false);
 
         if (isSupportedMapUrl(rawMatchedUrl) || isSupportedMapUrl(cleanDisplayUrl) || isPrefetchableMapUrl(val)) {
+          const resolvePayload = isAppleLink
+            ? (leadingText ? `${leadingText}\n${cleanDisplayUrl}` : cleanDisplayUrl)
+            : val;
           const triggerUrlResolve = () => {
-            resolveLocationInModal(val, {
+            resolveLocationInModal(resolvePayload, {
               isUrl: true,
               rawMatchedUrl: cleanDisplayUrl
             });
@@ -7266,7 +7450,7 @@ function updateMobileSheetSummary() {
     }
 
     function applySpotEdit(editId, fields) {
-      const { finalName, address, phone, rating, reviewCount, priceLevel, category, note, finalUrl, placeId, sourceProvider, effectiveMetaFetchedAt, coords, coordSource, openingHoursVal, weeklyHours, targetOrderIdx } = fields;
+      const { finalName, address, phone, rating, reviewCount, priceLevel, category, note, finalUrl, appleUrl, placeId, sourceProvider, effectiveMetaFetchedAt, coords, coordSource, openingHoursVal, weeklyHours, targetOrderIdx } = fields;
       const currentIdx = state.spots.findIndex(s => s.id === editId);
       if (currentIdx < 0) return;
       const existing = state.spots[currentIdx];
@@ -7281,6 +7465,11 @@ function updateMobileSheetSummary() {
       existing.category = category;
       existing.note = note || DEFAULT_SPOT_NOTE;
       existing.url = finalUrl;
+      if (appleUrl && isDirectApplePlaceUrl(appleUrl)) {
+        existing.appleUrl = appleUrl;
+      } else if (locationChanged) {
+        delete existing.appleUrl;
+      }
       existing.placeId = placeId || (locationChanged ? '' : (existing.placeId || ''));
       if (sourceProvider === 'apple' || sourceProvider === 'google') {
         existing.sourceProvider = sourceProvider;
@@ -7473,6 +7662,10 @@ function updateMobileSheetSummary() {
         const effectiveMetaFetchedAt = modalMetaFetchedAt
           || (placeId || coordSource === 'google_places_api' ? Date.now() : 0);
 
+        const effectiveAppleUrl = isDirectApplePlaceUrl(modalAppleUrl)
+          ? modalAppleUrl
+          : (isDirectApplePlaceUrl(resolvedUrl) ? resolvedUrl : '');
+
         if (editId) {
           applySpotEdit(editId, {
             finalName,
@@ -7484,6 +7677,7 @@ function updateMobileSheetSummary() {
             category,
             note,
             finalUrl,
+            appleUrl: effectiveAppleUrl,
             placeId,
             sourceProvider,
             effectiveMetaFetchedAt,
@@ -7518,6 +7712,7 @@ function updateMobileSheetSummary() {
             lastVotedAt: Date.now(),
             comments: []
           };
+          if (effectiveAppleUrl) newSpot.appleUrl = effectiveAppleUrl;
           if (sourceProvider === 'apple' || sourceProvider === 'google') {
             newSpot.sourceProvider = sourceProvider;
           }
@@ -13387,7 +13582,14 @@ function updateMobileSheetSummary() {
         .replace(/\s+/g, ' ')
         .trim();
       const fallbackTitle = stripUrl(shareTitle) || stripUrl(shareText) || stripUrl(shareShort) || '';
-      const rawQuery = extractedUrl || fallbackTitle || combined;
+      const hasUsefulTitle = Boolean(
+        fallbackTitle
+        && !isAppleMeaninglessTitle(fallbackTitle)
+        && !/^(?:Google\s*(?:地圖|Maps)|Maps)$/i.test(fallbackTitle)
+      );
+      const rawQuery = (extractedUrl && hasUsefulTitle)
+        ? `${fallbackTitle}\n${extractedUrl}`
+        : (extractedUrl || fallbackTitle || combined);
       if (!rawQuery) return null;
 
       return {
@@ -13852,8 +14054,24 @@ function updateMobileSheetSummary() {
       animateQuickImportPanelEnter();
 
       const workerPromise = prelaunchedPromise || resolveViaWorker(intent.rawQuery, { nocache: false });
-      Promise.resolve(workerPromise).then((data) => {
+      Promise.resolve(workerPromise).then(async (initialData) => {
         if (!quickImportState.active || reqId !== quickImportState.requestId) return;
+        let data = initialData;
+        if (
+          (!data || data.networkOrServerError || data.status === 'FAILED')
+          && isAppleMapsUrl(intent.extractedUrl || intent.rawQuery)
+        ) {
+          const appleFallbackText = extractAppleFallbackQueryFromUrl(intent.extractedUrl || intent.rawQuery, intent.fallbackTitle);
+          if (appleFallbackText) {
+            try {
+              const retryData = await resolveViaWorker(appleFallbackText, { nocache: false });
+              if (!quickImportState.active || reqId !== quickImportState.requestId) return;
+              if (retryData && !retryData.networkOrServerError && (retryData.status === 'RESOLVED' || retryData.status === 'AMBIGUOUS')) {
+                data = Object.assign({}, retryData, { provider: 'apple' });
+              }
+            } catch (_) {}
+          }
+        }
 
         // 若 Worker 辨識為多點路線（ROUTE），無縫轉交既有共編多站路線匯入彈窗
         if (data && !data.networkOrServerError && data.status === 'ROUTE') {
@@ -13900,6 +14118,7 @@ function updateMobileSheetSummary() {
         const finalUrl = (resolvedObj && resolvedObj.finalUrl)
           || intent.extractedUrl
           || `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(cleanName)}`;
+        const appleUrl = [resolvedObj && resolvedObj.finalUrl, intent.extractedUrl].find(u => isDirectApplePlaceUrl(u)) || '';
         const sourceProvider = isAppleMapsUrl(finalUrl || intent.extractedUrl) ? 'apple' : 'google';
         const weeklyHours = (resolvedObj && resolvedObj.weeklyHours && typeof resolvedObj.weeklyHours === 'object')
           ? resolvedObj.weeklyHours
@@ -13917,6 +14136,7 @@ function updateMobileSheetSummary() {
           openingHours,
           weeklyHours,
           url: finalUrl,
+          appleUrl,
           placeId,
           coords,
           coordSource,
@@ -14016,6 +14236,7 @@ function updateMobileSheetSummary() {
         createdAt: nowTs,
         comments: []
       };
+      if (cand.appleUrl && isDirectApplePlaceUrl(cand.appleUrl)) newSpot.appleUrl = cand.appleUrl;
       if (cand.weeklyHours) newSpot.weeklyHours = cand.weeklyHours;
 
       state.spots.push(newSpot);
