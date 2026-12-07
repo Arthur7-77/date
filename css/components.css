@@ -6929,3 +6929,381 @@ body.is-quick-import-open #shareQuickImportPanel.rb-quick-import-panel,
     transition-duration: 150ms;
   }
 }
+
+/* ============================================================
+   LIQUID GLASS v2 — 階段一：雙變體光學引擎 ＋ 行動端懸浮玻璃島 ＋ 抽屜去陶瓷化
+   ============================================================ */
+
+/* 1. 行動端頂部滿寬長條解體 -> 獨立懸浮 Clear Liquid Glass 浮島（地圖滿版頂到狀態列背後） */
+@media (max-width: 767px) {
+  :root {
+    --radius-sheet: 32px;
+  }
+
+  /* 狀態列後方極輕透明漸層保護，零 Blur 不切斷滿版地圖 */
+  body::before {
+    content: '';
+    position: fixed;
+    top: 0;
+    left: 0;
+    right: 0;
+    height: calc(env(safe-area-inset-top, 0px) + 52px);
+    z-index: 15;
+    pointer-events: none;
+    background: linear-gradient(180deg, rgba(233, 237, 242, 0.56) 0%, rgba(233, 237, 242, 0) 100%);
+  }
+  body.is-memory-mode::before {
+    background: linear-gradient(180deg, rgba(243, 236, 225, 0.62) 0%, rgba(243, 236, 225, 0) 100%);
+  }
+
+  /* #appHeader 退為純透明懸浮排版舞台（空白處點擊穿透至底層地圖） */
+  #appHeader {
+    position: fixed !important;
+    top: max(10px, calc(env(safe-area-inset-top, 0px) + 6px)) !important;
+    left: 12px !important;
+    right: 12px !important;
+    min-height: 0 !important;
+    padding: 0 !important;
+    background: transparent !important;
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+    border: none !important;
+    box-shadow: none !important;
+    border-radius: 0 !important;
+    pointer-events: none !important;
+    overflow: visible !important;
+  }
+  #headerDepthFrost {
+    display: none !important;
+  }
+  #appHeader .rb-header-inner {
+    padding: 0 !important;
+    gap: 10px !important;
+    align-items: center !important;
+    justify-content: space-between !important;
+    pointer-events: none !important;
+  }
+
+  /* 左上主浮島：Clear Liquid Glass ＋ 360° 對角鏡面折射邊框 */
+  #appHeader .rb-header-main-island {
+    position: relative;
+    pointer-events: auto;
+    flex: 0 1 auto !important;
+    min-width: 0;
+    max-width: calc(100% - 96px);
+    padding: 7px 12px 7px 8px;
+    border-radius: 24px;
+    background: var(--lg-glass-clear-bg);
+    backdrop-filter: var(--lg-glass-clear-blur);
+    -webkit-backdrop-filter: var(--lg-glass-clear-blur);
+    box-shadow: var(--lg-glass-clear-shadow);
+    isolation: isolate;
+  }
+  #appHeader .rb-header-main-island::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    padding: 1px;
+    background: var(--lg-specular-rim-clear);
+    -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+    mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+    -webkit-mask-composite: xor;
+    mask-composite: exclude;
+    pointer-events: none;
+    z-index: 2;
+  }
+  #appHeader #headerLogoBadge.rb-header-logo-badge {
+    width: 34px !important;
+    height: 34px !important;
+    border-radius: 14px !important;
+    box-shadow:
+      inset 0 1px 0.5px rgba(255, 255, 255, 0.45),
+      0 4px 12px -3px rgba(224, 72, 88, 0.34) !important;
+  }
+  #appHeader #syncStatusPillBtn {
+    padding: 1px 4px 1px 2px !important;
+  }
+  #appHeader #headerDynamicTitle {
+    font-size: clamp(16px, 4.2vw, 18px) !important;
+    letter-spacing: -0.025em !important;
+  }
+  #appHeader .rb-header-meta-row {
+    margin-top: 3px !important;
+  }
+  #appHeader #headerDateModule {
+    height: 24px !important;
+    min-height: 24px !important;
+    background: rgba(15, 23, 42, 0.055) !important;
+  }
+  body.is-memory-mode #appHeader #headerDateModule {
+    background: rgba(120, 82, 36, 0.085) !important;
+  }
+
+  /* 右上角色獨立浮島：44px 標準觸控高 Clear Liquid Glass 圓膠囊 ＋ 360° 鏡面邊框 */
+  #appHeader .rb-header-social {
+    pointer-events: auto;
+    flex-shrink: 0 !important;
+  }
+  #appHeader #roleSwitcherPillBtn {
+    position: relative !important;
+    height: 44px !important;
+    min-height: 44px !important;
+    padding: 0 13px !important;
+    max-width: 108px !important;
+    border-radius: 999px !important;
+    font-size: 12.5px !important;
+    font-weight: 600 !important;
+    background: var(--lg-glass-clear-bg) !important;
+    backdrop-filter: var(--lg-glass-clear-blur) !important;
+    -webkit-backdrop-filter: var(--lg-glass-clear-blur) !important;
+    border: none !important;
+    box-shadow: var(--lg-glass-clear-shadow) !important;
+    isolation: isolate;
+  }
+  #appHeader #roleSwitcherPillBtn::before {
+    display: none !important;
+  }
+  #appHeader #roleSwitcherPillBtn::after {
+    content: '' !important;
+    position: absolute !important;
+    inset: 0 !important;
+    border-radius: inherit !important;
+    padding: 1px !important;
+    background: var(--lg-specular-rim-clear) !important;
+    -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0) !important;
+    mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0) !important;
+    -webkit-mask-composite: xor !important;
+    mask-composite: exclude !important;
+    pointer-events: none !important;
+    z-index: 2 !important;
+  }
+  #appHeader #roleSwitcherPillBtn[aria-expanded="true"] {
+    background: rgba(255, 255, 255, 0.90) !important;
+    box-shadow:
+      0 10px 26px -6px rgba(15, 23, 42, 0.18),
+      0 0 0 2px var(--accent-soft-bg) !important;
+  }
+  body.is-memory-mode #appHeader #roleSwitcherPillBtn[aria-expanded="true"] {
+    background: rgba(255, 251, 243, 0.94) !important;
+  }
+
+  /* 2. 右下地圖浮動膠囊同步升級為 44px Clear Liquid Glass ＋ 360° 鏡面邊框 */
+  #mobileMapFloatingTools .rb-map-float-capsule {
+    position: relative;
+    width: 44px !important;
+    border-radius: 22px !important;
+    background: var(--lg-glass-clear-bg) !important;
+    backdrop-filter: var(--lg-glass-clear-blur) !important;
+    -webkit-backdrop-filter: var(--lg-glass-clear-blur) !important;
+    border: none !important;
+    box-shadow: var(--lg-glass-clear-shadow) !important;
+    isolation: isolate;
+  }
+  #mobileMapFloatingTools .rb-map-float-capsule::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    padding: 1px;
+    background: var(--lg-specular-rim-clear);
+    -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+    mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+    -webkit-mask-composite: xor;
+    mask-composite: exclude;
+    pointer-events: none;
+    z-index: 2;
+  }
+  #mobileMapFloatingTools .rb-map-circle-tool {
+    width: 44px !important;
+    height: 44px !important;
+  }
+  #mobileMapFloatingTools .rb-map-float-divider {
+    width: 24px !important;
+    background: rgba(15, 23, 42, 0.08) !important;
+  }
+
+  /* 3. 底部抽屜：Peek 輕透 ⇄ Half/Full 保護玻璃 ＋ 拆除 #mobileSheetHandle 0.96 實心色塊補丁 */
+  #mobileSheetSurface {
+    position: relative;
+    border-radius: var(--radius-sheet) var(--radius-sheet) 0 0 !important;
+    background: var(--lg-glass-regular-bg) !important;
+    backdrop-filter: var(--lg-glass-regular-blur) !important;
+    -webkit-backdrop-filter: var(--lg-glass-regular-blur) !important;
+    border-top: none !important;
+    box-shadow:
+      inset 0 1px 0.5px rgba(255, 255, 255, 0.88),
+      0 -12px 36px -6px rgba(15, 23, 42, 0.13) !important;
+  }
+  #spotListSection[data-detent="peek"] #mobileSheetSurface {
+    background: var(--lg-glass-regular-peek-bg) !important;
+  }
+  #mobileSheetSurface::after {
+    content: '';
+    position: absolute;
+    inset: 0 0 auto 0;
+    height: 52px;
+    border-radius: var(--radius-sheet) var(--radius-sheet) 0 0;
+    padding: 1px 1px 0 1px;
+    background: var(--lg-specular-rim-regular);
+    -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+    mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+    -webkit-mask-composite: xor;
+    mask-composite: exclude;
+    pointer-events: none;
+    z-index: 30;
+  }
+  body.is-sorting-spots #mobileSheetSurface::after {
+    opacity: 0 !important;
+  }
+  #mobileSheetHandle {
+    background: transparent !important;
+    transition: background-color 180ms var(--ease-out), border-bottom-color 180ms var(--ease-out) !important;
+  }
+  #mobileSheetHandle.has-scrolled {
+    background: linear-gradient(180deg, rgba(244, 248, 253, 0.62) 0%, rgba(244, 248, 253, 0.24) 100%) !important;
+    border-bottom-color: rgba(15, 23, 42, 0.05) !important;
+    box-shadow: none !important;
+  }
+  body.is-memory-mode #mobileSheetHandle.has-scrolled {
+    background: linear-gradient(180deg, rgba(252, 247, 238, 0.68) 0%, rgba(252, 247, 238, 0.28) 100%) !important;
+  }
+  #mobileSheetFloatHeader::before {
+    background: linear-gradient(
+      180deg,
+      rgba(241, 245, 251, 0.84) 0%,
+      rgba(241, 245, 251, 0.62) 78%,
+      rgba(241, 245, 251, 0) 100%
+    ) !important;
+  }
+  body.is-memory-mode #mobileSheetFloatHeader::before {
+    background: linear-gradient(
+      180deg,
+      rgba(250, 244, 234, 0.86) 0%,
+      rgba(250, 244, 234, 0.64) 78%,
+      rgba(250, 244, 234, 0) 100%
+    ) !important;
+  }
+}
+
+/* 4. 頂部氣泡、選單、滑動選擇器與極速匯入卡：統一 Regular Liquid Glass ＋ 24px 同心圓角 ＋ 360° 鏡面邊框 */
+#headerPopoverPortal .rb-header-popover,
+#spotActionMenuPopover,
+#lgScrubPickerPopover,
+#shareQuickImportPanel {
+  background: var(--lg-glass-popover-bg) !important;
+  backdrop-filter: var(--lg-glass-regular-blur) !important;
+  -webkit-backdrop-filter: var(--lg-glass-regular-blur) !important;
+  border: none !important;
+  border-radius: 24px !important;
+  box-shadow: var(--lg-glass-regular-shadow) !important;
+}
+#headerPopoverPortal .rb-header-popover::after,
+#spotActionMenuPopover::after,
+#lgScrubPickerPopover::after,
+#shareQuickImportPanel::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  padding: 1px;
+  background: var(--lg-specular-rim-regular);
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask-composite: exclude;
+  pointer-events: none;
+  z-index: 2;
+}
+
+/* 5. 抽屜內容層去陶瓷化：站點卡片、候選區、資訊橫帶與內嵌次級鈕轉為輕盈平靜平面 */
+.rb-spot-card {
+  background: var(--island-bg) !important;
+  border: 1px solid rgba(15, 23, 42, 0.045) !important;
+  border-radius: 20px !important;
+  box-shadow: 0 2px 10px -3px rgba(15, 23, 42, 0.055), inset 0 1px 0 rgba(255, 255, 255, 0.82) !important;
+}
+.rb-spot-card.is-candidate {
+  background: rgba(255, 255, 255, 0.44) !important;
+  border: 1px solid rgba(15, 23, 42, 0.04) !important;
+  box-shadow: none !important;
+}
+body.is-memory-mode .rb-spot-card.is-candidate {
+  background: rgba(255, 252, 246, 0.48) !important;
+  border-color: rgba(120, 82, 36, 0.06) !important;
+}
+.rb-spot-card.is-selected {
+  background: rgba(255, 255, 255, 0.96) !important;
+  border: 1px solid rgba(255, 255, 255, 0.98) !important;
+  box-shadow:
+    0 10px 26px -8px rgba(15, 23, 42, 0.12),
+    0 0 0 0.5px rgba(15, 23, 42, 0.06),
+    inset 0 1px 0 #FFFFFF !important;
+}
+body.is-memory-mode .rb-spot-card.is-selected {
+  background: rgba(255, 253, 249, 0.97) !important;
+  box-shadow:
+    0 10px 26px -8px rgba(96, 62, 24, 0.14),
+    0 0 0 0.5px rgba(120, 82, 36, 0.10),
+    inset 0 1px 0 #FFFDF9 !important;
+}
+.rb-metric-band {
+  background: rgba(255, 255, 255, 0.54) !important;
+  border: 1px solid rgba(15, 23, 42, 0.04) !important;
+  border-radius: 16px !important;
+}
+body.is-memory-mode .rb-metric-band {
+  background: rgba(255, 252, 246, 0.58) !important;
+  border-color: rgba(120, 82, 36, 0.07) !important;
+}
+.rb-route-summary-trough {
+  background: rgba(15, 23, 42, 0.042) !important;
+  border: 1px solid rgba(15, 23, 42, 0.035) !important;
+  box-shadow: none !important;
+  border-radius: 14px !important;
+}
+#roleCardsGrid .rb-role-card:not(.is-selected) {
+  background: rgba(15, 23, 42, 0.042) !important;
+  border: 1px solid rgba(15, 23, 42, 0.05) !important;
+  box-shadow: none !important;
+}
+#roleSwitcherPopover .rb-role-nav-tray {
+  background: rgba(15, 23, 42, 0.026) !important;
+  box-shadow: none !important;
+  border-top: 1px solid rgba(15, 23, 42, 0.05) !important;
+  border-radius: 0 0 24px 24px;
+}
+body.is-memory-mode #roleSwitcherPopover .rb-role-nav-tray {
+  background: rgba(120, 82, 36, 0.04) !important;
+  border-top-color: rgba(120, 82, 36, 0.08) !important;
+}
+body.is-memory-mode #roleCardsGrid .rb-role-card:not(.is-selected) {
+  background: rgba(120, 82, 36, 0.065) !important;
+  border-color: rgba(120, 82, 36, 0.08) !important;
+}
+
+/* 無障礙：減少透明度時恢復高對比不透明邊框 */
+@media (prefers-reduced-transparency: reduce) {
+  #appHeader .rb-header-main-island,
+  #appHeader #roleSwitcherPillBtn,
+  #mobileMapFloatingTools .rb-map-float-capsule,
+  #mobileSheetSurface,
+  #headerPopoverPortal .rb-header-popover,
+  #spotActionMenuPopover,
+  #lgScrubPickerPopover,
+  #shareQuickImportPanel {
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+    border: 1px solid rgba(15, 23, 42, 0.16) !important;
+  }
+  #appHeader .rb-header-main-island::after,
+  #appHeader #roleSwitcherPillBtn::after,
+  #mobileMapFloatingTools .rb-map-float-capsule::after,
+  #mobileSheetSurface::after,
+  #headerPopoverPortal .rb-header-popover::after,
+  #spotActionMenuPopover::after,
+  #lgScrubPickerPopover::after,
+  #shareQuickImportPanel::after {
+    display: none !important;
+  }
+}
