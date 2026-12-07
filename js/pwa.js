@@ -735,30 +735,66 @@ function urlBase64ToUint8Array(base64String) {
 async function postPushEndpoint(backendUrl, path, payload, keepalive = false) {
   const base = String(backendUrl || '').trim().replace(/\/+$/, '');
   if (!base) return { ok: false, error: 'missing_backend_url' };
-  const res = await fetch(`${base}${path}`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(payload),
-    keepalive: Boolean(keepalive)
-  });
-  let data = null;
   try {
-    data = await res.json();
-  } catch {
-    data = { ok: res.ok };
+    const res = await fetch(`${base}${path}`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+      keepalive: Boolean(keepalive)
+    });
+    let data = null;
+    try {
+      data = await res.json();
+    } catch {
+      data = { ok: res.ok };
+    }
+    return { ok: Boolean(res.ok && data && data.ok !== false), status: res.status, data };
+  } catch (err) {
+    return {
+      ok: false,
+      status: 0,
+      error: (err && err.name) || 'NetworkError',
+      message: (err && err.message) || ''
+    };
   }
-  return { ok: Boolean(res.ok && data && data.ok !== false), status: res.status, data };
 }
 
 async function getReadyPushRegistration() {
   if (!isPushNotificationSupported()) return null;
-  const existing = await navigator.serviceWorker.getRegistration('./');
-  if (existing && existing.active) return existing;
+  let reg = null;
   try {
-    return await navigator.serviceWorker.ready;
-  } catch {
-    return existing || null;
+    reg = await navigator.serviceWorker.getRegistration();
+  } catch {}
+  if (!reg) {
+    try {
+      reg = await navigator.serviceWorker.getRegistration('./');
+    } catch {}
   }
+  if (!reg) {
+    try {
+      reg = await navigator.serviceWorker.register('./sw.js', { scope: './' });
+    } catch {
+      return null;
+    }
+  }
+  if (reg && reg.active) return reg;
+  try {
+    const readyReg = await Promise.race([
+      navigator.serviceWorker.ready,
+      new Promise((resolve) => setTimeout(() => resolve(null), 6000))
+    ]);
+    return readyReg || reg;
+  } catch {
+    return reg;
+  }
+}
+
+function uint8ArraysEqual(a, b) {
+  if (!a || !b || a.length !== b.length) return false;
+  for (let i = 0; i < a.length; i++) {
+    if (a[i] !== b[i]) return false;
+  }
+  return true;
 }
 
 export async function enableRoomPushNotifications({ backendUrl, roomId, role }) {
@@ -770,11 +806,11 @@ export async function enableRoomPushNotifications({ backendUrl, roomId, role }) 
   if (!cleanRoom) return { ok: false, reason: 'invalid_room' };
 
   let perm = Notification.permission;
-  if (perm === 'default') {
+  if (perm !== 'granted') {
     try {
       perm = await Notification.requestPermission();
     } catch {
-      perm = 'denied';
+      perm = Notification.permission || 'denied';
     }
   }
   if (perm !== 'granted') {
@@ -787,16 +823,54 @@ export async function enableRoomPushNotifications({ backendUrl, roomId, role }) 
     return { ok: false, reason: 'sw_unavailable' };
   }
 
-  let subscription = await reg.pushManager.getSubscription();
-  if (!subscription) {
-    subscription = await reg.pushManager.subscribe({
-      userVisibleOnly: true,
-      applicationServerKey: urlBase64ToUint8Array(VAPID_PUBLIC_KEY)
-    });
+  const expectedKey = urlBase64ToUint8Array(VAPID_PUBLIC_KEY);
+  let subscription = null;
+  try {
+    subscription = await reg.pushManager.getSubscription();
+    // 若既有訂閱綁定的是舊 VAPID 公鑰，先主動退訂再以最新公鑰重建，避免 InvalidStateError 或 401
+    if (subscription && subscription.options && subscription.options.applicationServerKey) {
+      const existingKey = new Uint8Array(subscription.options.applicationServerKey);
+      if (!uint8ArraysEqual(existingKey, expectedKey)) {
+        try { await subscription.unsubscribe(); } catch {}
+        subscription = null;
+      }
+    }
+    if (!subscription) {
+      subscription = await reg.pushManager.subscribe({
+        userVisibleOnly: true,
+        applicationServerKey: expectedKey
+      });
+    }
+  } catch (err) {
+    // 遇到 InvalidStateError（瀏覽器殘留不相容訂閱）時自動清掉重試一次
+    if (err && err.name === 'InvalidStateError') {
+      try {
+        const stale = await reg.pushManager.getSubscription();
+        if (stale) await stale.unsubscribe();
+        subscription = await reg.pushManager.subscribe({
+          userVisibleOnly: true,
+          applicationServerKey: expectedKey
+        });
+      } catch (retryErr) {
+        return {
+          ok: false,
+          reason: 'subscribe_failed',
+          errorCode: (retryErr && retryErr.name) || 'InvalidStateError',
+          message: (retryErr && retryErr.message) || ''
+        };
+      }
+    } else {
+      return {
+        ok: false,
+        reason: (err && err.name === 'NotAllowedError') ? 'denied' : 'subscribe_failed',
+        errorCode: (err && err.name) || 'SubscribeError',
+        message: (err && err.message) || ''
+      };
+    }
   }
 
-  const subJson = typeof subscription.toJSON === 'function' ? subscription.toJSON() : null;
-  if (!subJson || !subJson.endpoint || !subJson.keys) {
+  const subJson = subscription && typeof subscription.toJSON === 'function' ? subscription.toJSON() : null;
+  if (!subJson || !subJson.endpoint || !subJson.keys || !subJson.keys.p256dh || !subJson.keys.auth) {
     return { ok: false, reason: 'invalid_subscription' };
   }
 
@@ -816,7 +890,12 @@ export async function enableRoomPushNotifications({ backendUrl, roomId, role }) 
   });
 
   if (!res.ok) {
-    return { ok: false, reason: 'server_error', detail: res };
+    return {
+      ok: false,
+      reason: 'server_error',
+      errorCode: res.status ? `HTTP_${res.status}` : (res.error || 'SERVER_ERR'),
+      detail: res
+    };
   }
 
   setPushPrefEnabled(true);

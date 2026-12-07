@@ -11422,12 +11422,6 @@ function updateMobileSheetSummary() {
       if (!st.showToggle) return;
       triggerHaptic('tap');
 
-      if (st.permission === 'denied' && !st.enabled) {
-        showStatusPill('請先至手機系統設定開啟約會地圖通知權限', 2400, 'warn');
-        syncRolePushToggleUI();
-        return;
-      }
-
       pushToggleBusy = true;
       syncRolePushToggleUI();
       try {
@@ -11442,11 +11436,17 @@ function updateMobileSheetSummary() {
             triggerHaptic('tick');
             showStatusPill('已開啟對方更新通知', 1650, 'ok');
           } else if (res.reason === 'denied') {
-            showStatusPill('通知權限已被拒，可於系統設定重新開啟', 2400, 'warn');
+            showStatusPill('瀏覽器通知權限仍為封鎖，請於網站設定允許後重試', 2800, 'warn');
+          } else if (res.reason === 'sw_unavailable') {
+            showStatusPill('背景服務尚未就緒，請重新開啟 PWA 後再試', 2600, 'warn');
           } else if (res.reason !== 'dismissed') {
-            showStatusPill('無法開啟通知，請確認網路連線後重試', 2000, 'warn');
+            const code = res.errorCode || res.reason || 'ERR';
+            showStatusPill(`無法開啟通知（${code}）`, 2800, 'warn');
           }
         }
+      } catch (err) {
+        const code = (err && err.name) || 'ERR';
+        showStatusPill(`開啟通知失敗（${code}）`, 2800, 'warn');
       } finally {
         pushToggleBusy = false;
         syncRolePushToggleUI();
@@ -14897,12 +14897,13 @@ function updateMobileSheetSummary() {
           foregroundResumeWatch = null;
           return;
         }
-        // 切回前景：先清除桌面紅點與伺服器未讀數，若有暫存快照則套用
+        // 切回前景：先清除桌面紅點與伺服器未讀數、同步通知開關權限態，若有暫存快照則套用
         clearAppBadgeAndUnread({
           backendUrl: getActiveBackendUrl(),
           roomId: state.roomId,
           role: state.activeRoleId
         });
+        syncRolePushToggleUI();
         if (pendingRemoteSync !== null && !isMotionBusy()) {
           const queued = pendingRemoteSync;
           pendingRemoteSync = null;

@@ -151,6 +151,8 @@ function isAllowedOrigin(origin) {
   if (!origin || origin === 'null') return true;
   if (origin === 'https://dp-c7a.pages.dev') return true;
   if (/^https:\/\/[a-z0-9-]+\.dp-c7a\.pages\.dev$/i.test(origin)) return true;
+  if (origin === 'https://dating-f56.pages.dev' || origin === 'https://date-66r.pages.dev') return true;
+  if (/^https:\/\/[a-z0-9-]+\.(?:dating-f56|date-66r)\.pages\.dev$/i.test(origin)) return true;
   if (/^http:\/\/(?:localhost|127\.0\.0\.1)(?::\d+)?$/i.test(origin)) return true;
   return false;
 }
