@@ -3799,7 +3799,7 @@ function updateMobileSheetSummary() {
         return `
           <button type="button" data-candidate-idx="${idx}" onclick="selectResolveCandidate(${idx})"
             style="--stagger-index:${Math.min(idx, 6)}"
-            class="rb-btn rb-spotlight rb-card-enter w-full text-left px-3 py-2.5 rounded-xl bg-white hover:bg-[var(--bg-hover)] border border-[var(--border-hairline)] hover:border-[var(--border-strong)] cursor-pointer flex items-center justify-between gap-2 group">
+            class="rb-btn rb-spotlight rb-card-enter w-full text-left px-3 py-2.5 rounded-xl bg-[var(--surface-active)] hover:bg-[var(--bg-hover)] border border-[var(--border-hairline)] hover:border-[var(--border-strong)] cursor-pointer flex items-center justify-between gap-2 group">
             <div class="min-w-0 flex-1">
               <div class="flex items-center gap-1.5">
                 <span class="font-bold text-xs text-[var(--ink-primary)] group-hover:text-[var(--accent-primary)] truncate">${escapeHtml(c.title || '未命名地點')}</span>
@@ -6201,7 +6201,7 @@ function updateMobileSheetSummary() {
           ? '<span class="px-1.5 py-0.5 rounded-full bg-emerald-50 text-[#4F7A65] text-[10px] font-semibold shrink-0">已定位</span>'
           : '<span class="px-1.5 py-0.5 rounded-full bg-amber-50 text-amber-700 text-[10px] font-semibold shrink-0">自動定位</span>';
         return `
-          <div style="--stagger-index:${Math.min(idx, 8)}" class="rb-card-enter flex items-center gap-2 bg-white px-2.5 py-1.5 rounded-xl border border-roseTea/20">
+          <div style="--stagger-index:${Math.min(idx, 8)}" class="rb-card-enter flex items-center gap-2 bg-[var(--surface-active)] px-2.5 py-1.5 rounded-xl border border-roseTea/20">
             <input type="checkbox" ${stop.selected ? 'checked' : ''}
               onchange="togglePendingRouteStop(${idx}, this.checked)"
               class="w-3.5 h-3.5 accent-roseTea rounded cursor-pointer shrink-0" />
@@ -8299,7 +8299,7 @@ function updateMobileSheetSummary() {
           const curModeText = modeLabelMap[state.travelMode] || '步行';
           const modePillHtml = isMemoryReadOnly()
             ? `<span class="text-[var(--ink-secondary)]">（${curModeText}）</span>`
-            : `<button type="button" onclick="event.stopPropagation(); setTravelMode('${nextMode}');" aria-label="切換交通方式（目前${curModeText}）" title="點擊切換交通方式" class="rb-btn ml-1 px-2 py-0.5 rounded-full bg-white/80 border border-[var(--border-hairline)] text-[11px] font-bold text-[var(--ink-primary)] inline-flex items-center gap-0.5 cursor-pointer">${curModeText}<span class="opacity-45 text-[9px]" aria-hidden="true">⇄</span></button>`;
+            : `<button type="button" onclick="event.stopPropagation(); setTravelMode('${nextMode}');" aria-label="切換交通方式（目前${curModeText}）" title="點擊切換交通方式" class="rb-btn ml-1 px-2 py-0.5 rounded-full bg-[var(--lg-light-subtle-bg)] border border-[var(--lg-light-subtle-border)] text-[11px] font-bold text-[var(--ink-primary)] inline-flex items-center gap-0.5 cursor-pointer">${curModeText}<span class="opacity-45 text-[9px]" aria-hidden="true">⇄</span></button>`;
           summaryBar.innerHTML = `
             <span class="font-semibold text-[var(--ink-primary)] inline-flex items-center gap-1 whitespace-nowrap">${lucideIcon('route', 'w-3.5 h-3.5 shrink-0 text-[var(--accent-primary)]')}<span>${isMemoryReadOnly() ? `回憶 ${includedSpots.length} 站` : `已勾選 ${includedSpots.length} 站`}</span>${modePillHtml}</span>
             <span class="font-semibold text-[var(--ink-secondary)] tabular-nums whitespace-nowrap">約 ${totalKm.toFixed(1)} km · ${totalTimeText}</span>
@@ -9224,7 +9224,7 @@ function updateMobileSheetSummary() {
                 <div class="max-w-[85%] rounded-2xl px-3.5 py-2 ${
                   isMine
                     ? 'bg-[var(--accent-primary)] text-white rounded-br-sm'
-                    : 'bg-white/85 text-cocoa rounded-bl-sm border border-[var(--border-hairline)]'
+                    : 'bg-[var(--surface-active)] text-cocoa rounded-bl-sm border border-[var(--border-hairline)]'
                 }">
                   <div class="flex items-center gap-1.5 text-[10px] ${isMine ? 'text-white/85' : 'text-latte'} mb-0.5">
                     <span class="font-bold">${escapeHtml(c.author || '旅伴')}</span>
@@ -9479,6 +9479,12 @@ function updateMobileSheetSummary() {
         const rt = gmapRenderingType || (window.google && window.google.maps && window.google.maps.RenderingType);
         if (rt && rt.VECTOR) {
           mapOptions.renderingType = rt.VECTOR;
+        }
+        const csEnum = window.google && window.google.maps && window.google.maps.ColorScheme;
+        if (csEnum) {
+          const darkNow = isDarkColorSchemeActive();
+          mapOptions.colorScheme = darkNow ? csEnum.DARK : csEnum.LIGHT;
+          gmapInitializedColorScheme = darkNow ? 'dark' : 'light';
         }
         gmapInstance = new MapCtor(container, mapOptions);
         const InfoWindowCtor = gmapInfoWindowCtor || (window.google && window.google.maps && window.google.maps.InfoWindow);
@@ -11340,6 +11346,7 @@ function updateMobileSheetSummary() {
       }).join('');
 
       syncNavProviderUI();
+      syncColorSchemeUI(false);
       syncRoleHapticsToggleUI();
       syncRolePushToggleUI();
       if (editingRoleId) {
@@ -11357,7 +11364,10 @@ function updateMobileSheetSummary() {
       editingRoleId = null;
       renderRoleSwitcherPopover(Boolean(isOnboarding));
       openCustomDropdown('roleSwitcher');
-      requestAnimationFrame(() => syncRoleNavSlider(false));
+      requestAnimationFrame(() => {
+        syncRoleNavSlider(false);
+        syncColorSchemeUI(false);
+      });
     }
 
     function toggleRoleSwitcherPopover() {
@@ -11376,7 +11386,156 @@ function updateMobileSheetSummary() {
         return;
       }
       toggleCustomDropdown('roleSwitcher');
-      if (willOpen) requestAnimationFrame(() => syncRoleNavSlider(false));
+      if (willOpen) {
+        requestAnimationFrame(() => {
+          syncRoleNavSlider(false);
+          syncColorSchemeUI(false);
+        });
+      }
+    }
+
+    const COLOR_SCHEME_STORAGE_KEY = 'date_map_color_scheme';
+    let colorSchemeMediaQuery = null;
+    let gmapInitializedColorScheme = '';
+
+    function syncGoogleMapColorScheme() {
+      if (activeMapEngine !== 'google' || !gmapInstance) return;
+      const csEnum = window.google && window.google.maps && window.google.maps.ColorScheme;
+      if (!csEnum) return;
+      const target = isDarkColorSchemeActive() ? 'dark' : 'light';
+      if (gmapInitializedColorScheme === target) return;
+      const prevCenter = typeof gmapInstance.getCenter === 'function' ? gmapInstance.getCenter() : null;
+      const prevZoom = typeof gmapInstance.getZoom === 'function' ? gmapInstance.getZoom() : null;
+      const lat = prevCenter && typeof prevCenter.lat === 'function' ? prevCenter.lat() : null;
+      const lng = prevCenter && typeof prevCenter.lng === 'function' ? prevCenter.lng() : null;
+      try { clearGoogleMapOverlays(); } catch (_) {}
+      gmapInstance = null;
+      gmapInfoWindow = null;
+      const nextMap = ensureGoogleMap();
+      if (nextMap) {
+        if (Number.isFinite(lat) && Number.isFinite(lng) && typeof nextMap.setCenter === 'function') {
+          nextMap.setCenter({ lat, lng });
+        }
+        if (Number.isFinite(prevZoom) && typeof nextMap.setZoom === 'function') {
+          nextMap.setZoom(prevZoom);
+        }
+        if (typeof renderInteractiveMap === 'function') {
+          renderInteractiveMap();
+        }
+      }
+    }
+
+    function getStoredColorScheme() {
+      try {
+        const raw = safeGetStorage(COLOR_SCHEME_STORAGE_KEY);
+        if (raw === 'light' || raw === 'dark') return raw;
+      } catch (_) {}
+      return 'system';
+    }
+
+    function isSystemDarkColorScheme() {
+      try {
+        return Boolean(window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches);
+      } catch (_) {
+        return false;
+      }
+    }
+
+    function isDarkColorSchemeActive() {
+      const pref = getStoredColorScheme();
+      if (pref === 'dark') return true;
+      if (pref === 'light') return false;
+      return isSystemDarkColorScheme();
+    }
+
+    function applyColorSchemeMeta(pref) {
+      const normalized = (pref === 'light' || pref === 'dark') ? pref : 'system';
+      const metaContent = normalized === 'system' ? 'light dark' : normalized;
+      const meta = document.querySelector('meta[name="color-scheme"]');
+      if (meta && meta.getAttribute('content') !== metaContent) {
+        meta.setAttribute('content', metaContent);
+      }
+      syncAppThemeColor({ immediate: true });
+      syncGoogleMapColorScheme();
+    }
+
+    function syncColorSchemeUI(animate) {
+      const pref = getStoredColorScheme();
+      const systemDark = isSystemDarkColorScheme();
+      const track = document.getElementById('roleAppearanceTrack');
+      const thumb = document.getElementById('roleAppearanceSliderThumb');
+      const hint = document.getElementById('roleAppearanceStatusHint');
+      if (hint) {
+        if (pref === 'light') hint.textContent = '淺色模式';
+        else if (pref === 'dark') hint.textContent = '深色模式';
+        else hint.textContent = systemDark ? '跟隨系統（目前深色）' : '跟隨系統（目前淺色）';
+      }
+      if (!track) return;
+      const btns = Array.from(track.querySelectorAll('[data-color-scheme-opt]'));
+      let activeIdx = 0;
+      btns.forEach((btn, idx) => {
+        const isActive = btn.dataset.colorSchemeOpt === pref;
+        btn.setAttribute('aria-checked', isActive ? 'true' : 'false');
+        btn.classList.toggle('is-active', isActive);
+        if (isActive) activeIdx = idx;
+      });
+      if (thumb) {
+        const trackW = track.clientWidth || 0;
+        const pad = 3;
+        const usableW = Math.max(0, trackW - pad * 2);
+        const stepX = usableW > 0 ? (usableW / 3) * activeIdx : 0;
+        const target = usableW > 0
+          ? `translate3d(${stepX.toFixed(2)}px, 0, 0)`
+          : `translate3d(${activeIdx * 100}%, 0, 0)`;
+        if (!animate || prefersReducedMotion()) {
+          thumb.style.transition = 'none';
+          thumb.style.transform = target;
+          thumb.classList.add('is-visible');
+          void thumb.offsetWidth;
+          thumb.style.transition = '';
+        } else {
+          thumb.classList.add('is-visible');
+          thumb.style.transform = target;
+        }
+      }
+    }
+
+    function setColorSchemePreference(pref) {
+      const normalized = (pref === 'light' || pref === 'dark') ? pref : 'system';
+      try {
+        if (normalized === 'system') {
+          localStorage.removeItem(COLOR_SCHEME_STORAGE_KEY);
+        } else {
+          localStorage.setItem(COLOR_SCHEME_STORAGE_KEY, normalized);
+        }
+      } catch (_) {}
+      applyColorSchemeMeta(normalized);
+      syncColorSchemeUI(true);
+      triggerHaptic('selection', { syncGesture: true });
+    }
+
+    function initColorSchemeSync() {
+      applyColorSchemeMeta(getStoredColorScheme());
+      syncColorSchemeUI(false);
+      if (typeof window.matchMedia === 'function') {
+        colorSchemeMediaQuery = window.matchMedia('(prefers-color-scheme: dark)');
+        const onSchemeChange = () => {
+          syncAppThemeColor({ immediate: true });
+          syncColorSchemeUI(false);
+          syncGoogleMapColorScheme();
+        };
+        if (typeof colorSchemeMediaQuery.addEventListener === 'function') {
+          colorSchemeMediaQuery.addEventListener('change', onSchemeChange);
+        } else if (typeof colorSchemeMediaQuery.addListener === 'function') {
+          colorSchemeMediaQuery.addListener(onSchemeChange);
+        }
+      }
+      window.addEventListener('storage', (e) => {
+        if (e.key === COLOR_SCHEME_STORAGE_KEY) {
+          applyColorSchemeMeta(getStoredColorScheme());
+          syncColorSchemeUI(false);
+        }
+      });
     }
 
     function syncRoleHapticsToggleUI() {
@@ -11787,11 +11946,16 @@ function updateMobileSheetSummary() {
     }
 
     function syncAppThemeColor(options) {
+      const dark = isDarkColorSchemeActive();
       if (document.body.classList.contains('is-sorting-spots')) {
-        setAppThemeColor('sort-dim', options);
+        setAppThemeColor(dark ? 'sort-dim-dark' : 'sort-dim', options);
         return;
       }
-      setAppThemeColor(isMemoryReadOnly() ? 'memory' : 'default', options);
+      if (isMemoryReadOnly()) {
+        setAppThemeColor(dark ? 'memory-dark' : 'memory', options);
+        return;
+      }
+      setAppThemeColor(dark ? 'default-dark' : 'default', options);
     }
 
     function syncMemoryModeUI() {
@@ -13890,8 +14054,8 @@ function updateMobileSheetSummary() {
         from: Math.max(0.05, Math.min(1, islandOpenP)),
         to: 0,
         velocity: 0,
-        stiffness: 420,
-        damping: 34,
+        stiffness: 480,
+        damping: 36,
         onHighFreq: (val) => applyIslandMorphFrame(val, true),
         onSettle: () => {
           el.classList.remove('is-visible');
@@ -13973,6 +14137,10 @@ function updateMobileSheetSummary() {
         resolvedTone = 'neutral';
       }
 
+      const alreadyVisible = islandIsVisible && el.classList.contains('is-visible') && islandOpenP > 0.65;
+      const canFluidMorph = alreadyVisible && !prefersReducedMotion() && typeof el.animate === 'function' && !isIsland;
+      const prevWidth = canFluidMorph ? el.getBoundingClientRect().width : 0;
+
       el.setAttribute('data-tone', resolvedTone);
       if (iconEl) {
         iconEl.innerHTML = buildIslandIconSvg(resolvedTone);
@@ -13994,18 +14162,40 @@ function updateMobileSheetSummary() {
       }
       syncStatusPillProgressBar(Boolean(opts.showProgress), duration);
 
-      const alreadyVisible = islandIsVisible && el.classList.contains('is-visible') && islandOpenP > 0.65;
       islandIsVisible = true;
       el.classList.add('is-visible');
 
       if (alreadyVisible) {
-        // 就地更新（In-Place Morph）：不重播進出場，直接微幅脈衝 scaleX(1.04) -> 1
-        if (!prefersReducedMotion() && typeof el.animate === 'function') {
+        // 就地流體寬度形變（Fluid Width FLIP Morph：純 GPU scaleX/scaleY 彈簧過渡 ＋ 內文柔順淡入）
+        if (canFluidMorph && prevWidth > 0) {
+          const nextWidth = el.getBoundingClientRect().width;
+          const rawRatio = nextWidth > 0 ? prevWidth / nextWidth : 1;
+          const clampedSx = Math.max(0.62, Math.min(1.58, rawRatio));
+          const midSx = Math.abs(clampedSx - 1) > 0.04
+            ? (clampedSx < 1 ? 1.032 : 0.975)
+            : 1.036;
+          el.getAnimations().forEach((a) => a.cancel());
+          el.animate(
+            [
+              { transform: `translate3d(-50%, 0, 0) scale3d(${clampedSx.toFixed(4)}, 0.96, 1)` },
+              { transform: `translate3d(-50%, 0, 0) scale3d(${midSx.toFixed(4)}, 1.015, 1)`, offset: 0.46 },
+              { transform: 'translate3d(-50%, 0, 0) scale3d(1, 1, 1)' }
+            ],
+            { duration: 300, easing: 'cubic-bezier(0.22, 1, 0.36, 1)', fill: 'none' }
+          );
+          if (textEl && typeof textEl.animate === 'function') {
+            textEl.getAnimations().forEach((a) => a.cancel());
+            textEl.animate(
+              [{ opacity: 0.42 }, { opacity: 1 }],
+              { duration: 170, easing: 'ease-out', fill: 'none' }
+            );
+          }
+        } else if (!prefersReducedMotion() && typeof el.animate === 'function') {
           el.getAnimations().forEach((a) => a.cancel());
           el.animate(
             [
               { transform: 'translate3d(-50%, 0, 0) scale3d(1, 1, 1)' },
-              { transform: 'translate3d(-50%, 0, 0) scale3d(1.04, 1.01, 1)', offset: 0.42 },
+              { transform: 'translate3d(-50%, 0, 0) scale3d(1.035, 1.01, 1)', offset: 0.42 },
               { transform: 'translate3d(-50%, 0, 0) scale3d(1, 1, 1)' }
             ],
             { duration: 220, easing: 'cubic-bezier(0.22, 1, 0.36, 1)', fill: 'none' }
@@ -15268,6 +15458,7 @@ function updateMobileSheetSummary() {
       initToggleTactilePress();
       initLiquidGlassInteractive();
       initAmbientSpecularLight();
+      initColorSchemeSync();
       initLgScrubPickers();
       const scrollBodyEl = document.getElementById('mobileSheetScrollBody');
       if (scrollBodyEl) {
@@ -15413,6 +15604,7 @@ function updateMobileSheetSummary() {
       selectResolveCandidate,
       selectRole,
       selectSpot,
+      setColorSchemePreference,
       setMobileExpandedPane,
       setMobileSheetDetent,
       setMobileTab,
