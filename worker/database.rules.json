@@ -1,0 +1,65 @@
+{
+  "rules": {
+    ".read": false,
+    ".write": false,
+    "rooms": {
+      "$roomId": {
+        ".read": true,
+        ".write": true,
+        ".validate": "!newData.hasChild('travelMode') || (newData.child('travelMode').isString() && newData.child('travelMode').val().length <= 20)"
+      }
+    },
+    "roomPushSubs": {
+      "$roomId": {
+        ".read": true,
+        ".write": true,
+        ".validate": "$roomId.matches(/^[A-Z0-9]{4,12}$/)",
+        "$role": {
+          ".validate": "$role === 'p1' || $role === 'p2'",
+          "unreadCount": {
+            ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 999"
+          },
+          "updatedAt": {
+            ".validate": "newData.isNumber()"
+          },
+          "devices": {
+            "$deviceId": {
+              ".validate": "$deviceId.matches(/^[a-zA-Z0-9_-]{6,48}$/) && newData.hasChildren(['endpoint', 'keys'])",
+              "endpoint": {
+                ".validate": "newData.isString() && newData.val().beginsWith('https://') && newData.val().length <= 1024"
+              },
+              "keys": {
+                ".validate": "newData.hasChildren(['p256dh', 'auth'])",
+                "p256dh": {
+                  ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 256"
+                },
+                "auth": {
+                  ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 256"
+                },
+                "$otherKey": {
+                  ".validate": false
+                }
+              },
+              "updatedAt": {
+                ".validate": "newData.isNumber()"
+              },
+              "$otherField": {
+                ".validate": false
+              }
+            }
+          },
+          "$otherRoleField": {
+            ".validate": false
+          }
+        }
+      }
+    },
+    "appMeta": {
+      "activeRoom": {
+        ".read": true,
+        ".write": true,
+        ".validate": "newData.child('roomId').isString() && newData.child('roomId').val().length <= 32"
+      }
+    }
+  }
+}

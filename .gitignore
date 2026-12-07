@@ -1,0 +1,9 @@
+# Local tooling & Wrangler isolated Worker dependencies
+.wrangler/
+worker/.wrangler/
+worker/node_modules/
+worker/.dev.vars
+.dev.vars
+*.log
+.DS_Store
+Thumbs.db

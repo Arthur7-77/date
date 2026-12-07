@@ -1,0 +1,32 @@
+{
+  "$schema": "https://raw.githubusercontent.com/cloudflare/workers-sdk/main/packages/wrangler/config-schema.json",
+  "name": "late-bread-e8d2",
+  "main": "src/index.js",
+  "compatibility_date": "2026-12-07",
+  "placement": {
+    "mode": "smart"
+  },
+  "observability": {
+    "enabled": true,
+    "head_sampling_rate": 1,
+    "logs": {
+      "enabled": true,
+      "head_sampling_rate": 1,
+      "invocation_logs": true
+    },
+    "traces": {
+      "enabled": true,
+      "head_sampling_rate": 1
+    }
+  },
+  "kv_namespaces": [
+    {
+      "binding": "PLACES_KV",
+      "id": "e0571add4c0447eb9c6152c52a2d4208"
+    }
+  ],
+  "vars": {
+    "FIREBASE_DB_URL": "https://date-routing-default-rtdb.firebaseio.com",
+    "VAPID_SUBJECT": "mailto:h3577668@gmail.com"
+  }
+}
