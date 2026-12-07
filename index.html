@@ -141,7 +141,14 @@
         <div class="flex items-center gap-2 min-w-0">
           <span id="syncStatusPopDot" class="w-2.5 h-2.5 rounded-full bg-[var(--status-ok-dot)] shrink-0"></span>
           <span id="syncStatusPopTitle" class="text-xs font-bold text-[var(--ink-primary)] truncate">雲端即時連線中</span>
-          <span class="px-1.5 py-0.5 rounded-[6px] bg-[var(--bg-recessed)] text-[var(--ink-secondary)] text-[10.5px] font-mono font-semibold shrink-0">#<span id="syncStatusRoomCode">------</span></span>
+          <button type="button" id="shareRoomLinkBtn" onclick="shareCurrentRoomLink()"
+            aria-label="分享共編行程連結" title="分享共編行程連結"
+            class="rb-btn px-1.5 py-0.5 rounded-[6px] bg-[var(--bg-recessed)] text-[var(--ink-secondary)] text-[10.5px] font-mono font-semibold shrink-0 inline-flex items-center gap-1 cursor-pointer">
+            <span>#<span id="syncStatusRoomCode">------</span></span>
+            <svg class="w-3 h-3 opacity-75 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M4 12v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8" /><polyline points="16 6 12 2 8 6" /><line x1="12" x2="12" y1="2" y2="15" />
+            </svg>
+          </button>
         </div>
         <div class="flex items-center gap-1 shrink-0">
           <button type="button" id="backendHealthBtn" onclick="checkBackendHealth(true)" title="重新檢測雲端後端"
@@ -296,6 +303,21 @@
             class="rb-role-nav-btn rb-btn">
             <svg class="w-3.5 h-3.5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="3 11 22 2 13 21 11 13 3 11" /></svg>
             <span>Apple 地圖</span>
+          </button>
+        </div>
+
+        <!-- 僅於獨立安裝 PWA 顯示（iOS 僅限主畫面獨立 PWA 可授權 Web Push），收斂於底部工具托盤零主畫面干擾 -->
+        <div id="rolePushTray" class="rb-role-push-tray hidden">
+          <button type="button" id="rolePushToggleBtn" role="switch" aria-checked="false"
+            onclick="togglePartnerPushNotification()"
+            class="rb-role-push-row rb-btn">
+            <span class="min-w-0 flex flex-col text-left">
+              <span class="text-[11.5px] font-bold text-[var(--ink-primary)] leading-tight">對方更新時通知我</span>
+              <span id="rolePushStatusHint" class="text-[10px] text-[var(--ink-muted)] mt-0.5 leading-tight">未開啟</span>
+            </span>
+            <span class="rb-push-switch-track" aria-hidden="true">
+              <span class="rb-push-switch-knob"></span>
+            </span>
           </button>
         </div>
       </div>

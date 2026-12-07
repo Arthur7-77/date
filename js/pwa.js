@@ -1,14 +1,39 @@
 // ============================================================
-// PWA 獨立安裝、Service Worker 靜默更新、桌面捷徑與零重整房間號還原模組
+// PWA 獨立安裝、Service Worker 靜默更新、桌面捷徑、動態狀態列、
+// 連線監控、情境式螢幕常亮鎖、原生分享與零重整房間號還原模組
 // ============================================================
 
 const LAST_ROOM_STORAGE_KEY = 'date_map_last_room';
 const PINNED_PWA_ROOM_KEY = 'date_map_pwa_pinned_room';
 const PWA_SESSION_ACTIVE_KEY = 'date_map_pwa_session_active';
 const SW_UPDATE_MIN_INTERVAL_MS = 30 * 60 * 1000;
+const THEME_COLOR_DEBOUNCE_MS = 40;
+const WAKE_LOCK_IDLE_TIMEOUT_MS = 8 * 60 * 1000;
+
+// 記錄冷啟動當下的原始網址，避免 launchQueue 重播首次啟動 URL 造成 share_target／捷徑重複觸發
+const INITIAL_BOOT_URL = (typeof window !== 'undefined' && window.location) ? window.location.href : '';
+const MODULE_BOOT_TS = Date.now();
+
+export const PWA_THEME_COLORS = Object.freeze({
+  default: '#E9EDF2',
+  memory: '#F3ECE1',
+  'sort-dim': '#9FA4AE'
+});
 
 let deferredInstallPrompt = null;
 let lastSwUpdateCheckAt = 0;
+
+// 動態 <meta name="theme-color"> 協調狀態
+let lastAppliedThemeColor = '';
+let pendingThemeColor = '';
+let themeColorDebounceTimer = null;
+
+// 情境式 Wake Lock 狀態
+const activeWakeLockContexts = new Set();
+let wakeLockSentinel = null;
+let wakeLockRequestInFlight = false;
+let wakeLockListenersBound = false;
+let wakeLockIdleTimer = null;
 
 function sanitizeRoomCode(raw) {
   const clean = String(raw || '').trim().toUpperCase().replace(/[^A-Z0-9]/g, '');
@@ -166,23 +191,341 @@ export function restoreLastRoomWithoutReload() {
 }
 
 /**
- * 消費 PWA 桌面長按捷徑參數（?action=add / ?action=new），並以 replaceState 清除避免重新整理重複觸發
+ * 消費 PWA 桌面長按捷徑參數（?action=add / ?action=new / ?action=nav），
+ * 預設以 replaceState 清除避免重新整理重複觸發；若傳入 searchOverride 則僅解析不改寫網址列（供 launchQueue 使用）
  */
-export function consumePwaShortcutAction() {
+export function consumePwaShortcutAction(searchOverride) {
   try {
-    const params = new URLSearchParams(window.location.search);
+    const isOverride = typeof searchOverride === 'string';
+    const params = new URLSearchParams(isOverride ? searchOverride : window.location.search);
     const raw = String(params.get('action') || '').trim().toLowerCase();
-    if (raw !== 'add' && raw !== 'new') return '';
-    params.delete('action');
-    const qs = params.toString();
-    const nextUrl = `${window.location.pathname}${qs ? `?${qs}` : ''}${window.location.hash || ''}`;
-    if (window.history && typeof window.history.replaceState === 'function') {
-      window.history.replaceState(null, '', nextUrl);
+    if (raw !== 'add' && raw !== 'new' && raw !== 'nav') return '';
+    if (!isOverride) {
+      params.delete('action');
+      const qs = params.toString();
+      const nextUrl = `${window.location.pathname}${qs ? `?${qs}` : ''}${window.location.hash || ''}`;
+      if (window.history && typeof window.history.replaceState === 'function') {
+        window.history.replaceState(null, '', nextUrl);
+      }
     }
     return raw;
   } catch {
     return '';
   }
+}
+
+/**
+ * 動態協調 <meta name="theme-color">（內建去重與防抖鎖，避免頻繁寫入 <head> 導致狀態列閃爍）
+ * 支援模式：'default'（一般地圖）、'memory'（回憶暖金）、'sort-dim'（排序暗幕）或自訂 #HEX 色票
+ * 嚴禁於 touchmove / 彈簧動畫幀內呼叫，僅於模式切換或抽屜落地點觸發
+ */
+export function setAppThemeColor(mode, options) {
+  if (typeof document === 'undefined') return '';
+  const raw = String(mode || 'default').trim();
+  const nextColor = PWA_THEME_COLORS[raw] || (/^#[0-9a-fA-F]{3,8}$/.test(raw) ? raw : PWA_THEME_COLORS.default);
+
+  if (!lastAppliedThemeColor) {
+    const existing = document.querySelector('meta[name="theme-color"]');
+    if (existing) {
+      lastAppliedThemeColor = String(existing.getAttribute('content') || '').trim();
+    }
+  }
+
+  if (nextColor === lastAppliedThemeColor) {
+    if (themeColorDebounceTimer) {
+      clearTimeout(themeColorDebounceTimer);
+      themeColorDebounceTimer = null;
+    }
+    pendingThemeColor = '';
+    return nextColor;
+  }
+
+  const applyNow = (color) => {
+    const meta = document.querySelector('meta[name="theme-color"]');
+    if (!meta) return;
+    if (meta.getAttribute('content') !== color) {
+      meta.setAttribute('content', color);
+    }
+    lastAppliedThemeColor = color;
+    pendingThemeColor = '';
+  };
+
+  if (options && options.immediate) {
+    if (themeColorDebounceTimer) {
+      clearTimeout(themeColorDebounceTimer);
+      themeColorDebounceTimer = null;
+    }
+    applyNow(nextColor);
+    return nextColor;
+  }
+
+  if (pendingThemeColor === nextColor && themeColorDebounceTimer) {
+    return nextColor;
+  }
+  pendingThemeColor = nextColor;
+  if (themeColorDebounceTimer) clearTimeout(themeColorDebounceTimer);
+  themeColorDebounceTimer = setTimeout(() => {
+    themeColorDebounceTimer = null;
+    if (pendingThemeColor) applyNow(pendingThemeColor);
+  }, THEME_COLOR_DEBOUNCE_MS);
+  return nextColor;
+}
+
+/**
+ * 統一離線與回前景連線探測：去重 online／offline 事件並補抓背景掛起期間的斷線切換
+ */
+export function initNetworkStatusMonitor(callbacks) {
+  if (typeof window === 'undefined') return () => {};
+  const onOffline = callbacks && typeof callbacks.onOffline === 'function' ? callbacks.onOffline : null;
+  const onOnline = callbacks && typeof callbacks.onOnline === 'function' ? callbacks.onOnline : null;
+  let lastOnlineState = (typeof navigator === 'undefined' || navigator.onLine !== false);
+
+  const handleOffline = () => {
+    if (!lastOnlineState) return;
+    lastOnlineState = false;
+    if (onOffline) onOffline({ initial: false });
+  };
+
+  const handleOnline = () => {
+    if (lastOnlineState) return;
+    lastOnlineState = true;
+    if (onOnline) onOnline({ resumed: false });
+  };
+
+  const handleVisibility = () => {
+    if (typeof document === 'undefined' || document.visibilityState !== 'visible') return;
+    const isNowOnline = (typeof navigator === 'undefined' || navigator.onLine !== false);
+    if (isNowOnline === lastOnlineState) return;
+    lastOnlineState = isNowOnline;
+    if (isNowOnline) {
+      if (onOnline) onOnline({ resumed: true });
+    } else if (onOffline) {
+      onOffline({ initial: false, resumed: true });
+    }
+  };
+
+  window.addEventListener('offline', handleOffline);
+  window.addEventListener('online', handleOnline);
+  if (typeof document !== 'undefined') {
+    document.addEventListener('visibilitychange', handleVisibility);
+  }
+
+  if (!lastOnlineState && onOffline) {
+    onOffline({ initial: true });
+  }
+
+  return () => {
+    window.removeEventListener('offline', handleOffline);
+    window.removeEventListener('online', handleOnline);
+    if (typeof document !== 'undefined') {
+      document.removeEventListener('visibilitychange', handleVisibility);
+    }
+  };
+}
+
+function clearWakeLockIdleTimer() {
+  if (wakeLockIdleTimer) {
+    clearTimeout(wakeLockIdleTimer);
+    wakeLockIdleTimer = null;
+  }
+}
+
+async function releaseWakeLockNow() {
+  clearWakeLockIdleTimer();
+  const sentinel = wakeLockSentinel;
+  wakeLockSentinel = null;
+  if (!sentinel) return;
+  try {
+    await sentinel.release();
+  } catch {
+    // 忽略系統已先行釋放的狀態
+  }
+}
+
+function armWakeLockIdleTimer() {
+  clearWakeLockIdleTimer();
+  if (activeWakeLockContexts.size === 0) return;
+  wakeLockIdleTimer = setTimeout(() => {
+    wakeLockIdleTimer = null;
+    releaseWakeLockNow();
+  }, WAKE_LOCK_IDLE_TIMEOUT_MS);
+}
+
+async function requestWakeLockIfNeeded() {
+  if (activeWakeLockContexts.size === 0) return false;
+  if (typeof navigator === 'undefined' || !navigator.wakeLock || typeof navigator.wakeLock.request !== 'function') {
+    return false;
+  }
+  if (typeof document !== 'undefined' && document.visibilityState !== 'visible') return false;
+  if (wakeLockSentinel || wakeLockRequestInFlight) {
+    armWakeLockIdleTimer();
+    return Boolean(wakeLockSentinel);
+  }
+  wakeLockRequestInFlight = true;
+  try {
+    const sentinel = await navigator.wakeLock.request('screen');
+    // 申請期間若情境已被關閉或退到背景，立即釋放避免殘留鎖定
+    if (activeWakeLockContexts.size === 0 || (typeof document !== 'undefined' && document.visibilityState !== 'visible')) {
+      try { await sentinel.release(); } catch {}
+      return false;
+    }
+    wakeLockSentinel = sentinel;
+    sentinel.addEventListener('release', () => {
+      if (wakeLockSentinel === sentinel) {
+        wakeLockSentinel = null;
+      }
+    }, { once: true });
+    armWakeLockIdleTimer();
+    return true;
+  } catch {
+    // 低電量模式、省電策略或系統拒絕一律靜默處理
+    return false;
+  } finally {
+    wakeLockRequestInFlight = false;
+  }
+}
+
+function ensureWakeLockListeners() {
+  if (wakeLockListenersBound || typeof document === 'undefined') return;
+  wakeLockListenersBound = true;
+
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible') {
+      if (activeWakeLockContexts.size > 0) {
+        requestWakeLockIfNeeded();
+      }
+    } else {
+      releaseWakeLockNow();
+    }
+  });
+
+  const onUserActivity = () => {
+    if (activeWakeLockContexts.size === 0) return;
+    if (wakeLockSentinel) {
+      armWakeLockIdleTimer();
+    } else if (document.visibilityState === 'visible') {
+      requestWakeLockIfNeeded();
+    }
+  };
+  document.addEventListener('pointerdown', onUserActivity, { passive: true });
+  document.addEventListener('keydown', onUserActivity, { passive: true });
+}
+
+/**
+ * 情境式螢幕常亮鎖（僅限主動排程等明確情境啟用，退背景即釋放、閒置 8 分鐘自動釋放）
+ */
+export function setWakeLockContext(contextKey, active) {
+  const key = String(contextKey || '').trim();
+  if (!key) return;
+  ensureWakeLockListeners();
+  if (active) {
+    activeWakeLockContexts.add(key);
+    requestWakeLockIfNeeded();
+  } else {
+    activeWakeLockContexts.delete(key);
+    if (activeWakeLockContexts.size === 0) {
+      releaseWakeLockNow();
+    }
+  }
+}
+
+function shouldPreferNativeShare() {
+  if (typeof navigator === 'undefined' || typeof navigator.share !== 'function') return false;
+  try {
+    if (typeof window !== 'undefined' && window.matchMedia && window.matchMedia('(pointer: coarse)').matches) {
+      return true;
+    }
+  } catch {}
+  const ua = navigator.userAgent || '';
+  return /Android|iPhone|iPad|iPod/i.test(ua);
+}
+
+/**
+ * 原生分享與剪貼簿無縫降級封裝：
+ * 行動端優先喚起系統分享表單（直丟 LINE／iMessage），使用者取消回傳 'cancelled'（不誤觸複製）；
+ * 桌機或不支援環境無縫降級呼叫 fallbackCopyFn（或 Clipboard API）。
+ */
+export async function shareContentOrCopy(payload, fallbackCopyFn) {
+  const data = payload || {};
+  const title = data.title ? String(data.title) : '';
+  const text = data.text ? String(data.text) : '';
+  const url = data.url ? String(data.url) : '';
+  const copyText = data.copyText !== undefined ? String(data.copyText) : (text || url || title);
+
+  if (data.forceNative || shouldPreferNativeShare()) {
+    const shareData = {};
+    if (title) shareData.title = title;
+    if (text) shareData.text = text;
+    if (url) shareData.url = url;
+
+    const canUseShare = Object.keys(shareData).length > 0 && (
+      typeof navigator.canShare !== 'function' || navigator.canShare(shareData)
+    );
+    if (canUseShare) {
+      try {
+        await navigator.share(shareData);
+        return { outcome: 'shared' };
+      } catch (err) {
+        if (err && err.name === 'AbortError') {
+          return { outcome: 'cancelled' };
+        }
+        // 非使用者取消的系統拒絕／不支援情況，靜默降級至剪貼簿複製
+      }
+    }
+  }
+
+  if (typeof fallbackCopyFn === 'function') {
+    const ok = await Promise.resolve(fallbackCopyFn(copyText));
+    return { outcome: ok ? 'copied' : 'failed' };
+  }
+  try {
+    if (typeof navigator !== 'undefined' && navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+      await navigator.clipboard.writeText(copyText);
+      return { outcome: 'copied' };
+    }
+  } catch {}
+  return { outcome: 'failed' };
+}
+
+/**
+ * 消費 Launch Handler（focus-existing）傳入的新目標網址：
+ * 讓 Android 背景已開啟的 PWA 被 share_target、桌面捷徑或外部連結喚醒時，能原地接手處理而不重複開視窗；
+ * 同時自動過濾冷啟動 4 秒內重複回放的初始網址，避免重複觸發。
+ */
+export function initPwaLaunchQueue(onLaunch) {
+  if (typeof window === 'undefined' || !window.launchQueue || typeof window.launchQueue.setConsumer !== 'function') {
+    return false;
+  }
+  if (typeof onLaunch !== 'function') return false;
+
+  let hasHandledFirst = false;
+  window.launchQueue.setConsumer((launchParams) => {
+    const rawUrl = launchParams && typeof launchParams.targetURL === 'string'
+      ? launchParams.targetURL
+      : '';
+    if (!rawUrl) return;
+
+    const isFirst = !hasHandledFirst;
+    hasHandledFirst = true;
+
+    // 過濾 Chromium 冷啟動時同步回放的初始網址（initApp 已先行處理）
+    if (isFirst && rawUrl === INITIAL_BOOT_URL && (Date.now() - MODULE_BOOT_TS) < 4000) {
+      return;
+    }
+
+    try {
+      const parsed = new URL(rawUrl, window.location.href);
+      onLaunch({
+        url: parsed.href,
+        pathname: parsed.pathname,
+        search: parsed.search,
+        hash: parsed.hash
+      });
+    } catch {
+      // 忽略異常網址格式
+    }
+  });
+  return true;
 }
 
 export function getPwaInstallState() {
@@ -292,4 +635,334 @@ export function registerAppServiceWorker(options) {
       activeRegistration.update().catch(() => {});
     } catch {}
   });
+}
+
+// ============================================================
+// 雙人即時推播訂閱（Web Push VAPID）與桌面紅點（App Badging）控制
+// ============================================================
+
+export const VAPID_PUBLIC_KEY = 'BI8-OIT36jzdlT8rYkppRgCJwsdn2f4W515EmWzWnE51Dmik4blL44dbLK_dH632a122SBKWQI-7Y1N5mXBQmts';
+
+const PUSH_PREF_STORAGE_KEY = 'date_map_push_enabled';
+const PUSH_DEVICE_ID_KEY = 'date_map_push_device_id';
+const BADGE_CLEAR_MIN_INTERVAL_MS = 3000;
+
+let lastUnreadClearAt = 0;
+
+export function getOrCreatePushDeviceId() {
+  try {
+    const existing = String(localStorage.getItem(PUSH_DEVICE_ID_KEY) || '').trim();
+    if (/^[a-zA-Z0-9_-]{6,48}$/.test(existing)) return existing;
+  } catch {}
+
+  let rand = '';
+  try {
+    if (typeof crypto !== 'undefined' && typeof crypto.getRandomValues === 'function') {
+      const bytes = new Uint8Array(8);
+      crypto.getRandomValues(bytes);
+      rand = Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
+    }
+  } catch {}
+  if (!rand) {
+    rand = `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`;
+  }
+  const id = `dev_${rand}`.slice(0, 32);
+  try {
+    localStorage.setItem(PUSH_DEVICE_ID_KEY, id);
+  } catch {}
+  return id;
+}
+
+export function isPushNotificationSupported() {
+  return Boolean(
+    typeof window !== 'undefined'
+    && typeof navigator !== 'undefined'
+    && 'serviceWorker' in navigator
+    && 'PushManager' in window
+    && typeof Notification !== 'undefined'
+  );
+}
+
+/**
+ * 僅於「加入主畫面的獨立 PWA」且瀏覽器支援 PushManager 時顯示開關
+ * （iOS 硬性規定僅 Standalone PWA 才能授權 Web Push，避免 Safari 分頁點了沒反應）
+ */
+export function shouldShowPushToggle() {
+  return isStandalonePwa() && isPushNotificationSupported();
+}
+
+export function isPushPrefEnabled() {
+  try {
+    return localStorage.getItem(PUSH_PREF_STORAGE_KEY) === '1';
+  } catch {
+    return false;
+  }
+}
+
+function setPushPrefEnabled(enabled) {
+  try {
+    localStorage.setItem(PUSH_PREF_STORAGE_KEY, enabled ? '1' : '0');
+  } catch {}
+}
+
+export function getPushStatus() {
+  const supported = isPushNotificationSupported();
+  const standalone = isStandalonePwa();
+  const permission = (supported && typeof Notification !== 'undefined')
+    ? String(Notification.permission || 'default')
+    : 'unsupported';
+  const enabled = supported && permission === 'granted' && isPushPrefEnabled();
+  return {
+    supported,
+    standalone,
+    showToggle: standalone && supported,
+    permission,
+    enabled
+  };
+}
+
+function urlBase64ToUint8Array(base64String) {
+  const padding = '='.repeat((4 - (base64String.length % 4)) % 4);
+  const base64 = (base64String + padding).replace(/-/g, '+').replace(/_/g, '/');
+  const raw = atob(base64);
+  const out = new Uint8Array(raw.length);
+  for (let i = 0; i < raw.length; i++) {
+    out[i] = raw.charCodeAt(i);
+  }
+  return out;
+}
+
+async function postPushEndpoint(backendUrl, path, payload, keepalive = false) {
+  const base = String(backendUrl || '').trim().replace(/\/+$/, '');
+  if (!base) return { ok: false, error: 'missing_backend_url' };
+  const res = await fetch(`${base}${path}`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+    keepalive: Boolean(keepalive)
+  });
+  let data = null;
+  try {
+    data = await res.json();
+  } catch {
+    data = { ok: res.ok };
+  }
+  return { ok: Boolean(res.ok && data && data.ok !== false), status: res.status, data };
+}
+
+async function getReadyPushRegistration() {
+  if (!isPushNotificationSupported()) return null;
+  const existing = await navigator.serviceWorker.getRegistration('./');
+  if (existing && existing.active) return existing;
+  try {
+    return await navigator.serviceWorker.ready;
+  } catch {
+    return existing || null;
+  }
+}
+
+export async function enableRoomPushNotifications({ backendUrl, roomId, role }) {
+  if (!isPushNotificationSupported()) {
+    return { ok: false, reason: 'unsupported' };
+  }
+  const cleanRoom = sanitizeRoomCode(roomId);
+  const cleanRole = role === 'p2' ? 'p2' : 'p1';
+  if (!cleanRoom) return { ok: false, reason: 'invalid_room' };
+
+  let perm = Notification.permission;
+  if (perm === 'default') {
+    try {
+      perm = await Notification.requestPermission();
+    } catch {
+      perm = 'denied';
+    }
+  }
+  if (perm !== 'granted') {
+    setPushPrefEnabled(false);
+    return { ok: false, reason: perm === 'denied' ? 'denied' : 'dismissed' };
+  }
+
+  const reg = await getReadyPushRegistration();
+  if (!reg || !reg.pushManager) {
+    return { ok: false, reason: 'sw_unavailable' };
+  }
+
+  let subscription = await reg.pushManager.getSubscription();
+  if (!subscription) {
+    subscription = await reg.pushManager.subscribe({
+      userVisibleOnly: true,
+      applicationServerKey: urlBase64ToUint8Array(VAPID_PUBLIC_KEY)
+    });
+  }
+
+  const subJson = typeof subscription.toJSON === 'function' ? subscription.toJSON() : null;
+  if (!subJson || !subJson.endpoint || !subJson.keys) {
+    return { ok: false, reason: 'invalid_subscription' };
+  }
+
+  const deviceId = getOrCreatePushDeviceId();
+  const res = await postPushEndpoint(backendUrl, '/push/subscribe', {
+    action: 'subscribe',
+    roomId: cleanRoom,
+    role: cleanRole,
+    deviceId,
+    subscription: {
+      endpoint: subJson.endpoint,
+      keys: {
+        p256dh: subJson.keys.p256dh,
+        auth: subJson.keys.auth
+      }
+    }
+  });
+
+  if (!res.ok) {
+    return { ok: false, reason: 'server_error', detail: res };
+  }
+
+  setPushPrefEnabled(true);
+  return { ok: true, enabled: true, deviceId };
+}
+
+export async function disableRoomPushNotifications({ backendUrl, roomId, role }) {
+  setPushPrefEnabled(false);
+  const cleanRoom = sanitizeRoomCode(roomId);
+  const cleanRole = role === 'p2' ? 'p2' : 'p1';
+  const deviceId = getOrCreatePushDeviceId();
+
+  if (cleanRoom && backendUrl) {
+    try {
+      await postPushEndpoint(backendUrl, '/push/subscribe', {
+        action: 'unsubscribe',
+        roomId: cleanRoom,
+        role: cleanRole,
+        deviceId
+      });
+    } catch {}
+  }
+
+  if (isPushNotificationSupported()) {
+    try {
+      const reg = await getReadyPushRegistration();
+      const sub = reg && reg.pushManager ? await reg.pushManager.getSubscription() : null;
+      if (sub) await sub.unsubscribe();
+    } catch {}
+  }
+
+  try {
+    if (typeof navigator !== 'undefined' && typeof navigator.clearAppBadge === 'function') {
+      await navigator.clearAppBadge();
+    }
+  } catch {}
+
+  return { ok: true, enabled: false };
+}
+
+/**
+ * 進房、建立新行程或切換角色時靜默延續推播訂閱：
+ * 只要本機曾開啟通知且系統權限仍為 granted，自動將現有裝置訂閱同步到新房／新角色，
+ * 無需每次開新約會房間重複手動開啟。
+ */
+export async function syncRoomPushSubscriptionIfEnabled({ backendUrl, roomId, role, previousRoomId, previousRole }) {
+  if (!isPushPrefEnabled() || !isPushNotificationSupported()) return false;
+  if (Notification.permission !== 'granted') return false;
+  const cleanRoom = sanitizeRoomCode(roomId);
+  const cleanRole = role === 'p2' ? 'p2' : 'p1';
+  if (!cleanRoom || !backendUrl) return false;
+
+  const deviceId = getOrCreatePushDeviceId();
+  const prevRoom = sanitizeRoomCode(previousRoomId);
+  const prevRole = previousRole === 'p1' || previousRole === 'p2' ? previousRole : '';
+
+  // 若於同一房間內切換角色，先撤除舊角色槽位避免自己收到原角色推播
+  if (prevRole && prevRole !== cleanRole) {
+    const targetPrevRoom = prevRoom || cleanRoom;
+    postPushEndpoint(backendUrl, '/push/subscribe', {
+      action: 'unsubscribe',
+      roomId: targetPrevRoom,
+      role: prevRole,
+      deviceId
+    }).catch(() => {});
+  }
+
+  try {
+    const reg = await getReadyPushRegistration();
+    if (!reg || !reg.pushManager) return false;
+    let sub = await reg.pushManager.getSubscription();
+    if (!sub) {
+      sub = await reg.pushManager.subscribe({
+        userVisibleOnly: true,
+        applicationServerKey: urlBase64ToUint8Array(VAPID_PUBLIC_KEY)
+      });
+    }
+    const subJson = typeof sub.toJSON === 'function' ? sub.toJSON() : null;
+    if (!subJson || !subJson.endpoint || !subJson.keys) return false;
+    const res = await postPushEndpoint(backendUrl, '/push/subscribe', {
+      action: 'subscribe',
+      roomId: cleanRoom,
+      role: cleanRole,
+      deviceId,
+      subscription: {
+        endpoint: subJson.endpoint,
+        keys: { p256dh: subJson.keys.p256dh, auth: subJson.keys.auth }
+      }
+    });
+    return res.ok;
+  } catch {
+    return false;
+  }
+}
+
+export function notifyPartnerPushUpdate({ backendUrl, roomId, actorRole, actorName, actionType, spotId, spotName, preview, roomTitle }) {
+  if (typeof navigator !== 'undefined' && navigator.onLine === false) return;
+  const cleanRoom = sanitizeRoomCode(roomId);
+  const cleanRole = actorRole === 'p2' ? 'p2' : (actorRole === 'p1' ? 'p1' : '');
+  if (!backendUrl || !cleanRoom || !cleanRole) return;
+
+  postPushEndpoint(backendUrl, '/push/notify', {
+    roomId: cleanRoom,
+    actorRole: cleanRole,
+    actorName: String(actorName || '').slice(0, 24),
+    actionType: String(actionType || 'spot_add'),
+    spotId: String(spotId || '').slice(0, 64),
+    spotName: String(spotName || '').slice(0, 60),
+    preview: String(preview || '').slice(0, 72),
+    roomTitle: String(roomTitle || '').slice(0, 40)
+  }, true).catch(() => {});
+}
+
+export function clearAppBadgeAndUnread({ backendUrl, roomId, role } = {}) {
+  try {
+    if (typeof navigator !== 'undefined' && typeof navigator.clearAppBadge === 'function') {
+      navigator.clearAppBadge().catch(() => {});
+    }
+  } catch {}
+
+  const now = Date.now();
+  if (now - lastUnreadClearAt < BADGE_CLEAR_MIN_INTERVAL_MS) return;
+  const cleanRoom = sanitizeRoomCode(roomId);
+  const cleanRole = role === 'p2' ? 'p2' : (role === 'p1' ? 'p1' : '');
+  if (!isPushPrefEnabled() || !backendUrl || !cleanRoom || !cleanRole) return;
+  if (typeof navigator !== 'undefined' && navigator.onLine === false) return;
+
+  lastUnreadClearAt = now;
+  postPushEndpoint(backendUrl, '/push/subscribe', {
+    action: 'clear-unread',
+    roomId: cleanRoom,
+    role: cleanRole
+  }, true).catch(() => {});
+}
+
+export function initServiceWorkerPushNavigationListener(onNavigate) {
+  if (typeof navigator === 'undefined' || !('serviceWorker' in navigator) || typeof onNavigate !== 'function') {
+    return false;
+  }
+  navigator.serviceWorker.addEventListener('message', (event) => {
+    const data = event && event.data;
+    if (!data || data.type !== 'DATE_MAP_PUSH_NAVIGATE') return;
+    onNavigate({
+      roomId: sanitizeRoomCode(data.roomId),
+      spotId: String(data.spotId || '').trim()
+    });
+  });
+  return true;
 }

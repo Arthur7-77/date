@@ -10,7 +10,19 @@ import {
   registerAppServiceWorker,
   initPwaInstallSupport,
   triggerPwaInstall,
-  consumePwaShortcutAction
+  consumePwaShortcutAction,
+  setAppThemeColor,
+  initNetworkStatusMonitor,
+  setWakeLockContext,
+  shareContentOrCopy,
+  initPwaLaunchQueue,
+  getPushStatus,
+  enableRoomPushNotifications,
+  disableRoomPushNotifications,
+  syncRoomPushSubscriptionIfEnabled,
+  notifyPartnerPushUpdate,
+  clearAppBadgeAndUnread,
+  initServiceWorkerPushNavigationListener
 } from './pwa.js';
 
 import {
@@ -877,6 +889,14 @@ function updateMobileSheetSummary() {
       const hadUrlRoomBeforeRestore = Boolean(new URLSearchParams(window.location.search).get('room'));
       const restoredRoom = restoreLastRoomWithoutReload();
       const params = new URLSearchParams(window.location.search);
+      const initialPushSpotId = String(params.get('spot') || '').trim();
+      if (initialPushSpotId) {
+        params.delete('spot');
+        try {
+          const qs = params.toString();
+          window.history.replaceState({}, '', `${window.location.pathname}${qs ? `?${qs}` : ''}${window.location.hash || ''}`);
+        } catch (e) {}
+      }
 
       let room = params.get('room') || restoredRoom;
       let createdBrandNewRoom = false;
@@ -963,19 +983,40 @@ function updateMobileSheetSummary() {
           if (wrap) wrap.classList.toggle('hidden', !(installState && installState.canInstall));
         }
       });
-      window.addEventListener('offline', () => {
-        setSyncStatus(false, '離線快取', '目前離線，行程已安全保留於本機');
-        showStatusPill('目前離線 · 行程已快取於本機', 2400, 'warn');
-      });
-      window.addEventListener('online', () => {
-        showStatusPill('網路已恢復 · 自動同步中', 1800, 'ok');
-        checkBackendHealth(false);
+      initNetworkStatusMonitor({
+        onOffline({ initial }) {
+          setSyncStatus(false, '離線檢視', '目前離線，行程已安全保留於本機快取');
+          if (!initial) {
+            showStatusPill('離線檢視中 · 本機行程可正常瀏覽', 2200, 'neutral', { tag: 'network-status' });
+          }
+        },
+        onOnline() {
+          showStatusPill('網路已恢復 · 自動同步中', 1600, 'ok', { tag: 'network-status' });
+          checkBackendHealth(false);
+        }
       });
       const shortcutAction = !shareIntent ? consumePwaShortcutAction() : '';
-      if (shortcutAction === 'add') {
-        setTimeout(() => { if (!isMemoryReadOnly()) openSpotModal(); }, 280);
-      } else if (shortcutAction === 'new') {
-        setTimeout(() => { createNewRoom(); }, 280);
+      if (shortcutAction) {
+        setTimeout(() => { handlePwaShortcutAction(shortcutAction); }, 280);
+      }
+      initPwaLaunchQueue(handleWarmPwaLaunch);
+      initServiceWorkerPushNavigationListener(handlePushNotificationNavigate);
+      clearAppBadgeAndUnread({
+        backendUrl: getActiveBackendUrl(),
+        roomId: room,
+        role: state.activeRoleId
+      });
+      syncRoomPushSubscriptionIfEnabled({
+        backendUrl: getActiveBackendUrl(),
+        roomId: room,
+        role: state.activeRoleId
+      });
+      if (initialPushSpotId && !shareIntent) {
+        if (state.spots.some((s) => s && s.id === initialPushSpotId)) {
+          setTimeout(() => focusSpotFromPushTarget(initialPushSpotId), 260);
+        } else {
+          pendingPushTargetSpotId = initialPushSpotId;
+        }
       }
       scheduleGpuLayerPrewarm();
 
@@ -988,6 +1029,8 @@ function updateMobileSheetSummary() {
     }
 
     let pendingRemoteSync = null;
+    let pendingPushTargetSpotId = '';
+    let pushToggleBusy = false;
     let hasShownOfflineSyncNotice = false;
     let lastAppliedSnapshotFingerprint = '';
     let lastSyncedActiveRoomKey = '';
@@ -1202,7 +1245,7 @@ function updateMobileSheetSummary() {
     let lastSyncedActorMeta = null;
     let lastSeenRemoteActorTs = 0;
 
-    function recordLocalActor(action, spot) {
+    function recordLocalActor(action, spot, previewText) {
       if (!action || !spot || !spot.id) return;
       const roleId = getActiveRoleId();
       const actorName = String((getRoleObj(roleId) && getRoleObj(roleId).name) || state.nickname || '').trim();
@@ -1215,6 +1258,55 @@ function updateMobileSheetSummary() {
         spotName: smartShortSpotName(spot.name || '').slice(0, 14),
         ts: Date.now()
       };
+
+      // 非同步通知雲端 Worker 推播給另一半（僅高訊號動作：新增地點／新增留言，絕不阻塞主執行緒或手勢）
+      if (!isMemoryReadOnly() && (action === 'add-spot' || action === 'comment-spot')) {
+        notifyPartnerPushUpdate({
+          backendUrl: getActiveBackendUrl(),
+          roomId: state.roomId,
+          actorRole: roleId,
+          actorName,
+          actionType: action === 'comment-spot' ? 'spot_note' : 'spot_add',
+          spotId: String(spot.id),
+          spotName: String(spot.name || ''),
+          preview: previewText ? String(previewText) : '',
+          roomTitle: getCurrentRoomName()
+        });
+      }
+    }
+
+    function focusSpotFromPushTarget(spotId) {
+      if (!spotId) return false;
+      const target = state.spots.find((s) => s && s.id === spotId);
+      if (!target) return false;
+      if (isMobileSheetViewport()) {
+        openSpotDetailFromList(target.id);
+      } else {
+        selectSpot(target.id);
+      }
+      return true;
+    }
+
+    function handlePushNotificationNavigate({ roomId, spotId } = {}) {
+      clearAppBadgeAndUnread({
+        backendUrl: getActiveBackendUrl(),
+        roomId: roomId || state.roomId,
+        role: state.activeRoleId
+      });
+      if (roomId && roomId !== state.roomId) {
+        pendingPushTargetSpotId = spotId || '';
+        switchToRoom(roomId);
+        if (spotId && state.spots.some((s) => s && s.id === spotId)) {
+          pendingPushTargetSpotId = '';
+          setTimeout(() => focusSpotFromPushTarget(spotId), 120);
+        }
+        return;
+      }
+      if (spotId) {
+        if (!focusSpotFromPushTarget(spotId)) {
+          pendingPushTargetSpotId = spotId;
+        }
+      }
     }
 
     function isProtectedStatusPillActive() {
@@ -1430,6 +1522,11 @@ function updateMobileSheetSummary() {
       }
       renderAll();
       syncActiveRoomMeta(false);
+      if (pendingPushTargetSpotId && state.spots.some((s) => s && s.id === pendingPushTargetSpotId)) {
+        const targetId = pendingPushTargetSpotId;
+        pendingPushTargetSpotId = '';
+        setTimeout(() => focusSpotFromPushTarget(targetId), 120);
+      }
       refreshQuickImportDuplicateAndTitle();
 
       const roleMenu = document.getElementById('roleSwitcherPopover');
@@ -1506,19 +1603,25 @@ function updateMobileSheetSummary() {
       if (pill) {
         pill.title = titleMsg;
       }
+      const isBrowserOffline = typeof navigator !== 'undefined' && navigator.onLine === false;
+      const offlineDotBg = isBrowserOffline ? 'bg-[#94A3B8]' : 'bg-[var(--status-warn-dot)]';
       if (dot) {
-        // 正常連線時安靜隱藏，僅離線／本機模式顯示琥珀提醒點
+        // 正常連線時安靜隱藏；離線時以低飽和霧灰靜默標記，零干擾不跳紅條
         dot.className = isOnline
           ? 'hidden'
-          : 'w-2 h-2 rounded-full bg-[var(--status-warn-dot)] shrink-0';
+          : `w-2 h-2 rounded-full ${offlineDotBg} transition-colors duration-200 shrink-0`;
       }
       if (label) label.textContent = shortText;
       if (popDot) {
         popDot.className = isOnline
-          ? 'w-2.5 h-2.5 rounded-full bg-[var(--status-ok-dot)] shrink-0'
-          : 'w-2.5 h-2.5 rounded-full bg-[var(--status-warn-dot)] shrink-0';
+          ? 'w-2.5 h-2.5 rounded-full bg-[var(--status-ok-dot)] transition-colors duration-200 shrink-0'
+          : `w-2.5 h-2.5 rounded-full ${offlineDotBg} transition-colors duration-200 shrink-0`;
       }
-      if (popTitle) popTitle.textContent = isOnline ? '雲端即時連線中' : '目前為本機離線模式';
+      if (popTitle) {
+        popTitle.textContent = isOnline
+          ? '雲端即時連線中'
+          : (isBrowserOffline ? '離線檢視中（本機快取）' : '目前為本機離線模式');
+      }
       if (popDesc) {
         popDesc.textContent = isOnline
           ? '雙人行程變更會自動即時同步，無需手動重新整理。'
@@ -1573,7 +1676,7 @@ function updateMobileSheetSummary() {
       foregroundResumeWatch = null;
 
       if (db) {
-        db.ref(`rooms/${state.roomId}`).set(payload).catch(() => {});
+        db.ref(`rooms/${state.roomId}`).update(payload).catch(() => {});
       } else {
         encodeStateToHash(payload);
       }
@@ -10808,7 +10911,7 @@ function updateMobileSheetSummary() {
       });
       input.value = '';
       triggerHaptic('tap');
-      recordLocalActor('comment-spot', spot);
+      recordLocalActor('comment-spot', spot, text);
       saveState();
       renderSpotList();
       renderPreview();
@@ -10967,7 +11070,111 @@ function updateMobileSheetSummary() {
       openUrl(url);
     }
 
-    function copyItineraryText() {
+    function buildCurrentRoomShareUrl() {
+      const room = state.roomId || '';
+      const base = `${window.location.origin}${window.location.pathname}`;
+      return room ? `${base}?room=${encodeURIComponent(room)}` : window.location.href;
+    }
+
+    async function shareCurrentRoomLink() {
+      const shareUrl = buildCurrentRoomShareUrl();
+      const titleText = getCurrentRoomName();
+      const res = await shareContentOrCopy({
+        title: titleText,
+        text: `${titleText}（房號 #${state.roomId || ''}）`,
+        url: shareUrl,
+        copyText: shareUrl
+      }, copyTextToClipboard);
+
+      if (res.outcome === 'shared') {
+        triggerHaptic('tick');
+      } else if (res.outcome === 'copied') {
+        triggerHaptic('tick');
+        showStatusPill('已複製共編連結', 1650, 'ok');
+      } else if (res.outcome === 'failed') {
+        showStatusPill('無法自動複製連結，請手動複製網址', 2200, 'warn');
+      }
+    }
+
+    function handlePwaShortcutAction(action) {
+      if (action === 'add') {
+        if (!isMemoryReadOnly()) openSpotModal();
+        return;
+      }
+      if (action === 'new') {
+        createNewRoom();
+        return;
+      }
+      if (action === 'nav') {
+        const ordered = getOrderedSpots();
+        const firstRouted = ordered.find((s) => s && s.checked);
+        if (!firstRouted) {
+          if (isMobileSheetViewport()) {
+            setMobileSheetDetent('half');
+            setMobileExpandedPane('list');
+          }
+          showStatusPill(
+            ordered.length === 0 ? '目前行程尚無站點' : '請先勾選至少 1 個站點納入路線',
+            2000,
+            'neutral'
+          );
+          return;
+        }
+        state.selectedId = firstRouted.id;
+        if (!hasChosenNavProvider()) {
+          renderPreview({ animateContent: false });
+          if (isMobileSheetViewport()) {
+            setMobileSheetDetent('half');
+            setMobileExpandedPane('detail');
+          }
+          openNavProviderPrompt(() => {
+            const url = getNavProvider() === 'apple'
+              ? buildAppleMapsSpotUrl(firstRouted)
+              : buildGoogleMapsSpotUrl(firstRouted);
+            if (url && url !== '#') window.open(url, '_blank', 'noopener,noreferrer');
+          });
+          return;
+        }
+        const navUrl = getNavProvider() === 'apple'
+          ? buildAppleMapsSpotUrl(firstRouted)
+          : buildGoogleMapsSpotUrl(firstRouted);
+        if (navUrl && navUrl !== '#') {
+          window.location.assign(navUrl);
+        }
+      }
+    }
+
+    function handleWarmPwaLaunch(launch) {
+      if (!launch || !launch.search) return;
+      // 1. 優先處理 Android focus-existing 喚醒帶入的 share_target
+      const warmShareIntent = parseShareIntentFromSearch(launch.search);
+      if (warmShareIntent) {
+        const prelaunched = resolveViaWorker(warmShareIntent.rawQuery, { nocache: false });
+        closeAllCustomDropdowns();
+        closeSpotActionMenu();
+        startShareQuickImport(warmShareIntent, prelaunched);
+        return;
+      }
+      // 2. 處理桌面長按捷徑（?action=add / new / nav）
+      const warmShortcut = consumePwaShortcutAction(launch.search);
+      if (warmShortcut) {
+        handlePwaShortcutAction(warmShortcut);
+        return;
+      }
+      // 3. 處理從外部點擊共編邀請連結或通知喚醒既有視窗（?room=XXXXXX&spot=YYYY）
+      try {
+        const lp = new URLSearchParams(launch.search);
+        const nextRoom = extractRoomCodeFromInput(lp.get('room') || '');
+        const nextSpot = String(lp.get('spot') || '').trim();
+        if (nextRoom && nextRoom !== state.roomId) {
+          handlePushNotificationNavigate({ roomId: nextRoom, spotId: nextSpot });
+        } else if (nextSpot) {
+          handlePushNotificationNavigate({ roomId: state.roomId, spotId: nextSpot });
+        }
+      } catch (_) {}
+    }
+
+    async function copyItineraryText() {
       const checked = state.spots.filter(s => s.checked);
       if (checked.length === 0) {
         showStatusPill('請先勾選至少 1 個約會地點再複製行程文字');
@@ -11002,12 +11209,21 @@ function updateMobileSheetSummary() {
       });
 
       lines.push('━━━━━━━━━━━━━━');
-      lines.push(`🔗 共編連結：${window.location.href}`);
+      lines.push(`🔗 共編連結：${buildCurrentRoomShareUrl()}`);
 
-      if (copyTextToClipboard(lines.join('\n'))) {
+      const fullText = lines.join('\n');
+      const res = await shareContentOrCopy({
+        title: titleText,
+        text: fullText,
+        copyText: fullText
+      }, copyTextToClipboard);
+
+      if (res.outcome === 'shared') {
+        triggerHaptic('tick');
+      } else if (res.outcome === 'copied') {
         triggerHaptic('tick');
         showStatusPill('已複製完整約會行程文字', 1800, 'success');
-      } else {
+      } else if (res.outcome === 'failed') {
         showStatusPill('無法自動複製，請手動複製行程', 2200, 'warning');
       }
     }
@@ -11065,6 +11281,16 @@ function updateMobileSheetSummary() {
       saveState();
       renderAll();
       connectFirebaseBackground(newRoom);
+      syncRoomPushSubscriptionIfEnabled({
+        backendUrl: getActiveBackendUrl(),
+        roomId: newRoom,
+        role: 'p1'
+      });
+      clearAppBadgeAndUnread({
+        backendUrl: getActiveBackendUrl(),
+        roomId: newRoom,
+        role: 'p1'
+      });
       showStatusPill(`已建立新行程 #${newRoom}`, 1600, 'ok');
     }
 
@@ -11136,6 +11362,7 @@ function updateMobileSheetSummary() {
       }).join('');
 
       syncNavProviderUI();
+      syncRolePushToggleUI();
       if (editingRoleId) {
         requestAnimationFrame(() => {
           const inp = document.getElementById(`roleInlineInput_${editingRoleId}`);
@@ -11167,9 +11394,69 @@ function updateMobileSheetSummary() {
       if (willOpen) requestAnimationFrame(() => syncRoleNavSlider(false));
     }
 
+    function syncRolePushToggleUI() {
+      const tray = document.getElementById('rolePushTray');
+      const btn = document.getElementById('rolePushToggleBtn');
+      const hint = document.getElementById('rolePushStatusHint');
+      if (!tray || !btn) return;
+      const st = getPushStatus();
+      tray.classList.toggle('hidden', !st.showToggle);
+      if (!st.showToggle) return;
+
+      btn.setAttribute('aria-checked', st.enabled ? 'true' : 'false');
+      btn.disabled = pushToggleBusy;
+      if (hint) {
+        if (st.permission === 'denied') {
+          hint.textContent = '已於系統設定封鎖通知';
+        } else if (st.enabled) {
+          hint.textContent = '已開啟 · 對方新增或留言時提醒';
+        } else {
+          hint.textContent = '未開啟';
+        }
+      }
+    }
+
+    async function togglePartnerPushNotification() {
+      if (pushToggleBusy) return;
+      const st = getPushStatus();
+      if (!st.showToggle) return;
+      triggerHaptic('tap');
+
+      if (st.permission === 'denied' && !st.enabled) {
+        showStatusPill('請先至手機系統設定開啟約會地圖通知權限', 2400, 'warn');
+        syncRolePushToggleUI();
+        return;
+      }
+
+      pushToggleBusy = true;
+      syncRolePushToggleUI();
+      try {
+        const backendUrl = getActiveBackendUrl();
+        const role = getActiveRoleId();
+        if (st.enabled) {
+          await disableRoomPushNotifications({ backendUrl, roomId: state.roomId, role });
+          showStatusPill('已關閉對方更新通知', 1500, 'neutral');
+        } else {
+          const res = await enableRoomPushNotifications({ backendUrl, roomId: state.roomId, role });
+          if (res.ok) {
+            triggerHaptic('tick');
+            showStatusPill('已開啟對方更新通知', 1650, 'ok');
+          } else if (res.reason === 'denied') {
+            showStatusPill('通知權限已被拒，可於系統設定重新開啟', 2400, 'warn');
+          } else if (res.reason !== 'dismissed') {
+            showStatusPill('無法開啟通知，請確認網路連線後重試', 2000, 'warn');
+          }
+        }
+      } finally {
+        pushToggleBusy = false;
+        syncRolePushToggleUI();
+      }
+    }
+
     function selectRole(roleId) {
       if (roleId !== 'p1' && roleId !== 'p2') return;
-      const changed = state.activeRoleId !== roleId;
+      const prevRole = state.activeRoleId;
+      const changed = prevRole !== roleId;
       editingRoleId = null;
       state.activeRoleId = roleId;
       saveRoleForRoom(state.roomId, roleId);
@@ -11182,6 +11469,18 @@ function updateMobileSheetSummary() {
       if (changed) {
         renderSpotList();
         renderPreview({ skipCarouselSync: true });
+        syncRoomPushSubscriptionIfEnabled({
+          backendUrl: getActiveBackendUrl(),
+          roomId: state.roomId,
+          role: roleId,
+          previousRoomId: state.roomId,
+          previousRole: prevRole
+        });
+        clearAppBadgeAndUnread({
+          backendUrl: getActiveBackendUrl(),
+          roomId: state.roomId,
+          role: roleId
+        });
       }
     }
 
@@ -11438,14 +11737,19 @@ function updateMobileSheetSummary() {
       return isTripMemoryArchived(state.plannedDate) && !state.memoryEditUnlocked;
     }
 
+    function syncAppThemeColor(options) {
+      if (document.body.classList.contains('is-sorting-spots')) {
+        setAppThemeColor('sort-dim', options);
+        return;
+      }
+      setAppThemeColor(isMemoryReadOnly() ? 'memory' : 'default', options);
+    }
+
     function syncMemoryModeUI() {
       const archived = isTripMemoryArchived(state.plannedDate);
       const readOnly = archived && !state.memoryEditUnlocked;
       document.body.classList.toggle('is-memory-mode', readOnly);
-      const themeMeta = document.querySelector('meta[name="theme-color"]');
-      if (themeMeta) {
-        themeMeta.setAttribute('content', readOnly ? '#F3ECE1' : '#E9EDF2');
-      }
+      syncAppThemeColor({ immediate: true });
 
       const unlockWrap = document.getElementById('memoryUnlockWrap');
       const unlockBtn = document.getElementById('memoryUnlockBtn');
@@ -11688,6 +11992,16 @@ function updateMobileSheetSummary() {
       closeAllCustomDropdowns();
       renderAll();
       connectFirebaseBackground(cleanRoom, { shouldPromptRoleOnFirstLoad: !savedRole });
+      syncRoomPushSubscriptionIfEnabled({
+        backendUrl: getActiveBackendUrl(),
+        roomId: cleanRoom,
+        role: state.activeRoleId
+      });
+      clearAppBadgeAndUnread({
+        backendUrl: getActiveBackendUrl(),
+        roomId: cleanRoom,
+        role: state.activeRoleId
+      });
       if (!options || !options.silent) {
         showStatusPill(`已切換至行程 #${cleanRoom}`, 1450, 'ok');
       }
@@ -12265,6 +12579,8 @@ function updateMobileSheetSummary() {
         removeTray(true);
         listEl.classList.remove('rb-sort-mode', 'is-workbench-idle', 'is-workbench-scrollable');
         document.body.classList.remove('is-sorting-spots');
+        setWakeLockContext('sort-mode', false);
+        syncAppThemeColor();
         if (sc && sc.el) sc.el.style.overflowAnchor = '';
         session = null;
         workbenchOrigIds = null;
@@ -12457,6 +12773,8 @@ function updateMobileSheetSummary() {
           sc.el.style.overflowAnchor = 'none';
           document.body.classList.add('is-sorting-spots');
           listEl.classList.add('rb-sort-mode');
+          setWakeLockContext('sort-mode', true);
+          syncAppThemeColor();
         }
         rowEl.classList.add('lg-trough', 'rb-sort-trough');
 
@@ -12563,6 +12881,8 @@ function updateMobileSheetSummary() {
           listEl.classList.add('is-connectors-blooming');
           listEl.classList.remove('rb-sort-mode', 'is-workbench-idle', 'is-workbench-scrollable');
           document.body.classList.remove('is-sorting-spots');
+          setWakeLockContext('sort-mode', false);
+          syncAppThemeColor();
           removeTray(false);
           removeFloatLayer(true);
           setReorderLock(false);
@@ -14577,7 +14897,12 @@ function updateMobileSheetSummary() {
           foregroundResumeWatch = null;
           return;
         }
-        // 切回前景：若背景期間有暫存快照則先套用
+        // 切回前景：先清除桌面紅點與伺服器未讀數，若有暫存快照則套用
+        clearAppBadgeAndUnread({
+          backendUrl: getActiveBackendUrl(),
+          roomId: state.roomId,
+          role: state.activeRoleId
+        });
         if (pendingRemoteSync !== null && !isMotionBusy()) {
           const queued = pendingRemoteSync;
           pendingRemoteSync = null;
@@ -14898,6 +15223,7 @@ function updateMobileSheetSummary() {
       setPlannedDate,
       setQuickPlannedDate,
       setTravelMode,
+      shareCurrentRoomLink,
       shiftCalendarMonth,
       startInlineRoleRename,
       switchToRoom,
@@ -14907,6 +15233,7 @@ function updateMobileSheetSummary() {
       toggleMenuSpotCheck,
       toggleMenuSpotVote,
       toggleModalAdvancedAccordion,
+      togglePartnerPushNotification,
       togglePendingRouteStop,
       togglePreviewWeeklyHours,
       toggleRoleSwitcherPopover,

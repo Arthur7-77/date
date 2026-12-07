@@ -1,6 +1,6 @@
 // 極簡放行型 Service Worker（Zero-API-Overhead Pass-Through Shell SW）
 // 導覽頁採 Network-First（弱網 2.2s 快取保底），同源靜態殼層採 Stale-While-Revalidate，所有外部 API 100% 原生直通不干預
-const CACHE_NAME = 'date-map-shell-v79';
+const CACHE_NAME = 'date-map-shell-v82';
 const NAV_NETWORK_TIMEOUT_MS = 2200;
 
 const SHELL_ASSETS = [
@@ -121,4 +121,115 @@ self.addEventListener('fetch', (event) => {
       return cached || networkUpdate;
     })
   );
+});
+
+// ============================================================
+// 雙人即時推播接收（push）與點開直達（notificationclick）
+// ============================================================
+
+self.addEventListener('push', (event) => {
+  let data = {};
+  if (event && event.data) {
+    try {
+      data = event.data.json() || {};
+    } catch {
+      try {
+        data = { body: event.data.text() };
+      } catch {
+        data = {};
+      }
+    }
+  }
+
+  const roomId = String(data.roomId || '').trim().toUpperCase().replace(/[^A-Z0-9]/g, '');
+  const spotId = String(data.spotId || '').trim();
+  const title = String(data.title || '約會地圖').trim() || '約會地圖';
+  const body = String(data.body || '行程有新的更新').trim();
+  const tag = String(data.tag || (roomId ? `date-map-room-${roomId}` : 'date-map-update'));
+  const badgeCount = Math.max(1, Math.min(99, Number(data.badgeCount) || 1));
+
+  const params = new URLSearchParams();
+  if (roomId) params.set('room', roomId);
+  if (spotId) params.set('spot', spotId);
+  const qs = params.toString();
+  const targetUrl = `./${qs ? `?${qs}` : ''}`;
+
+  const tasks = [
+    self.registration.showNotification(title, {
+      body,
+      icon: './icons/icon-192.png',
+      badge: './icons/icon-192.png',
+      tag,
+      renotify: false,
+      data: { roomId, spotId, url: targetUrl }
+    })
+  ];
+
+  if (self.registration && typeof self.registration.setAppBadge === 'function') {
+    tasks.push(self.registration.setAppBadge(badgeCount).catch(() => {}));
+  } else if (typeof navigator !== 'undefined' && typeof navigator.setAppBadge === 'function') {
+    tasks.push(navigator.setAppBadge(badgeCount).catch(() => {}));
+  }
+
+  event.waitUntil(Promise.allSettled(tasks));
+});
+
+self.addEventListener('notificationclick', (event) => {
+  event.notification.close();
+
+  const payload = (event.notification && event.notification.data) || {};
+  const roomId = String(payload.roomId || '').trim().toUpperCase().replace(/[^A-Z0-9]/g, '');
+  const spotId = String(payload.spotId || '').trim();
+  const targetPath = typeof payload.url === 'string' && payload.url ? payload.url : './';
+  const targetFullUrl = new URL(targetPath, self.registration.scope).href;
+
+  event.waitUntil((async () => {
+    try {
+      if (self.registration && typeof self.registration.clearAppBadge === 'function') {
+        await self.registration.clearAppBadge();
+      } else if (typeof navigator !== 'undefined' && typeof navigator.clearAppBadge === 'function') {
+        await navigator.clearAppBadge();
+      }
+    } catch {}
+
+    const windowClients = await self.clients.matchAll({
+      type: 'window',
+      includeUncontrolled: true
+    });
+
+    const appClient = windowClients.find((client) => {
+      try {
+        return new URL(client.url).origin === self.location.origin;
+      } catch {
+        return false;
+      }
+    });
+
+    if (appClient) {
+      try {
+        await appClient.focus();
+      } catch {}
+      if (roomId || spotId) {
+        try {
+          appClient.postMessage({
+            type: 'DATE_MAP_PUSH_NAVIGATE',
+            roomId,
+            spotId
+          });
+          return;
+        } catch {}
+      }
+      if (typeof appClient.navigate === 'function') {
+        try {
+          await appClient.navigate(targetFullUrl);
+          return;
+        } catch {}
+      }
+      return;
+    }
+
+    if (typeof self.clients.openWindow === 'function') {
+      await self.clients.openWindow(targetFullUrl);
+    }
+  })());
 });

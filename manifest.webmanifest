@@ -41,6 +41,19 @@
           "type": "image/png"
         }
       ]
+    },
+    {
+      "name": "導航下一站",
+      "short_name": "導航下一站",
+      "description": "直接以本機預設地圖開啟目前行程第一站",
+      "url": "./?action=nav",
+      "icons": [
+        {
+          "src": "./icons/icon-192.png",
+          "sizes": "192x192",
+          "type": "image/png"
+        }
+      ]
     }
   ],
   "share_target": {
