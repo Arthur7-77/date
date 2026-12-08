@@ -8,3 +8,6 @@ worker/.dev.vars
 *.log
 .DS_Store
 Thumbs.db
+
+# Nested standalone repo (bilalgursen/liquid-glass reference copy, not deployed)
+liquid-glass/
