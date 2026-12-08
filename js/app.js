@@ -33,6 +33,7 @@ import {
   projectMomentum,
   SNAPPY_SPRING,
   playMicroMotion,
+  playLiquidPulse,
   runFlipTransition,
   setMotionBusy,
   isMotionBusy,
@@ -46,7 +47,10 @@ import {
 import {
   initLiquidGlassEngine,
   refreshShellGlass,
-  syncGlassTheme
+  syncGlassTheme,
+  animateSegmentedTabTo,
+  openGlassSelect,
+  closeGlassSelect
 } from './liquid-glass.js';
 
 import { createBottomSheetController } from './sheet.js';
@@ -956,6 +960,7 @@ function updateMobileSheetSummary() {
         deferLeafletBootForShare = true;
       }
       renderAll();
+      syncAppThemeUI({ animate: false });
       requestAnimationFrame(() => refreshShellGlass());
       // 外部叫起無本機房號時，先向 Firebase /appMeta/activeRoom 補齊預設房間，再連線或切換房間
       connectFirebaseBackground(room, {
@@ -2421,6 +2426,86 @@ function updateMobileSheetSummary() {
       return localNavProvider === 'apple' ? 'apple' : 'google';
     }
 
+    // 全站地圖與 Liquid Glass 外觀主題（預設深色模式，記住使用者偏好，絕不寫入 Firebase）
+    const APP_THEME_STORAGE_KEY = 'date_map_theme_v1';
+    let localAppTheme = safeGetStorage(APP_THEME_STORAGE_KEY) === 'light' ? 'light' : 'dark';
+
+    function getAppTheme() {
+      return localAppTheme === 'light' ? 'light' : 'dark';
+    }
+
+    function isDarkTheme() {
+      return getAppTheme() === 'dark';
+    }
+
+    const roleThemeSpring = createSpringDriver({
+      stiffness: SNAPPY_SPRING.stiffness,
+      damping: 40,
+      mass: 1,
+      maxVelocityPxPerSec: 2600,
+      settlePosEps: 0.25,
+      settleVelEps: 0.5,
+      motionToken: 'role-theme-slider'
+    });
+    let roleThemeThumbX = 0;
+    let roleThemeInitialized = false;
+
+    function syncRoleThemeSlider(animate, velocityHint) {
+      const track = document.getElementById('roleThemeTrack');
+      const thumb = document.getElementById('roleThemeSliderThumb');
+      if (!track || !thumb) return;
+      thumb.classList.add('is-visible');
+      const isLight = !isDarkTheme();
+      const activeBtn = track.querySelector(`[data-app-theme="${isLight ? 'light' : 'dark'}"]`);
+      roleThemeSpring.stop();
+      if (!activeBtn || !(activeBtn.offsetWidth > 0)) {
+        thumb.style.transform = isLight ? 'translate3d(100%, 0, 0)' : 'translate3d(0, 0, 0)';
+        return;
+      }
+      const immediate = !animate || !roleThemeInitialized;
+      animateSegmentedTabTo('roleThemeTrack', activeBtn, { immediate });
+      roleThemeThumbX = activeBtn.offsetLeft;
+      roleThemeInitialized = true;
+    }
+
+    function syncAppThemeUI(options) {
+      const opts = options || {};
+      const theme = getAppTheme();
+      const dark = theme === 'dark';
+      document.documentElement.dataset.theme = theme;
+      const hint = document.getElementById('roleThemeStatusHint');
+      if (hint) hint.textContent = dark ? '深色' : '淺色';
+      document.querySelectorAll('#roleThemeTrack [data-app-theme]').forEach((btn) => {
+        const active = btn.getAttribute('data-app-theme') === theme;
+        btn.classList.toggle('is-active', active);
+        btn.setAttribute('aria-pressed', active ? 'true' : 'false');
+      });
+      syncRoleThemeSlider(Boolean(opts.animate), opts.velocityHint || 0);
+    }
+
+    function setAppTheme(theme, options) {
+      if (theme !== 'dark' && theme !== 'light') return;
+      const opts = options || {};
+      const changed = localAppTheme !== theme;
+      localAppTheme = theme;
+      safeSetStorage(APP_THEME_STORAGE_KEY, theme);
+      const velocityHint = theme === 'light' ? 240 : -240;
+      syncAppThemeUI({ animate: true, velocityHint });
+      syncAppThemeColor({ immediate: true });
+      syncGlassTheme();
+      recreateInteractiveMapForTheme();
+      if (changed) {
+        triggerHaptic('selection', { syncGesture: true });
+        if (!opts.silent) {
+          showStatusPill(
+            theme === 'dark' ? '已切換深色液態玻璃' : '已切換淺色液態玻璃',
+            1500,
+            'ok'
+          );
+        }
+      }
+    }
+
     function openNavProviderPrompt(onChosenCallback) {
       pendingNavProviderCallback = typeof onChosenCallback === 'function' ? onChosenCallback : null;
       closeAllCustomDropdowns();
@@ -2501,79 +2586,29 @@ function updateMobileSheetSummary() {
       if (!track || !thumb) return;
       const opts = options || {};
       const chosen = hasChosenNavProvider();
+      roleNavSpring.stop();
       if (!chosen) {
-        roleNavSpring.stop();
-        thumb.classList.remove('is-visible', 'is-liquid-moving');
+        thumb.classList.remove('is-visible', 'is-liquid-moving', 'is-liquefying');
         delete thumb.dataset.moveDir;
-        thumb.style.transformOrigin = 'center center';
         roleNavInitialized = false;
         return;
       }
       thumb.classList.add('is-visible');
       const isApple = getNavProvider() === 'apple';
-      const travel = (track.clientWidth > 0 && thumb.offsetWidth > 0)
-        ? Math.max(0, track.clientWidth - thumb.offsetWidth - 6)
-        : 0;
-      if (travel <= 0) {
-        thumb.style.transformOrigin = 'center center';
+      const activeBtn = track.querySelector(`[data-role-nav-provider="${isApple ? 'apple' : 'google'}"]`);
+      if (!activeBtn || !(activeBtn.offsetWidth > 0)) {
         thumb.style.transform = isApple ? 'translate3d(100%, 0, 0)' : 'translate3d(0, 0, 0)';
         return;
       }
-      const targetX = isApple ? travel : 0;
-      if (animate && (!roleNavInitialized || opts.firstSelection) && !prefersReducedMotion()) {
-        roleNavSpring.stop();
-        roleNavThumbX = targetX;
-        thumb.style.transformOrigin = 'center center';
-        thumb.style.transform = `translate3d(${targetX.toFixed(2)}px, 0, 0) scale3d(1, 1, 1)`;
-        if (typeof thumb.animate === 'function') {
-          thumb.getAnimations().forEach((a) => a.cancel());
-          thumb.animate(
-            [
-              { transform: `translate3d(${targetX.toFixed(2)}px, 0, 0) scale3d(0.92, 0.92, 1)`, opacity: 0 },
-              { transform: `translate3d(${targetX.toFixed(2)}px, 0, 0) scale3d(1, 1, 1)`, opacity: 1 }
-            ],
-            { duration: 220, easing: 'cubic-bezier(0.22, 1, 0.36, 1)', fill: 'none' }
-          );
-        }
-      } else if (animate && roleNavInitialized && Math.abs(roleNavThumbX - targetX) > 0.5 && !prefersReducedMotion()) {
-        const fromX = roleNavThumbX;
-        const dir = targetX > fromX ? 1 : -1;
-        thumb.style.transformOrigin = dir > 0 ? 'left center' : 'right center';
-        thumb.classList.add('is-liquid-moving');
-        thumb.dataset.moveDir = dir > 0 ? 'right' : 'left';
-        roleNavSpring.start({
-          from: fromX,
-          to: targetX,
-          velocity: Number(velocityHint) || (dir * 220),
-          onHighFreq: (x, vel) => {
-            roleNavThumbX = x;
-            const velNorm = Math.min(1, Math.abs(Number(vel) || 0) / 1100);
-            const sx = 1 + 0.08 * velNorm;
-            const sy = 1 - 0.03 * velNorm;
-            thumb.style.transformOrigin = (vel || dir) >= 0 ? 'left center' : 'right center';
-            thumb.style.transform = `translate3d(${x.toFixed(2)}px, 0, 0) scale3d(${sx.toFixed(4)}, ${sy.toFixed(4)}, 1)`;
-            // 視覺已到位時提前收斂透鏡回白瓷，避免長彈簧阻尼尾巴造成延遲感
-            if (Math.abs(x - targetX) < 2.5 && Math.abs(Number(vel) || 0) < 90 && thumb.classList.contains('is-liquid-moving')) {
-              thumb.classList.remove('is-liquid-moving');
-              delete thumb.dataset.moveDir;
-            }
-          },
-          onSettle: () => {
-            roleNavThumbX = targetX;
-            thumb.classList.remove('is-liquid-moving');
-            delete thumb.dataset.moveDir;
-            thumb.style.transformOrigin = 'center center';
-            thumb.style.transform = `translate3d(${targetX.toFixed(2)}px, 0, 0) scale3d(1, 1, 1)`;
-          }
-        });
-      } else {
-        roleNavSpring.stop();
-        roleNavThumbX = targetX;
-        thumb.classList.remove('is-liquid-moving');
-        delete thumb.dataset.moveDir;
-        thumb.style.transformOrigin = 'center center';
-        thumb.style.transform = `translate3d(${targetX.toFixed(2)}px, 0, 0) scale3d(1, 1, 1)`;
+      const isFirst = Boolean(!roleNavInitialized || opts.firstSelection);
+      animateSegmentedTabTo('roleNavTrack', activeBtn, { immediate: !animate || isFirst });
+      if (animate && isFirst && !prefersReducedMotion() && typeof thumb.animate === 'function') {
+        thumb.animate(
+          [{ opacity: 0 }, { opacity: 1 }],
+          { duration: 180, easing: 'cubic-bezier(0.22, 1, 0.36, 1)', fill: 'none' }
+        );
       }
+      roleNavThumbX = activeBtn.offsetLeft;
       roleNavInitialized = true;
     }
 
@@ -5203,18 +5238,84 @@ function updateMobileSheetSummary() {
         return;
       }
       previewWeeklyDrawerOpen = !previewWeeklyDrawerOpen;
-      triggerHaptic('tick');
-      renderPreviewWeeklyDrawer(spot);
+      triggerHaptic('selection');
+      renderPreviewWeeklyDrawer(spot, { animate: true });
     }
 
-    function renderPreviewWeeklyDrawer(spot) {
+    function collectGlassSelectItems(key, rootEl) {
+      if (!rootEl) return [];
+      const items = [];
+      if (key === 'roleSwitcher') {
+        const heading = document.getElementById('roleSwitcherHeading');
+        if (heading) items.push({ el: heading, index: 0 });
+        const roleCards = Array.from(rootEl.querySelectorAll('#roleCardsGrid .rb-role-card'));
+        if (roleCards.length > 0) {
+          roleCards.forEach((card, i) => items.push({ el: card, index: 1 + i }));
+        } else {
+          const grid = document.getElementById('roleCardsGrid');
+          if (grid) items.push({ el: grid, index: 1 });
+        }
+        const navHeader = rootEl.querySelector('.rb-role-nav-tray > div:first-child');
+        const navTrack = document.getElementById('roleNavTrack');
+        if (navHeader) items.push({ el: navHeader, index: 3 });
+        if (navTrack) items.push({ el: navTrack, index: 3 });
+        const themeTray = rootEl.querySelector('.rb-role-theme-tray');
+        if (themeTray) items.push({ el: themeTray, index: 4 });
+        const pushTray = document.getElementById('rolePushTray');
+        if (pushTray && !pushTray.classList.contains('hidden')) {
+          items.push({ el: pushTray, index: 5 });
+        }
+      } else if (key === 'datePicker') {
+        const monthBar = rootEl.children[0];
+        const quickRow = rootEl.querySelector('.rb-date-quick-group');
+        const weekdayRow = rootEl.children[2];
+        const grid = document.getElementById('calendarDaysGrid');
+        if (monthBar) items.push({ el: monthBar, index: 0 });
+        if (quickRow) items.push({ el: quickRow, index: 1 });
+        if (weekdayRow) items.push({ el: weekdayRow, index: 2 });
+        let nextIdx = 3;
+        if (grid) {
+          Array.from(grid.children).forEach((cell, i) => {
+            const rowIdx = 3 + Math.floor(i / 7);
+            items.push({ el: cell, index: rowIdx });
+            if (rowIdx + 1 > nextIdx) nextIdx = rowIdx + 1;
+          });
+        }
+        const legendRow = document.getElementById('calendarLegendRow');
+        if (legendRow && !legendRow.classList.contains('hidden')) {
+          items.push({ el: legendRow, index: nextIdx });
+        }
+      } else if (key === 'weeklyHours') {
+        const headerRow = rootEl.children[0];
+        if (headerRow) items.push({ el: headerRow, index: 0 });
+        const rowsGrid = rootEl.children[1];
+        if (rowsGrid) {
+          Array.from(rowsGrid.children).forEach((row, i) => {
+            items.push({ el: row, index: 1 + i });
+          });
+        }
+      }
+      return items;
+    }
+
+    function renderPreviewWeeklyDrawer(spot, opts = {}) {
+      const animate = Boolean(opts.animate);
       const drawer = document.getElementById('previewWeeklyHoursDrawer');
       const inner = document.getElementById('previewWeeklyHoursInner') || drawer;
+      const hoursBtn = document.getElementById('previewOpeningHours');
       if (!drawer || !inner) return;
       const hasWeekly = spot && spot.weeklyHours && hasWeeklyHoursData(spot.weeklyHours);
-      if (!previewWeeklyDrawerOpen || !hasWeekly) {
+      const isOpen = Boolean(previewWeeklyDrawerOpen && hasWeekly);
+      if (hoursBtn) {
+        hoursBtn.setAttribute('aria-expanded', isOpen ? 'true' : 'false');
+        hoursBtn.setAttribute('aria-controls', 'previewWeeklyHoursDrawer');
+      }
+      if (!isOpen) {
         drawer.classList.remove('is-open');
-        drawer.setAttribute('aria-hidden', 'true');
+        closeGlassSelect(drawer, {
+          instant: !animate || lastInputWasKey,
+          onClosed: () => drawer.setAttribute('aria-hidden', 'true')
+        });
         return;
       }
       inner.innerHTML = `
@@ -5228,6 +5329,15 @@ function updateMobileSheetSummary() {
       `;
       drawer.setAttribute('aria-hidden', 'false');
       drawer.classList.add('is-open');
+      openGlassSelect(drawer, {
+        originEl: hoursBtn || drawer,
+        swayEl: hoursBtn || drawer,
+        surfaceEl: inner,
+        mode: 'drawer',
+        baseRadius: 12,
+        items: collectGlassSelectItems('weeklyHours', inner),
+        instant: !animate || lastInputWasKey
+      });
     }
 
     function applyScheduleResultToModal(scheduleResult, forceOverwrite) {
@@ -6055,6 +6165,7 @@ function updateMobileSheetSummary() {
       renderAll();
       saveState();
       triggerHaptic('confirm');
+      playLiquidPulse(document.getElementById('mobileOptimizeRouteBtn'));
       startUndoOptimizeWindow(prevOrderIds, { durationMs: UNDO_OPTIMIZE_DURATION_MS, message: undoMsg });
       setTimeout(() => fitAllMapMarkers(), 150);
     }
@@ -7854,6 +7965,7 @@ function updateMobileSheetSummary() {
           saveState();
           triggerHaptic('confirm');
           closeSpotModal();
+          playLiquidPulse(document.getElementById('mobilePrimaryAddSpotBtn'));
           schedulePostModalRender({
             toastMessage: `已新增「${finalName}」至第 ${insertIdx + 1} 站`,
             scrollToSpotId: newSpot.id
@@ -9180,7 +9292,7 @@ function updateMobileSheetSummary() {
         const dayHours = getSpotHoursForPlannedDate(spot);
         const formattedHours = formatSpotHoursDisplay(dayHours);
         const caretSvg = hasWeekly
-          ? lucideIcon(previewWeeklyDrawerOpen ? 'chevron-up' : 'chevron-down', 'w-3 h-3 shrink-0 opacity-75')
+          ? lucideIcon('chevron-down', 'rb-caret w-3 h-3 shrink-0 opacity-75')
           : '';
         if (dayHours) {
           const isMiddayBreak = !formattedHours.isClosed && (String(formattedHours.text || '').match(/\d{1,2}:\d{2}\s*[-–—~～]\s*\d{1,2}:\d{2}/g) || []).length >= 2;
@@ -9201,6 +9313,8 @@ function updateMobileSheetSummary() {
           hoursEl.innerHTML = `${lucideIcon('clock', 'w-3.5 h-3.5 shrink-0 text-[var(--ink-l3)]')}<span class="rb-hours-text-fade">未提供時段</span>`;
           hoursEl.className = 'rb-btn rb-btn-secondary px-2.5 py-1 rounded-full text-[var(--ink-l3)] text-xs font-medium cursor-pointer text-left inline-flex items-center gap-1 min-w-0 max-w-full whitespace-nowrap';
         }
+        hoursEl.setAttribute('aria-expanded', previewWeeklyDrawerOpen && hasWeekly ? 'true' : 'false');
+        hoursEl.setAttribute('aria-controls', 'previewWeeklyHoursDrawer');
       }
 
       renderPreviewWeeklyDrawer(spot);
@@ -9302,6 +9416,7 @@ function updateMobileSheetSummary() {
     let gmapInfoWindowCtor = null;
     let gmapPolylineCtor = null;
     let gmapRenderingType = null;
+    let gmapColorScheme = null;
     let gmapAdvancedMarkerCtor = null;
     let gmapInstance = null;
     let gmapMarkers = [];
@@ -9309,6 +9424,7 @@ function updateMobileSheetSummary() {
     let gmapInfoWindow = null;
 
     let mapInstance = null;
+    let leafletTileLayer = null;
     let mapMarkerLayer = null;
     let mapRouteLine = null;
     let lastFocusedSpotId = null;
@@ -9428,9 +9544,10 @@ function updateMobileSheetSummary() {
           region: 'TW'
         });
 
-        const [mapsLib, markerLib] = await Promise.all([
+        const [mapsLib, markerLib, coreLib] = await Promise.all([
           window.google.maps.importLibrary('maps'),
-          window.google.maps.importLibrary('marker')
+          window.google.maps.importLibrary('marker'),
+          window.google.maps.importLibrary('core').catch(() => null)
         ]);
 
         if (gmapApiLoadTimer) {
@@ -9443,6 +9560,7 @@ function updateMobileSheetSummary() {
         gmapInfoWindowCtor = (mapsLib && mapsLib.InfoWindow) || (window.google.maps && window.google.maps.InfoWindow) || null;
         gmapPolylineCtor = (mapsLib && mapsLib.Polyline) || (window.google.maps && window.google.maps.Polyline) || null;
         gmapRenderingType = (mapsLib && mapsLib.RenderingType) || (window.google.maps && window.google.maps.RenderingType) || null;
+        gmapColorScheme = (coreLib && coreLib.ColorScheme) || (window.google.maps && window.google.maps.ColorScheme) || null;
         gmapAdvancedMarkerCtor = (markerLib && markerLib.AdvancedMarkerElement)
           || (window.google.maps && window.google.maps.marker && window.google.maps.marker.AdvancedMarkerElement)
           || null;
@@ -9474,10 +9592,13 @@ function updateMobileSheetSummary() {
           mapRouteLine = null;
         }
         container.replaceChildren();
+        const dark = isDarkTheme();
         const mapOptions = {
           center: { lat: 25.0330, lng: 121.5654 },
           zoom: 12,
           mapId: MAP_ID,
+          colorScheme: dark ? (gmapColorScheme?.DARK || 'DARK') : (gmapColorScheme?.LIGHT || 'LIGHT'),
+          backgroundColor: dark ? '#0B1120' : '#E9EDF2',
           gestureHandling: 'greedy',
           clickableIcons: false,
           disableDefaultUI: true,
@@ -9563,6 +9684,54 @@ function updateMobileSheetSummary() {
       return leafletLoadPromise;
     }
 
+    function createLeafletTileLayer(dark) {
+      if (dark) {
+        return L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png', {
+          subdomains: 'abcd',
+          maxZoom: 20,
+          keepBuffer: 4,
+          updateWhenIdle: true,
+          attribution: '&copy; CARTO &copy; OpenStreetMap'
+        });
+      }
+      return L.tileLayer('https://mt{s}.google.com/vt/lyrs=m&hl=zh-TW&gl=TW&scale=2&x={x}&y={y}&z={z}', {
+        subdomains: ['0', '1', '2', '3'],
+        maxZoom: 19,
+        keepBuffer: 4,
+        updateWhenIdle: true,
+        attribution: '&copy; Google Maps'
+      });
+    }
+
+    function recreateInteractiveMapForTheme() {
+      const dark = isDarkTheme();
+      if (activeMapEngine === 'google' && gmapInstance) {
+        let prevCenter = null;
+        let prevZoom = null;
+        try {
+          prevCenter = typeof gmapInstance.getCenter === 'function' ? gmapInstance.getCenter() : null;
+          prevZoom = typeof gmapInstance.getZoom === 'function' ? gmapInstance.getZoom() : null;
+        } catch {}
+        clearGoogleMapOverlays();
+        gmapInstance = null;
+        lastGmapPathSig = '';
+        lastFocusedSpotId = null;
+        const map = ensureGoogleMap();
+        if (map) {
+          if (prevCenter && typeof map.setCenter === 'function') map.setCenter(prevCenter);
+          if (typeof prevZoom === 'number' && typeof map.setZoom === 'function') map.setZoom(prevZoom);
+          renderGoogleInteractiveMap();
+        }
+        return;
+      }
+      if (mapInstance && typeof L !== 'undefined') {
+        if (leafletTileLayer && typeof mapInstance.removeLayer === 'function') {
+          try { mapInstance.removeLayer(leafletTileLayer); } catch {}
+        }
+        leafletTileLayer = createLeafletTileLayer(dark).addTo(mapInstance);
+      }
+    }
+
     function ensureLeafletMap() {
       const container = document.getElementById('interactiveMap');
       if (!container) return null;
@@ -9583,13 +9752,7 @@ function updateMobileSheetSummary() {
           wheelPxPerZoomLevel: 90
         }).setView([25.0330, 121.5654], 12);
 
-        L.tileLayer('https://mt{s}.google.com/vt/lyrs=m&hl=zh-TW&gl=TW&scale=2&x={x}&y={y}&z={z}', {
-          subdomains: ['0', '1', '2', '3'],
-          maxZoom: 19,
-          keepBuffer: 4,
-          updateWhenIdle: true,
-          attribution: '&copy; Google Maps'
-        }).addTo(mapInstance);
+        leafletTileLayer = createLeafletTileLayer(isDarkTheme()).addTo(mapInstance);
 
         mapMarkerLayer = L.layerGroup().addTo(mapInstance);
         mapInstance.on('click', () => {
@@ -9895,8 +10058,8 @@ function updateMobileSheetSummary() {
             icons: [{
               icon: {
                 path: 'M 0,-1 0,1',
-                strokeColor: '#E04858',
-                strokeOpacity: 0.88,
+                strokeColor: isDarkTheme() ? '#FF5C77' : '#E04858',
+                strokeOpacity: isDarkTheme() ? 0.94 : 0.88,
                 strokeWeight: 3.5,
                 scale: 3.2
               },
@@ -11101,8 +11264,10 @@ function updateMobileSheetSummary() {
 
       if (res.outcome === 'shared') {
         triggerHaptic('tick');
+        playLiquidPulse(document.getElementById('shareRoomLinkBtn'), { holdSec: 0.14, maxGrowPx: 4 });
       } else if (res.outcome === 'copied') {
         triggerHaptic('tick');
+        playLiquidPulse(document.getElementById('shareRoomLinkBtn'), { holdSec: 0.14, maxGrowPx: 4 });
         showStatusPill('已複製共編連結', 1650, 'ok');
       } else if (res.outcome === 'failed') {
         showStatusPill('無法自動複製連結，請手動複製網址', 2200, 'warn');
@@ -11391,7 +11556,10 @@ function updateMobileSheetSummary() {
       editingRoleId = null;
       renderRoleSwitcherPopover(Boolean(isOnboarding));
       openCustomDropdown('roleSwitcher');
-      requestAnimationFrame(() => syncRoleNavSlider(false));
+      requestAnimationFrame(() => {
+        syncRoleNavSlider(false);
+        syncRoleThemeSlider(false);
+      });
     }
 
     function toggleRoleSwitcherPopover() {
@@ -11404,7 +11572,12 @@ function updateMobileSheetSummary() {
         editingRoleId = null;
       }
       toggleCustomDropdown('roleSwitcher');
-      if (willOpen) requestAnimationFrame(() => syncRoleNavSlider(false));
+      if (willOpen) {
+        requestAnimationFrame(() => {
+          syncRoleNavSlider(false);
+          syncRoleThemeSlider(false);
+        });
+      }
     }
 
     function syncRolePushToggleUI() {
@@ -11831,11 +12004,13 @@ function updateMobileSheetSummary() {
     }
 
     function syncAppThemeColor(options) {
+      const dark = isDarkTheme();
       if (document.body.classList.contains('is-sorting-spots')) {
-        setAppThemeColor('sort-dim', options);
+        setAppThemeColor(dark ? 'dark-sort-dim' : 'sort-dim', options);
         return;
       }
-      setAppThemeColor(isMemoryReadOnly() ? 'memory' : 'default', options);
+      const mem = isMemoryReadOnly();
+      setAppThemeColor(dark ? (mem ? 'dark-memory' : 'dark') : (mem ? 'memory' : 'default'), options);
     }
 
     function syncMemoryModeUI() {
@@ -13513,6 +13688,18 @@ function updateMobileSheetSummary() {
       setPlannedDate(dateStr);
     }
 
+    let lastInputWasKey = false;
+    if (typeof document !== 'undefined') {
+      document.addEventListener('keydown', (ev) => {
+        if (ev.key === 'Enter' || ev.key === ' ' || ev.key === 'Escape' || ev.key.startsWith('Arrow')) {
+          lastInputWasKey = true;
+        }
+      }, true);
+      document.addEventListener('pointerdown', () => {
+        lastInputWasKey = false;
+      }, true);
+    }
+
     function syncHeaderDropdownElevation() {
       const header = document.getElementById('appHeader');
       const backdrop = document.getElementById('headerPopoverBackdrop');
@@ -13524,20 +13711,55 @@ function updateMobileSheetSummary() {
       if (backdrop) backdrop.classList.toggle('is-visible', hasOpen);
     }
 
+    let sheetDetentBeforePopover = null;
+    const GLASS_SELECT_DROPDOWNS = new Set(['roleSwitcher', 'datePicker']);
+
     function closeAllCustomDropdowns(exceptKey) {
       Object.entries(CUSTOM_DROPDOWNS).forEach(([key, ids]) => {
         if (key === exceptKey) return;
         const btn = document.getElementById(ids.btn);
         const menu = document.getElementById(ids.menu);
+        const wasOpen = Boolean(menu && menu.classList.contains('is-open'));
         if (btn) btn.setAttribute('aria-expanded', 'false');
-        if (menu) {
-          menu.classList.remove('is-open');
-          menu.style.transform = '';
-          refreshShellGlass(menu);
+        if (GLASS_SELECT_DROPDOWNS.has(key)) {
+          if (menu) {
+            delete menu.dataset.lgInstant;
+            menu.classList.remove('is-open');
+            if (wasOpen) {
+              closeGlassSelect(menu, { instant: lastInputWasKey });
+            } else {
+              refreshShellGlass(menu);
+            }
+          }
+        } else {
+          if (menu) {
+            if (lastInputWasKey) menu.dataset.lgInstant = '1';
+            else delete menu.dataset.lgInstant;
+            menu.classList.remove('is-open');
+            menu.style.transform = '';
+            refreshShellGlass(menu);
+            if (lastInputWasKey) {
+              requestAnimationFrame(() => delete menu.dataset.lgInstant);
+            }
+          }
+          if (wasOpen && !exceptKey && btn && !lastInputWasKey) {
+            setTimeout(() => playLiquidPulse(btn, { holdSec: 0.14, maxGrowPx: 4 }), 110);
+          }
         }
       });
       if (exceptKey !== 'roleSwitcher') {
         editingRoleId = null;
+      }
+      if (!exceptKey && sheetDetentBeforePopover) {
+        const restoreDetent = sheetDetentBeforePopover;
+        sheetDetentBeforePopover = null;
+        if (isMobileSheetViewport()) {
+          setTimeout(() => {
+            if (!document.querySelector('#headerPopoverPortal .rb-header-popover.is-open')) {
+              setMobileSheetDetent(restoreDetent, { recenterMap: false });
+            }
+          }, 120);
+        }
       }
       syncHeaderDropdownElevation();
     }
@@ -13548,6 +13770,13 @@ function updateMobileSheetSummary() {
       const btn = document.getElementById(cfg.btn);
       const menu = document.getElementById(cfg.menu);
       if (!btn || !menu) return;
+      if (isMobileSheetViewport() && sheetDetentBeforePopover === null) {
+        const curDetent = getMobileSheetDetent();
+        if (curDetent === 'half' || curDetent === 'full') {
+          sheetDetentBeforePopover = curDetent;
+          setMobileSheetDetent('peek', { recenterMap: false });
+        }
+      }
       closeAllCustomDropdowns(key);
       const headerEl = document.getElementById('appHeader');
       const headerRect = headerEl ? headerEl.getBoundingClientRect() : null;
@@ -13555,13 +13784,43 @@ function updateMobileSheetSummary() {
       const menuW = Math.min(Math.max(240, window.innerWidth - 24), 388);
       const menuLeft = (window.innerWidth - menuW) / 2;
       const originX = Math.round(Math.max(18, Math.min(menuW - 18, (btnRect.left + btnRect.width / 2) - menuLeft)));
-      menu.style.transformOrigin = `${originX}px top`;
       menu.style.top = `${Math.round((headerRect && headerRect.bottom > 0 ? headerRect.bottom : 72) + 8)}px`;
       btn.setAttribute('aria-expanded', 'true');
-      menu.style.transform = '';
-      menu.classList.add('is-open');
+
+      if (GLASS_SELECT_DROPDOWNS.has(key)) {
+        menu.style.transformOrigin = '50% 50%';
+        delete menu.dataset.lgInstant;
+        menu.classList.add('is-open');
+        const swayEl = key === 'datePicker' ? (document.getElementById('headerDateModule') || btn) : btn;
+        openGlassSelect(menu, {
+          originEl: btn,
+          swayEl,
+          mode: 'popover',
+          baseRadius: 24,
+          items: collectGlassSelectItems(key, menu),
+          instant: lastInputWasKey,
+          onOpened: key === 'roleSwitcher'
+            ? () => {
+                syncRoleNavSlider(false);
+                syncRoleThemeSlider(false);
+              }
+            : undefined
+        });
+      } else {
+        menu.style.transformOrigin = `${originX}px top`;
+        menu.style.transform = '';
+        if (lastInputWasKey) {
+          menu.dataset.lgInstant = '1';
+          menu.classList.add('is-open');
+          requestAnimationFrame(() => delete menu.dataset.lgInstant);
+        } else {
+          delete menu.dataset.lgInstant;
+          menu.classList.add('is-open');
+        }
+      }
       triggerHaptic('light');
       syncHeaderDropdownElevation();
+      refreshShellGlass(menu);
       requestAnimationFrame(() => refreshShellGlass(menu));
     }
 
@@ -13619,7 +13878,10 @@ function updateMobileSheetSummary() {
       document.addEventListener('keydown', handleModalFocusTrapKeydown);
       syncModalDepthState();
       const panelEl = modal.querySelector('.rb-modal-panel');
-      if (panelEl) requestAnimationFrame(() => refreshShellGlass(panelEl));
+      if (panelEl) {
+        refreshShellGlass(panelEl);
+        requestAnimationFrame(() => refreshShellGlass(panelEl));
+      }
     }
 
     function closeUnifiedModal(modal) {
@@ -13650,7 +13912,13 @@ function updateMobileSheetSummary() {
       const container = document.getElementById(containerId);
       const indicator = document.getElementById(indicatorId);
       if (!container || !indicator || !activeBtn) return;
+      if (activeBtn.offsetWidth > 0 && animateSegmentedTabTo(containerId, activeBtn)) {
+        return;
+      }
       requestAnimationFrame(() => {
+        if (animateSegmentedTabTo(containerId, activeBtn)) {
+          return;
+        }
         const w = activeBtn.offsetWidth;
         const left = activeBtn.offsetLeft;
         if (w > 0) {
@@ -13662,41 +13930,17 @@ function updateMobileSheetSummary() {
           indicator.style.width = `${w}px`;
           indicator.style.transform = `translate3d(${left}px, 0, 0)`;
           indicator.style.opacity = '1';
-          // Liquid Glass 動靜分離：滑動約 260ms 期間切換為純 GPU 清澈折射透鏡層，靜止自動柔和退回拋光白瓷
           if (moved) {
             const oldTimer = segmentedLiquidTimers.get(indicator);
             if (oldTimer) clearTimeout(oldTimer);
             indicator.dataset.moveDir = deltaX > 0 ? 'right' : 'left';
             indicator.classList.add('is-liquid-moving');
-            if (containerId === 'travelModeSegmented' || containerId === 'mobileTravelModeSegmented') {
-              const lens = indicator.querySelector('.rb-lens-glass') || indicator;
-              if (lens && typeof lens.animate === 'function' && !prefersReducedMotion()) {
-                const distNorm = Math.min(1, Math.max(0.65, Math.abs(deltaX) / Math.max(56, w)));
-                const sx = Math.min(1.08, 1 + 0.075 * distNorm);
-                const sy = Math.max(0.96, 1 - 0.038 * distNorm);
-                lens.style.transformOrigin = deltaX > 0 ? 'right center' : 'left center';
-                if (typeof lens.getAnimations === 'function') {
-                  lens.getAnimations().forEach((a) => a.cancel());
-                }
-                const anim = lens.animate(
-                  [
-                    { transform: 'scale3d(1, 1, 1)', offset: 0 },
-                    { transform: `scale3d(${sx.toFixed(3)}, ${sy.toFixed(3)}, 1)`, offset: 0.34 },
-                    { transform: 'scale3d(0.992, 1.008, 1)', offset: 0.74 },
-                    { transform: 'scale3d(1, 1, 1)', offset: 1 }
-                  ],
-                  { duration: 260, easing: 'cubic-bezier(0.22, 1, 0.36, 1)', fill: 'none' }
-                );
-                anim.onfinish = () => { lens.style.transformOrigin = 'center center'; };
-              }
-            } else {
-              playMicroMotion('lens', indicator);
-            }
+            playMicroMotion('lens', indicator);
             const t = setTimeout(() => {
               indicator.classList.remove('is-liquid-moving');
               delete indicator.dataset.moveDir;
               segmentedLiquidTimers.delete(indicator);
-            }, 260);
+            }, 380);
             segmentedLiquidTimers.set(indicator, t);
           }
         }
@@ -13763,7 +14007,7 @@ function updateMobileSheetSummary() {
     function applyIslandMorphFrame(rawP, isRetracting) {
       const el = document.getElementById('statusMicroPill');
       if (!el) return;
-      const p = Math.max(0, Math.min(1.08, Number(rawP) || 0));
+      const p = Math.max(0, Math.min(1.12, Number(rawP) || 0));
       islandOpenP = p;
       const isDI = document.documentElement.classList.contains('is-dynamic-island');
       if (isDI) {
@@ -13772,14 +14016,18 @@ function updateMobileSheetSummary() {
         el.style.opacity = Math.max(0, Math.min(1, p * 1.35)).toFixed(3);
         return;
       }
-      const startY = isRetracting ? -16 : -18;
-      const startSx = isRetracting ? 0.32 : 0.28;
-      const startSy = isRetracting ? 0.70 : 0.65;
+      if (isRetracting) {
+        const sc = 1 + 0.03 * (1 - Math.min(1, p));
+        el.style.transform = `translate3d(-50%, 0px, 0) scale(${sc.toFixed(4)})`;
+        el.style.opacity = Math.max(0, Math.min(1, p)).toFixed(3);
+        return;
+      }
+      const startY = -8;
+      const startS = 0.80;
       const ty = startY * (1 - Math.min(1, p));
-      const sx = startSx + (1 - startSx) * p;
-      const sy = startSy + (1 - startSy) * p;
+      const sc = startS + (1 - startS) * p;
       const op = Math.max(0, Math.min(1, p * 1.45));
-      el.style.transform = `translate3d(-50%, ${ty.toFixed(2)}px, 0) scale3d(${sx.toFixed(4)}, ${sy.toFixed(4)}, 1)`;
+      el.style.transform = `translate3d(-50%, ${ty.toFixed(2)}px, 0) scale(${sc.toFixed(4)})`;
       el.style.opacity = op.toFixed(3);
     }
 
@@ -13815,9 +14063,32 @@ function updateMobileSheetSummary() {
       islandSpring.stop();
 
       if (immediate || prefersReducedMotion()) {
+        if (typeof el.getAnimations === 'function') el.getAnimations().forEach((a) => a.cancel());
         el.classList.remove('is-visible');
         applyIslandMorphFrame(0, true);
         refreshShellGlass(el);
+        return;
+      }
+      const isDI = document.documentElement.classList.contains('is-dynamic-island');
+      if (!isDI && typeof el.animate === 'function') {
+        const finishHide = () => {
+          if (islandIsVisible) return;
+          el.classList.remove('is-visible');
+          applyIslandMorphFrame(0, true);
+          refreshShellGlass(el);
+        };
+        el.getAnimations().forEach((a) => a.cancel());
+        const exitAnim = el.animate(
+          [
+            { transform: el.style.transform || 'translate3d(-50%, 0px, 0) scale(1)', opacity: Number(el.style.opacity || 1) },
+            { transform: 'translate3d(-50%, 0px, 0) scale(1.03)', opacity: 0 }
+          ],
+          { duration: 150, easing: 'ease-out', fill: 'forwards' }
+        );
+        exitAnim.onfinish = () => {
+          exitAnim.cancel();
+          finishHide();
+        };
         return;
       }
       islandSpring.start({
@@ -13951,13 +14222,14 @@ function updateMobileSheetSummary() {
         islandSpring.stop();
         applyIslandMorphFrame(1, false);
       } else {
-        // 誕生（Seed -> Pill）：VRR Spring stiffness:420, damping:28 微幅過衝張開
+        if (typeof el.getAnimations === 'function') el.getAnimations().forEach((a) => a.cancel());
+        // 誕生（GlassToast ARRIVE）：omega=16, zeta=0.6 彈簧張開
         islandSpring.start({
           from: 0,
           to: 1,
-          velocity: 0.6,
-          stiffness: 420,
-          damping: 28,
+          velocity: 0.5,
+          stiffness: 256,
+          damping: 19.2,
           onHighFreq: (val) => applyIslandMorphFrame(val, false),
           onSettle: () => applyIslandMorphFrame(1, false)
         });
@@ -14923,6 +15195,7 @@ function updateMobileSheetSummary() {
           }
         },
         onBeforeSheetDragStart() {
+          sheetDetentBeforePopover = null;
           closeAllCustomDropdowns();
           closeSpotActionMenu();
           if (typeof window.finishSortExitAnimations === 'function') {
@@ -14953,6 +15226,7 @@ function updateMobileSheetSummary() {
           }
         },
         onPaneChanged(pane) {
+          sheetDetentBeforePopover = null;
           closeAllCustomDropdowns();
           closeSpotActionMenu();
           updateMobileSheetSummary();
@@ -15321,6 +15595,7 @@ function updateMobileSheetSummary() {
       selectResolveCandidate,
       selectRole,
       selectSpot,
+      setAppTheme,
       setMobileExpandedPane,
       setMobileSheetDetent,
       setMobileTab,

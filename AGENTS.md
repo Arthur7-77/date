@@ -29,23 +29,14 @@
 ## 2. Liquid Glass 動態光學、設計北極星與招牌動效規範
 - **品味與克制**：高頻控制項零無意義裝飾（禁無限循環抖動、無觸發自我表演掃光、強制重排、重複雙段回彈）；一般 UI 轉場 `<= 300ms`（進場柔順 `200–260ms`、退場乾脆 `140–180ms`，退出永遠快於進入）；彈窗／氣泡一律以觸發鈕位置動態計算 `transform-origin`；巢狀圓角嚴守同心幾何（`R_inner ≈ R_outer - padding`）；單一畫面僅 **1 個焦點主角** 演繹最豐富的液態光影，其餘元素保持安靜。
 - **文案語域與雙人體驗紅線**：全站鎖定俐落 iOS 原生工具語域，禁用交友軟體／言情直白詞彙（如「默契達成」「小紙條」「浪漫步行」「甜蜜」等），亦禁以動態島 `#statusMicroPill` 播送無操作價值的祝賀 Toast；任何新增雙人細節須通過「拿掉愛心與裝飾後是否依然提升兩人協作效率」測試，否則不予加入。
+- **雙主題與視覺預設（`date_map_theme_v1`）**：全站以**深色夜幕清透 Liquid Glass（`html[data-theme="dark"]`）**為預設，於 `#roleSwitcherPopover` 內建「深色｜淺色」即時切換並同步重建 Google Vector Map（`colorScheme: 'DARK' | 'LIGHT'`）與 Carto 圖磚；兩主題皆完整支援回憶模式（`body.is-memory-mode`）與無障礙實色降級。
 
-### 2.1 Liquid Glass 動態光學鐵律（深度提煉自 `liquidglassdesign.com/video` 75+ 動態實證）
-1. **七大動態互動原型分層**：涵蓋「① 即時光學折射與 Live DOM / Shader（`WebGL2 Optical Study`、`Dynamo Caffeina`、`html-in-canvas`）」「② 微控制項觸碰液化與狀態翻轉（`Liquid Glass Switch`、`Buttons Hover Effect`、`Dark ⇆ Light Toggle`、`Voice AI`）」「③ 工具列／側邊欄／彈窗空間展開與形變合併（`Camera Toolbar`、`Sidebar UI`、`Modal Window`）」「④ 環境響應式播放器／鬧鐘／小工具（`RISE Bloom Alarm`、`Music Player`、`Flight Widgets`）」「⑤ 高對比金融卡與 Bento 敘事浮動」「⑥ 3D 空間視差與 AR HUD」「⑦ 純光學母題（`Caustics` 焦散、`Iridescent bubble` 薄膜虹彩、內液晃動）」。商用 UI 一律取前四類之克制光學物理，焦散與虹彩僅作首屏或專屬狀態的極克制點綴。
-2. **中央安定、邊緣折射（Bezel-Only Refraction & Live DOM）**：
-   - 如 `Dynamo Caffeina` 原則與 4 象限對稱 SDF 模型：以 `erf(innerSdf * falloff)` 確保**平坦中央區恆定 1:1 清晰與低模糊**（文字絕不游動失焦），僅在弧形倒角邊緣（Bezel）搭配彎月面液唇曲線（`6.75 * s² * (1 - s)`）折彎背景直線與照片。
-   - **真 DOM 不可妥協**：任何折射與光學動態皆須保留原生可選取文字、可點擊連結與鍵盤焦點（`text stays selectable, links stay clickable, motion is real`），**嚴禁將 UI 文字烤成靜態截圖或假紋理**。
-3. **方向性鏡面高光流動與淺底暗緣（Directional Specular, `sheenDark` & Pointer Light）**：
-   - 以單一主環境光方向（頂部／左上柔光）建立非對稱 Rim Light，禁止四邊均勻死白描邊；在本專案淺珍珠白／明亮地圖底面上，須同步搭配**乘算暗緣（`sheenDark`）與 iOS 27 外圍較深髮絲線**，防止白邊沒入亮背景。
-   - 高光流動由三類訊號驅動：① **指標／觸控跟隨與由內亮起**（精準指標 Hover 時邊緣光帶隨游標柔和滑移；按壓瞬間自接觸點向內亮起擴散）、② **底層內容明暗耦合**（清單／照片滑過浮動列底下時柔和過渡反光與底色）、③ **主動手勢微視差超前**（拖曳或高速甩動時高光帶微超前位移放大厚度感；不採用 iOS 27 已退場的陀螺儀常態晃動）。
-4. **觸碰四階段連續物理狀態機**：
-   - **靜止態（Quiet Rest）**：低干擾、邊界克制，標準開關與滑塊維持清晰實白底（`tintOpacity: 1` ＋ `restShadowOpacity`）不搶戲。
-   - **接觸液化態（Touch-Down & Liquefy）**：指尖落下 0ms 響應，控制項呈現輕量張力回饋或局部浮起液化（如 Switch／Segmented 圓鈕按住瞬間膨脹放大超軌高，以連續 `tintOpacity (1 → 0)` 與陰影交叉淡接化為清澈放大折射透鏡並由內微亮）。
-   - **表面張力與速度分級態（Surface Tension & Velocity Stretch）**：慢速拖曳保持剛性圓角與精準 1:1 跟手；按壓張力加上高速橫甩速度（`hold + speed^0.75` 雙驅動）觸發面積守恆微幅拉伸，越界時採封頂三次橡皮筋阻力（`limit * t * (3 + t * (t - 3))`），相鄰玻璃靠近時呈現磁吸融合預兆。
-   - **黏滯彈簧收斂態（Viscous Spring Settle）**：放手繼承初速並以臨界阻尼或極微欠阻尼彈簧迅速收斂回飽滿圓角與靜止實底，**絕無塑膠感多段果凍餘震**。
-5. **空間連貫形變（Spatial Continuity & Morphing）**：
-   - 元件從哪裡來就從哪裡長出來：按鈕原地展開為選單／氣泡（動態 `transform-origin`、SwiftUI `GlassEffectContainer` ＋ `glassEffectID` `.matchedGeometry`、Web 單軌 `clip-path`／`liquid-gooey` 思路）；遠距離元素現身則改以柔和顯影（`.materialize`／`@starting-style`），且所有條件進場必成對定義退場（Exit）。
-   - 面積放大時模擬「較厚材質」（外陰影加深、散射更柔），大面積選單／側邊欄僅微調明暗、**絕不隨底圖整面翻轉深淺色**。
+### 2.1 Liquid Glass 動態光學五大核心鐵律（提煉自 `liquidglass.onemorethink.dev`、`kube.io`、`liquidglassdesign.com` 與 Apple WWDC25）
+1. **邊緣折射為王（Edge Refraction > Frosted Blur）**：外殼維持超低霧化（Chromium 軌 A `0.9–2.2px` 配高飽和 `1.90–1.92` 與強彎月 SDF 位移；Safari / Firefox Tier 1 `5–7px`），透過 135° 主迎光＋315° 遠側回聲之雙對角亮邊環展現真實光學折射，**嚴禁為追求可讀性而退化成 `12–20px` 高不透明毛玻璃**；可讀性改採純淨高對比字階（深色 `#FFFFFF`～`#CBD5E1`、淺色 `#070E1B`～`#334155`）＋ 緊密微光暈（Glyph Halo `text-shadow` / `drop-shadow`）＋ 半階字重（`600`）。
+2. **透明疊透明 3D 雙層實體立體鐵律（Two-Layer Physical Elevation）**：透明玻璃外殼上的透明控制項（如 `#mobileOptimizeRouteBtn`、`#headerDateModule`、`#roleSwitcherPillBtn`、`#roleCardsGrid .rb-role-card`）嚴禁僅以扁平白膜或極微影處理；必須同時具備「**接觸影＋雙層浮空擴散影**」、「**凸面頂圓頂反光**（`radial-gradient`）」、「**1.25px 135°/315° 遮罩鏡面亮邊環**」與「**內厚度暗溝**」，讓上層按鈕與下層外殼拉開清楚的 Z 軸實體落差，且有色寶石按鈕（紅寶石／藍寶石）與透明水晶按鈕遵守同一套物理光影幾何。
+3. **鄰近有色按鈕光學染色／焦散溢色（Neighbor Chromatic Bleed & Rim Mirroring，取法 `liquidglass.onemorethink.dev` ＋ WWDC25 `Caustic Bleed`）**：相鄰於有色寶石控制項的透明玻璃按鈕，面向有色鄰居的弧形邊緣與內壁須承接對應色系的柔和焦散溢色與亮邊反光（中央保持清澈不濁字）——例如 `#mobileOptimizeRouteBtn` 左側承接紅寶石 `+` 溢色、右側承接藍寶石導航溢色（`syncNeighborColorBleed()` 標註 `data-lg-bleed-left/right`）；`#headerDateModule` 左緣承接心形徽章紅光；`#roleSwitcherPillBtn` 左弧承接角色圓點色光。
+4. **凝膠按壓膨脹與指尖拉扯物理（Press Swell & Gel Pull，取法 `liquidglass.onemorethink.dev` / `Glass-HQ`）**：玻璃按鈕按下不再生硬內縮，而是於 `pointerdown` 物理膨脹（`scale ~1.045`）＋ 接觸點由內亮起（`--lg-glow-x/y`），按住拖拉時依橡皮筋阻尼（`resistance: 0.55`、`smallUntil: 72`）跟隨指尖並面積守恆微幅拉伸（順帶放大 `--lg-bleed-boost` 鄰邊溢色），放手以單段阻尼彈簧（`omega: 16, zeta: 0.6`）乾脆回彈；實作上僅寫入獨立 CSS `translate` / `scale`，不碰 `transform`／`clip-path` 交棒，並於 `is-dock-morphing`、抽屜拖曳或 `prefersReducedMotion()` 時立即自動讓位歸零。
+5. **中央安定 × 觸碰四階段連續狀態 × 空間連貫形變**：以 `erf(innerSdf * falloff)` 鎖定平坦中央 1:1 清晰（真 DOM 文字可選取、連結可點擊）；Switch／滑塊維持「靜止實感→按住 `1.38×` 液化折射（`tintOpacity 1→0`）→ 速度拉伸（`hold + speed^0.75`）→ 單段黏滯收斂」；氣泡自觸發位置動態 `transform-origin` 長出並成對定義退場（Exit）。
 
 ### 2.2 高頻控制項 Liquid Glass 動態文法
 - **按鈕與雙態切換鈕**：靜止靠頂部亮線＋柔和底影定位；Hover（嚴限 `@media (hover: hover)`）柔順抬升亮度與邊緣光；按壓由內微亮；模式切換鈕（如深淺／狀態翻轉）採同軌符號交叉溶解與流體位移，不重寫 DOM 閃爍；語音／聆聽類狀態僅允許極低頻柔和呼吸。
@@ -73,8 +64,8 @@
 ## 3. 效能、60Hz 雙軌光學與零 CLS 紅線
 - **60Hz 穩幀節拍與雙軌真折射架構（詳見 `LIQUID_GLASS.md` 第三章）**：
   - **幀率預算**：主迴圈與物理彈簧鎖定穩定 **60Hz（`16.6ms`/幀）**，在 120Hz 裝置採 `1:2` 整數跳幀維持等距節拍，消除 60↔120 降頻抖動並預留光學運算餘裕。
-  - **軌 A — 地圖上方清透外殼（Chromium `blur → url` / Safari Tier 1 低模糊）**：頂欄、地圖浮動膠囊、桌機縮放鈕、動態島與同時僅開啟 1 個的氣泡／彈窗／極速匯入卡，採低模糊（`6–11px`）與低透明清透底色（`alpha 0.34–0.62`，去實白瓷面）；Chromium 掛載 4 象限 SDF ＋ `feFlood(128,128,128)` 邊緣保護 ＋ 遞增 `filter.id` 快取破除的 `backdrop-filter: blur(...) saturate(...) url(#svg)`（**blur 必先於 url**；尺寸變動 90ms debounce 重算，隱藏或無障礙實色模式立刻卸載）；Safari / Firefox 外殼採 Tier 1 低半徑模糊（`8–11px`）＋ `saturate(155%–158%)` ＋ 方向高光與淺底暗緣（嚴禁複製地圖 DOM/Canvas）。
-  - **軌 B — 自包含控制項原地透鏡（全平台含 iOS Safari `filter: url()`）**：背景即自身軌道 DOM 的控制項（分段切換滑塊 `#mobileExpandedSegmented`/`#mobileTravelModeSegmented`/`#roleNavTrack`/`#mobileTabSegmented`、開關 `#menuCheckBtn`/`#rolePushToggleBtn`、滑選游標 `#lgScrubPickerPopover`）於按壓／拖曳液化時啟用全平台原地 `filter: url(#svg)` 真折射，嚴守 **WebKit 六大鐵律**（① 絕不對 `filter: url()` 來源元素逐幀套 `transform`，改移動 `feImage` 座標與 `clip-path`；② WebKit 鏡面高光改讀 `rawMap`；③ WebKit 鎖定 `filterResolution = 1`；④ 來源容器明確 `px` 高度 ＋ `overflow: hidden; contain: paint`；⑤ 補償 `zoom = outerWidth / innerWidth` 且每次更新遞增 `filter.id`；⑥ WebKit 偵測納入 `/iPhone|iPad|iPod/i`）。
+  - **軌 A — 地圖上方清透外殼（Chromium `blur → url` / Safari Tier 1 超低模糊）**：頂欄、地圖浮動膠囊、抽屜外殼（`is-full-lifted` 即卸載）、桌機縮放鈕、動態島與開啟中之氣泡／彈窗／極速匯入卡，採**極低霧化（Chromium `0.9–2.2px`、Safari Tier 1 `5–7px`）**與高飽和（`1.90–1.92`），保留彎月邊緣折射；Chromium 掛載 4 象限 SDF ＋ `feFlood(128,128,128)` 邊緣保護 ＋ 遞增 `filter.id` 快取破除的 `backdrop-filter: blur(...) saturate(...) url(#svg)`（**blur 必先於 url**；尺寸變動 90ms debounce 重算，隱藏或無障礙實色模式立刻卸載）。
+  - **軌 B — 自包含控制項原地透鏡（全平台含 iOS Safari `filter: url()`）**：背景即自身軌道 DOM 的控制項（分段切換滑塊 `#mobileExpandedSegmented`/`#mobileTravelModeSegmented`/`#roleNavTrack`/`#roleThemeTrack`/`#mobileTabSegmented`、開關 `#menuCheckBtn`/`#rolePushToggleBtn`、滑選游標 `#lgScrubPickerPopover`）於按壓／拖曳液化時啟用全平台原地 `filter: url(#svg)` 真折射，嚴守 **WebKit 六大鐵律**（① 絕不對 `filter: url()` 來源元素逐幀套 `transform`，改移動 `feImage` 座標與 `clip-path`；② WebKit 鏡面高光改讀 `rawMap`；③ WebKit 鎖定 `filterResolution = 1`；④ 來源容器明確 `px` 高度 ＋ `overflow: hidden; contain: paint`；⑤ 補償 `zoom = outerWidth / innerWidth` 且每次更新遞增 `filter.id`；⑥ WebKit 偵測納入 `/iPhone|iPad|iPod/i`）。
 - **分級 Blur 預算與 Backdrop Root 防護**：
   - 懸浮於地圖上方的最外層外殼（頂欄、底部抽屜、浮動控制島、Modal／Popover 外殼、動態島）常態允許 `backdrop-filter`（低半徑 `6–14px` 配 `saturate(140%–160%)`＋`-webkit-backdrop-filter` 前綴），共享膠囊優先於逐項獨立模糊以合併背景讀取次數。
   - **嚴禁玻璃疊玻璃**：清單重複卡片、捲動內容區、拖曳浮空卡與**已套用 `backdrop-filter` 的抽屜／頂欄／彈窗內部任何子元件**，一律禁止疊加第二層 `backdrop-filter`；抽屜內的焦點控制項（分段滑塊、開關）一律改走上方**軌 B 自包含原地 `filter: url(#svg)` 透鏡**，不取樣外背景、不觸發 Backdrop Root。

@@ -13,8 +13,8 @@
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap" />
   <title>約會地圖 Date Planner</title>
   <meta name="description" content="雙人即時共編約會行程地圖與路線串聯規劃" />
-  <meta name="theme-color" content="#E9EDF2" />
-  <meta name="color-scheme" content="light" />
+  <meta name="theme-color" content="#0F172A" />
+  <meta name="color-scheme" content="dark light" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="apple-mobile-web-app-title" content="約會地圖" />
@@ -27,6 +27,19 @@
   <meta name="referrer" content="strict-origin-when-cross-origin" />
   <script src="https://cdn.tailwindcss.com"></script>
   <style>.hidden{display:none}</style>
+  <script>
+    (function () {
+      try {
+        var saved = localStorage.getItem('date_map_theme_v1');
+        var theme = saved === 'light' ? 'light' : 'dark';
+        document.documentElement.dataset.theme = theme;
+        var meta = document.querySelector('meta[name="theme-color"]');
+        if (meta) meta.setAttribute('content', theme === 'dark' ? '#0F172A' : '#E9EDF2');
+      } catch (e) {
+        document.documentElement.dataset.theme = 'dark';
+      }
+    })();
+  </script>
   <script>
     tailwind.config = {
       future: {
@@ -293,7 +306,7 @@
           <span id="roleNavStatusHint" class="text-[10px] text-[var(--ink-muted)]">尚未選擇</span>
         </div>
         <div id="roleNavTrack" class="rb-role-nav-track lg-trough grid grid-cols-2 gap-1 p-[3px] rounded-[12px]" role="group" aria-label="本機預設導航地圖">
-          <div id="roleNavSliderThumb" class="rb-role-nav-thumb" aria-hidden="true"></div>
+          <div id="roleNavSliderThumb" class="rb-role-nav-thumb" aria-hidden="true"><span class="rb-lens-glass" aria-hidden="true"></span></div>
           <button type="button" data-role-nav-provider="google" onclick="setNavProvider('google')" aria-pressed="false"
             class="rb-role-nav-btn rb-btn">
             <svg class="w-3.5 h-3.5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 10c0 4.993-5.539 10.193-7.399 11.799a1 1 0 0 1-1.202 0C9.539 20.193 4 14.993 4 10a8 8 0 0 1 16 0" /><circle cx="12" cy="10" r="3" /></svg>
@@ -304,6 +317,26 @@
             <svg class="w-3.5 h-3.5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="3 11 22 2 13 21 11 13 3 11" /></svg>
             <span>Apple 地圖</span>
           </button>
+        </div>
+
+        <div class="rb-role-theme-tray mt-2.5 pt-2.5 border-t border-[var(--border-hairline)]">
+          <div class="flex items-center justify-between gap-2 mb-1.5">
+            <span class="text-[11px] font-bold text-[var(--ink-secondary)]">地圖與外觀</span>
+            <span id="roleThemeStatusHint" class="text-[10px] text-[var(--ink-muted)]">深色</span>
+          </div>
+          <div id="roleThemeTrack" class="rb-role-nav-track lg-trough grid grid-cols-2 gap-1 p-[3px] rounded-[12px]" role="group" aria-label="地圖與介面外觀模式">
+            <div id="roleThemeSliderThumb" class="rb-role-nav-thumb is-visible" aria-hidden="true"><span class="rb-lens-glass" aria-hidden="true"></span></div>
+            <button type="button" data-app-theme="dark" onclick="setAppTheme('dark')" aria-pressed="true"
+              class="rb-role-nav-btn rb-btn is-active">
+              <svg class="w-3.5 h-3.5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z" /></svg>
+              <span>深色</span>
+            </button>
+            <button type="button" data-app-theme="light" onclick="setAppTheme('light')" aria-pressed="false"
+              class="rb-role-nav-btn rb-btn">
+              <svg class="w-3.5 h-3.5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4" /><path d="M12 2v2" /><path d="M12 20v2" /><path d="m4.93 4.93 1.41 1.41" /><path d="m17.66 17.66 1.41 1.41" /><path d="M2 12h2" /><path d="M20 12h2" /><path d="m6.34 17.66-1.41 1.41" /><path d="m19.07 4.93-1.41 1.41" /></svg>
+              <span>淺色</span>
+            </button>
+          </div>
         </div>
 
         <!-- iOS 僅限主畫面獨立 PWA 顯示；Android（含三星瀏覽器一般分頁）與桌面瀏覽器支援 PushManager 即顯示 -->

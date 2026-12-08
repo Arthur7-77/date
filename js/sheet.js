@@ -20,7 +20,7 @@ import {
   triggerHaptic,
   isReorderLocked
 } from './physics.js';
-import { updateSegmentedLensMotion } from './liquid-glass.js';
+import { refreshShellGlass, updateSegmentedLensMotion } from './liquid-glass.js';
 
 const SHEET_PHYSICS = {
   sheetHeightRatio: 0.92,
@@ -32,8 +32,8 @@ const SHEET_PHYSICS = {
   paneGutterPx: 18,
   stiffness: HEAVY_SPRING.stiffness,
   damping: 29,
-  paneStiffness: SNAPPY_SPRING.stiffness,
-  paneDamping: 40.5,
+  paneStiffness: 196,
+  paneDamping: 21,
   maxVelocityPxPerSec: 2300,
   settlePosEps: 0.2,
   settleVelEps: 0.5,
@@ -164,9 +164,9 @@ export function createBottomSheetController(deps) {
     damping: SHEET_PHYSICS.paneDamping,
     mass: 1,
     maxVelocityPxPerSec: 16,
-    settlePosEps: 0.001,
-    settleVelEps: 0.01,
-    tailDownshiftVelPxPerSec: 0.35,
+    settlePosEps: 0.0008,
+    settleVelEps: 0.006,
+    tailDownshiftVelPxPerSec: 0.25,
     motionToken: 'pane-spring'
   });
 
@@ -694,6 +694,7 @@ export function createBottomSheetController(deps) {
           if (nextFullLifted !== lastFullLifted) {
             lastFullLifted = nextFullLifted;
             n.surface.classList.toggle('is-full-lifted', nextFullLifted);
+            refreshShellGlass(n.surface);
           }
         }
       }
@@ -1081,9 +1082,13 @@ export function createBottomSheetController(deps) {
 
     if (indicator) {
       const movingNow = Boolean(isMoving);
+      const goalSide = expandedPane === 'detail' ? 1 : 0;
+      const traveling = Boolean(movingNow && Math.abs(clamped - goalSide) > 0.06);
       indicator.classList.toggle('is-liquid-moving', movingNow);
       updateSegmentedLensMotion('mobileExpandedSegmented', {
         active: movingNow,
+        traveling,
+        pressed: Boolean(isSwipeSource && movingNow),
         progress: clamped,
         hold: movingNow && isSwipeSource ? 0.14 : 0
       });
@@ -1092,32 +1097,7 @@ export function createBottomSheetController(deps) {
         if (nextDirAttr) indicator.dataset.moveDir = nextDirAttr;
         else delete indicator.dataset.moveDir;
       }
-      if (useMercuryFlick) {
-        const flickNorm = clamp01((absV - 0.72) / 1.35);
-        const env = Math.sin(clamped * Math.PI);
-        // 面積守恆微拉伸（scaleX <= 1.08、scaleY >= 0.96），保持圓角飽滿不變形
-        const maxLead = Math.min(5.2, pillW * 0.06) * flickNorm * env;
-        const maxLag = Math.min(1.6, pillW * 0.02) * flickNorm * env;
-        const leftEdge = Math.max(0, moveDir > 0 ? (tx - maxLag) : (tx - maxLead));
-        const rightEdge = Math.min(travelPx + pillW, moveDir > 0 ? (tx + pillW + maxLead) : (tx + pillW + maxLag));
-        const spanW = Math.max(pillW, rightEdge - leftEdge);
-        const sx = Math.min(1.08, spanW / pillW);
-        const sy = Math.max(0.96, 1 - 0.04 * flickNorm * env);
-        indicator.style.transform = `translate3d(${leftEdge.toFixed(2)}px, 0, 0)`;
-        if (lens) {
-          lens.style.transformOrigin = 'left center';
-          lens.style.transform = `scale3d(${sx.toFixed(4)}, ${sy.toFixed(4)}, 1)`;
-        }
-      } else {
-        indicator.style.transform = `translate3d(${tx.toFixed(2)}px, 0, 0)`;
-        if (lens) {
-          lens.style.transformOrigin = 'center center';
-          lens.style.transform = 'scale3d(1, 1, 1)';
-        }
-      }
-    } else if (lens) {
-      lens.style.transformOrigin = 'center center';
-      lens.style.transform = 'scale3d(1, 1, 1)';
+      indicator.style.transform = `translate3d(${tx.toFixed(2)}px, 0, 0)`;
     }
 
     // 跨越 50% 門檻：僅於同步手指拖曳（isSyncTouch）觸發 iOS Taptic，非同步彈簧幀改標記 syncGesture: false
@@ -1133,11 +1113,11 @@ export function createBottomSheetController(deps) {
   }
 
   function playIndicatorMagneticCapture() {
-    // 單層滑塊隨 VRR 彈簧自然落定，不再於到位瞬間從 0.90 反向突縮（徹底消除到位閃爍）
+    // 單層滑塊隨 VRR 彈簧自然落定，交還 CSS --lg-lens-sx / --lg-lens-sy 變數驅動（絕不以 inline scale3d(1,1,1) 鎖死後續澎潤）
     const lens = document.querySelector('#mobileExpandedTabIndicator > .rb-lens-glass');
     if (!lens) return;
-    lens.style.transformOrigin = 'center center';
-    lens.style.transform = 'scale3d(1, 1, 1)';
+    lens.style.removeProperty('transform-origin');
+    lens.style.removeProperty('transform');
   }
 
   function setExpandedPane(pane, immediate, options) {
@@ -1244,8 +1224,8 @@ export function createBottomSheetController(deps) {
       paneSpring.start({
         from: paneProgress,
         to: targetP,
-        stiffness: SNAPPY_SPRING.stiffness,
-        damping: opts.fromSwipe ? SNAPPY_SPRING.damping : SHEET_PHYSICS.paneDamping,
+        stiffness: SHEET_PHYSICS.paneStiffness,
+        damping: SHEET_PHYSICS.paneDamping,
         velocity: initialVelPPerSec,
         onHighFreq: (pVal, velPPerSec) => {
           const now = performance.now();
@@ -1298,6 +1278,7 @@ export function createBottomSheetController(deps) {
       n.sheet.classList.remove('is-dragging');
       if (nextDetent !== 'full') n.sheet.classList.remove('is-full-zone');
       n.sheet.setAttribute('data-detent', nextDetent);
+      if (n.surface) refreshShellGlass(n.surface);
     }
     if (n.handle) {
       if (hintExitTimer) { clearTimeout(hintExitTimer); hintExitTimer = null; }
@@ -1417,6 +1398,7 @@ export function createBottomSheetController(deps) {
     }
     if (n.surface) {
       n.surface.classList.remove('is-full-lifted', 'is-actions-tucked');
+      refreshShellGlass(n.surface);
     }
     if (n.handle) n.handle.classList.remove('has-scrolled');
     if (n.stickyTop) n.stickyTop.classList.remove('has-scrolled');
@@ -1438,7 +1420,7 @@ export function createBottomSheetController(deps) {
       indicator.classList.remove('is-liquid-moving', 'is-liquefying');
       delete indicator.dataset.moveDir;
     }
-    updateSegmentedLensMotion('mobileExpandedSegmented', { active: false, progress: expandedPane === 'detail' ? 1 : 0, hold: 0 });
+    updateSegmentedLensMotion('mobileExpandedSegmented', { active: false, immediate: true, progress: expandedPane === 'detail' ? 1 : 0, hold: 0 });
     const paneList = document.getElementById('mobilePaneList');
     const paneDetail = document.getElementById('mobilePaneDetail');
     if (paneList) { paneList.style.transform = ''; paneList.style.opacity = ''; paneList.classList.remove('is-inactive-pane'); }
@@ -1724,7 +1706,10 @@ export function createBottomSheetController(deps) {
       }
       movedSheet = true;
       setMotionBusy('sheet-drag', true);
-      if (n.sheet) n.sheet.classList.add('is-dragging');
+      if (n.sheet) {
+        n.sheet.classList.add('is-dragging');
+        if (n.surface) refreshShellGlass(n.surface);
+      }
     };
 
     const isAtBottom = (pane) => !pane || pane.scrollTop + pane.clientHeight >= pane.scrollHeight - 2;
@@ -1993,7 +1978,10 @@ export function createBottomSheetController(deps) {
       wasSheetMidFlight = false;
       mode = 'undecided';
       setMotionBusy('sheet-drag', false);
-      if (n.sheet) n.sheet.classList.remove('is-dragging');
+      if (n.sheet) {
+        n.sheet.classList.remove('is-dragging');
+        if (n.surface) refreshShellGlass(n.surface);
+      }
       if (movedSheet) {
         armSuppressNextClick(160);
       }

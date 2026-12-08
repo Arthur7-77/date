@@ -1,22 +1,23 @@
-# 約會地圖 Date Map — 60Hz 淺色清透 Liquid Glass 工程規格（`LIQUID_GLASS.md`）
+# 約會地圖 Date Map — 60Hz 深／淺雙主題清透 Liquid Glass 工程規格（`LIQUID_GLASS.md`）
 
-> 本檔為約會地圖 PWA 專屬 **60Hz 淺色雙主題（冷珍珠地圖底 ＋ 回憶暖香檳金）Zero-Build Liquid Glass** 唯一光學與觸覺實作規格，技術核心取法 `@samasante/liquid-glass` 的 4 象限 SDF 位移／彎月液唇／雙驅動水銀拉伸物理、`web-haptics` 20ms PWM 震動模型與 iOS 26/27 材質原則。
+> 本檔為約會地圖 PWA 專屬 **60Hz 深色夜幕預設 ＋ 淺色切換（均含回憶暖香檳／深棕銅模式）Zero-Build Liquid Glass** 唯一光學與觸覺實作規格，技術核心整合 `liquidglass.onemorethink.dev`（`bilalgursen/liquid-glass`）、`kube.io` Snell Bezel 折射、`Glass-HQ` 凝膠拉扯物理、`@samasante/liquid-glass` 4 象限 SDF 位移、`web-haptics` 20ms PWM 震動模型與 Apple WWDC25 材質規範。
 >
-> 跨生態百科與通用深色／SwiftUI 範例已移至 [`docs/LIQUID_GLASS_EXAMPLES.md`](docs/LIQUID_GLASS_EXAMPLES.md)；所有開發細節與架構邊界亦須同時遵守 [`AGENTS.md`](AGENTS.md)。
+> 跨生態百科與 SwiftUI 參考範例見 [`docs/LIQUID_GLASS_EXAMPLES.md`](docs/LIQUID_GLASS_EXAMPLES.md)；所有開發細節與架構邊界須同時遵守 [`AGENTS.md`](AGENTS.md)。
 
 ---
 
-## 第一章：Date Map 光學定調（去實白瓷面 × 清晰中央 × 邊緣折射）
+## 第一章：Date Map 光學定調（邊緣折射為王 × 雙層 3D 立體 × 鄰近光學染色）
 
-1. **物理透鏡，而非厚白霧（告別實白瓷面）**：
-   - 本專案外殼（頂欄、地圖浮動膠囊、彈窗氣泡、動態島、抽屜外殼）一律採**低模糊（`6–11px`）、低不透明度清透底色（`alpha 0.34–0.62`）＋ 高飽和（`145%–160%`）**，讓地圖道路、地名與環境色真正透過玻璃折射，**嚴禁高不透明（`0.78–0.96`）實白瓷面或 `18–26px` 重霧模糊**遮蔽底圖。
-2. **光學三線 ＋ 淺底暗緣（`sheenDark`）**：
-   - 明亮地圖底面上不能只畫白框（會與白雲／亮街道融為一體），必須同時具備：① **頂部迎光亮線**（`inset 0 1px 0`）、② **內部極細高光邊環**、③ **iOS 27 外圍較深髮絲線（冷石板 `rgba(15,23,42,0.11)` / 回憶暖褐棕 `rgba(120,82,36,0.18)` ＋ 貼圖 `sheenDark` 乘算暗緣）**。
-   - 陰影全面使用 `css/tokens.css` 與 `css/theme.css` 的冷石板／暖褐棕語意變數，**嚴禁純黑 `rgba(0,0,0,...)`**。
-3. **Apple HIG 第一鐵律：功能層用玻璃，內容層用實底**：
-   - **軌 A 外殼層（可 `backdrop-filter`）**：`#appHeader`、`.rb-map-float-capsule`、`.rb-map-zoom-btn`、`#mobileSheetSurface`、`#headerPopoverPortal .rb-header-popover`、`#spotActionMenuPopover`、`#lgScrubPickerPopover`、`#spotModal .rb-modal-panel`、`#navProviderPromptPanel`、`#shareQuickImportPanel`、`#statusMicroPill`、`#mobileTabNav`、`footer`。
-   - **內容層（嚴禁 `backdrop-filter`）**：捲動清單卡、站點詳情資訊塊、指標條、地址列、排序拖曳卡一律維持乾淨 Level 0 / Level -1 實透資訊面，**嚴禁玻璃疊玻璃**。
-   - **單一高對比實色 CTA 法則**：操作群組內永遠只保留 1 顆珊瑚紅寶石實色主鍵（如 `#mobilePrimaryAddSpotBtn`），其餘按鈕維持清透／次級玻璃，鎖定視覺焦點且避免危險／主行動語意被底圖染色。
+1. **邊緣折射為王，拒退回高模糊毛玻璃**：
+   - 本專案外殼（頂欄、地圖浮動膠囊、抽屜外殼、彈窗氣泡、動態島）維持**超低內霧（Chromium 軌 A `0.9–2.2px`、Safari Tier 1 `5–7px`）、高飽和（`1.90–1.95`）與清晰雙對角亮邊環（135° 主迎光＋315° 遠側回聲）**，讓弧形邊緣明顯折彎地圖道路與地名，**嚴禁為求可讀性退化成 `12–20px` 高不透明毛玻璃或實白瓷面**。
+   - **零糊化可讀性**：改以高純度字階（深色 `#FFFFFF`～`#CBD5E1`、淺色 `#070E1B`～`#334155`）、半階字重（`600`）與緊密字型微光暈（Glyph Halo `text-shadow` / 圖示 `drop-shadow`）解決穿透底圖時的視覺干擾。
+2. **透明疊透明 3D 雙層實體立體鐵律（Two-Layer Physical Elevation）**：
+   - 透明玻璃外殼內嵌的透明水晶按鈕（`#mobileOptimizeRouteBtn`、`#headerDateModule`、`#roleSwitcherPillBtn`、`#roleCardsGrid .rb-role-card`）必須與有色寶石按鈕遵守**統一實體高度與邊緣光學幾何**：同時具備**接觸影＋雙層浮空擴散影**、**凸面頂弧光**（`radial-gradient`）、**內厚度暗溝**與 **1.25px 135°/315° 遮罩鏡面亮邊環**，讓兩層透明物件在深／淺模式下皆有一眼可辨的高低落差。
+3. **鄰近有色按鈕光學染色（Neighbor Chromatic Bleed，取法 `liquidglass.onemorethink.dev` ＋ WWDC25）**：
+   - 相鄰於有色按鈕的透明玻璃控制項，其近側弧邊與內壁須承接對應色系的柔和焦散溢色與亮邊反光（中央維持晶瑩清澈）：`#mobileOptimizeRouteBtn` 左緣泛出紅寶石 `+` 溢色、右緣泛出藍寶石導航溢色；`#headerDateModule` 左緣承接心形徽章紅光；`#roleSwitcherPillBtn` 左弧隨角色點色彩泛光（`syncNeighborColorBleed()`）。
+4. **陰影紀律與 Apple HIG 層級分割**：
+   - **軌 A 外殼層（可 `backdrop-filter`）**：`#appHeader`、`.rb-map-float-capsule`、`.rb-map-zoom-btn`、`#mobileSheetSurface`（`is-full-lifted` 自動卸載）、`#headerPopoverPortal .rb-header-popover`、`#spotActionMenuPopover`、`#lgScrubPickerPopover`、`#spotModal .rb-modal-panel`、`#navProviderPromptPanel`、`#shareQuickImportPanel`、`#statusMicroPill`、`#mobileTabNav`、`footer`。
+   - **內容層（嚴禁 `backdrop-filter`）**：捲動清單卡、站點詳情資訊塊、指標條、地址列、排序拖曳卡一律維持乾淨 Level 0 / Level -1 資訊面，**嚴禁玻璃疊玻璃**；全站陰影使用冷石板／深海靛／暖褐棕語意變數，**嚴禁純黑 `rgba(0,0,0,...)`**。
 
 ---
 
@@ -24,13 +25,12 @@
 
 | # | 行為名稱 | 畫面與動畫效果 | 本專案對應與參數基準 |
 | :--- | :--- | :--- | :--- |
-| **1** | **清透彎月折射**（`blur → saturate → url`） | 平坦中央 1:1 清晰不游動；弧形邊緣把穿越其後的地圖道路與文字向內折彎，帶斜 45° 鏡面亮線與淺底暗緣 | `@samasante/liquid-glass` `MATERIAL_OPTICS`：`frost: 6`、`strength: 0.04–0.055`、`bend: 0.42–0.48`、`bendWidth: 0.16` |
-| **2** | **按壓觸碰液化**（`tintOpacity 1 → 0`） | 分段滑塊與開關圓鈕**靜止時維持高對比清晰微透白底（保狀態辨識）**；指尖按住／拖曳 0ms 浮起膨脹（Switch `1.38×` 超軌高），白底淡出變為清澈放大折射水滴，放手彈回原狀 | `#menuCheckBtn`、`#rolePushToggleBtn`、4 組分段滑塊、滾輪滑選游標 |
-| **3** | **雙驅動水銀伸縮**（`Lens Wobble`） | 按壓保持張力 `hold` 疊加拖曳橫甩速度 `min(0.34, speed^0.75 / 84)` 驅動面積守恆微拉伸（`stiffness: 176, damping: 13.6`），停止瞬間臨界／極微欠阻尼收斂 | `createLensWobble()` 於 `js/physics.js` ＋ `js/liquid-glass.js` |
-| **4** | **封頂三次橡皮筋**（`rubberBand`） | 滑動越過左右軌道或邊界時，阻力依 `limit * t * (3 + t * (t - 3))` 平滑封頂收緊，放手絲滑歸位 | `applyCappedRubberBand()` |
-| **5** | **局部焦點水晶色散**（RGB Dispersion） | 僅對**焦點主角**於液化透鏡、極速匯入琉璃卡、地圖浮動膠囊啟用輕微紅藍邊緣色散（`DISPERSION_SPREAD = 0.22`）；大面積頂欄與抽屜關閉色散穩鎖 60Hz | 軌 B 液化透鏡、`#shareQuickImportPanel`、`.rb-map-float-capsule` |
-| **6** | **指尖由內點亮 ＋ 指標跟隨** | 觸控按下瞬間自接觸點向內散開柔和白光（純 GPU `opacity` 偽元素）；桌機滑鼠（`@media (hover: hover)`）移動時高光帶隨游標柔和滑移 | `.lg-press-glow`（零 `box-shadow` 動畫） |
-| **7** | **空間原地展開 ＋ 零破圖景深** | 氣泡／選單從觸發鈕位置動態 `transform-origin` 膨脹長出；開彈窗或排序退後時只動 `transform: scale()` ＋ 獨立暗幕 `opacity`，**玻璃外殼永遠保持 `opacity: 1`** | `#headerPopoverPortal`、`body.is-modal-depth-active`、`body.is-sorting-spots` |
+| **1** | **清透彎月邊緣折射**（`blur → saturate → url`） | 平坦中央 1:1 清晰不游動；弧形邊緣把穿越其後的地圖道路與地名折彎（`strength: 0.062–0.155`, `bend: 0.84–0.94`, `frost: 0.9–2.2px`），搭配 135°/315° 雙對角鏡面亮線 | `SHELL_PRESETS`（`header`/`capsule`/`sheet`/`popover`/`hero`）於 `js/liquid-glass.js` |
+| **2** | **按壓凝膠膨脹與指尖拉扯**（`Press Swell & Gel Pull`） | 按下控制項物理膨脹（`scale ~1.045`）＋ 接觸點由內亮起；拖拉依橡皮筋阻尼跟手與面積守恆伸縮，鄰邊溢色同步強化（`--lg-bleed-boost`），放手單段 `omega: 16, zeta: 0.6` 彈回 | `attachGelButtonPhysics()`（獨立 CSS `translate`/`scale` 零干擾 `transform`） |
+| **3** | **按壓觸碰液化 ＋ 雙驅動水銀伸縮** | Switch 與分段滑塊靜止維持清晰辨識；按住液化膨脹（Switch `1.38×` 超軌高，`tintOpacity 1→0`）並以 `hold + speed^0.75` 面積守恆微拉伸（`stiffness: 176, damping: 13.6`） | `#menuCheckBtn`、`#rolePushToggleBtn`、5 組分段滑塊、滾輪滑選游標 |
+| **4** | **鄰近有色按鈕光學染色**（`Chromatic Bleed`） | 透明按鈕鄰近紅寶石／藍寶石按鈕或色點時，面向鄰居的弧緣承接柔和焦散色暈與亮邊反射，中央保持清透對比 | `syncNeighborColorBleed()` ＋ `css/components.css` `V100` |
+| **5** | **封頂三次橡皮筋 ＋ 局部焦點色散** | 越界採 `limit * t * (3 + t * (t - 3))` 平滑封頂；焦點外殼與透鏡維持輕微紅藍邊緣色散（`DISPERSION_SPREAD = 0.22`）鎖 60Hz | `applyCappedRubberBand()`、`populateFilterElement()` |
+| **6** | **空間原地展開 ＋ 零破圖景深** | 氣泡自觸發鈕位置動態 `transform-origin` 膨脹長出；開彈窗或排序退後只動 `transform: scale()` ＋ 獨立暗幕 `opacity`，**外殼永遠 `opacity: 1`** | `#headerPopoverPortal`、`body.is-modal-depth-active`、`body.is-sorting-spots` |
 
 ---
 
@@ -51,8 +51,8 @@
 
 | 軌道 | 適用對象 | Chromium（Android / Desktop） | Safari（iOS / iPadOS / macOS）＋ Firefox |
 | :--- | :--- | :--- | :--- |
-| **軌 A：地圖上方外殼** | `#appHeader`、`.rb-map-float-capsule`、`.rb-map-zoom-btn`、`#statusMicroPill`、開啟中之氣泡／彈窗／極速匯入卡 | `backdrop-filter: blur(6px) saturate(1.48) url(#lg-shell-...)` ＋ `sheenDark`；隱藏即卸載 `.is-refracting` | Tier 1 清透低模糊：`blur(8–11px) saturate(155%–158%)` ＋ 頂部高光 ＋ 外圍暗髮絲線（**絕不複製地圖 DOM/Canvas**） |
-| **軌 B：自包含控制項透鏡** | 4 組分段滑塊、2 組開關（`#menuCheckBtn`、`#rolePushToggleBtn`）、`#lgScrubPickerPopover` | 按壓／拖曳液化時啟用原地 `filter: url(#lg-ctrl-...)` ＋ 輕微色散 | **全平台包含 iOS Safari 皆支援原地 `filter: url(#lg-ctrl-...)`**（嚴守下方 WebKit 六大鐵律） |
+| **軌 A：地圖上方外殼** | `#appHeader`、`.rb-map-float-capsule`、`.rb-map-zoom-btn`、`#mobileSheetSurface`、`#statusMicroPill`、開啟中之氣泡／彈窗／極速匯入卡 | `backdrop-filter: blur(0.9–2.2px) saturate(1.90–1.92) url(#lg-shell-...)`；隱藏或 `is-full-lifted` 即卸載 `.is-refracting` | Tier 1 超低霧清透：`blur(5–7px) saturate(195%)` ＋ 135°/315° 高光弧線 ＋ 字型微光暈（**絕不複製地圖 DOM/Canvas**） |
+| **軌 B：自包含控制項原地透鏡** | 5 組分段滑塊、2 組開關（`#menuCheckBtn`、`#rolePushToggleBtn`）、`#lgScrubPickerPopover` | 按壓／拖曳液化時啟用原地 `filter: url(#lg-ctrl-...)` ＋ 輕微色散 | **全平台包含 iOS Safari 皆支援原地 `filter: url(#lg-ctrl-...)`**（嚴守下方 WebKit 六大鐵律） |
 
 #### WebKit / iOS Safari 六大鐵律（軌 B 強制遵守）
 1. **嚴禁對套用 `filter: url()` 的來源元素逐幀 `transform`** — 移動透鏡時改更新 `<feImage>` `x/y/width/height` ＋ CSS `clip-path`。
@@ -64,19 +64,22 @@
 
 ---
 
-## 第四章：Date Map 淺色 CSS 三級配方、Backdrop Root 與無障礙
+## 第四章：Date Map 深／淺雙主題 CSS 配方、Backdrop Root 與無障礙
 
-### 4.1 淺色實戰三級配方（使用語意變數，禁純黑陰影）
+### 4.1 深／淺雙主題三級配方（使用語意變數，禁純黑陰影與厚重毛玻璃）
+
+- **深色夜幕預設（`html[data-theme="dark"]`）**：外殼採低不透明深海煙燻透明底（`rgba(10–22, 16–32, 30–54, 0.32–0.62)`）＋ 高純度白字（`#FFFFFF`～`#CBD5E1`）＋ 字型暗光暈（`0 1px 4px rgba(2,6,23,0.86)`）；透明按鈕使用頂部亮圓頂＋雙層深海擴散影＋`1.25px` 135°/315° 鏡面環拉出 3D 實體浮空感。
+- **淺色模式（`:root`）**：外殼採清透冷白（`0.26–0.56`）＋ 極深墨字（`#070E1B`～`#334155`）＋ 緊密白光暈（`0 1px 3px rgba(255,255,255,0.96)`）。
 
 ```css
-/* Tier 0：無 backdrop-filter 環境基準 */
+/* Tier 0：無 backdrop-filter 環境基準（以淺色為例，深色覆寫為 #0F172A） */
 .lg-shell-surface {
   color: var(--ink-l1);
   background: rgba(244, 248, 253, 0.90);
   border: 1px solid var(--lg-shell-outer-hairline);
 }
 
-/* Tier 1：Safari / Firefox 清透低模糊玻璃 */
+/* Tier 1：Safari / Firefox 超低模糊清透玻璃（5–7px + 高飽和） */
 @supports (backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px)) {
   .lg-shell-surface {
     background: var(--lg-shell-tint-popover);
@@ -90,7 +93,7 @@
 }
 
 /* Tier 2：Chromium 外殼即時 SDF 折射（由 js/liquid-glass.js 動態寫入 inline filter URL） */
-/* 順序恆為：blur(6px) saturate(1.48) url(#lg-shell-...) */
+/* 順序恆為：blur(0.9–2.2px) saturate(1.90–1.92) url(#lg-shell-...) */
 
 /* 無障礙覆寫：同步關閉模糊與所有 SVG filter（覆蓋 Safari 不支援 reduced-transparency 的盲區） */
 @media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
@@ -155,11 +158,13 @@
 
 ---
 
-## 第六章：上線檢核紅線（Date Map 6 大反模式）
+## 第六章：上線檢核紅線（Date Map 8 大反模式）
 
-1. ❌ **將外殼做回高不透明實白瓷面或 `18–26px` 重霧**：失去清透感與邊緣折射。
-2. ❌ **把 `url(#...)` 寫在 `blur()` 前面**：鏡面高光與液唇會被後方模糊吃掉。
-3. ❌ **在 `#mobileSheetSurface` 內部、動態 `clip-path` 子層或 `opacity < 1` 父層放 `backdrop-filter`**：觸發 Backdrop Root 空白模糊與閃爍。
-4. ❌ **在 WebKit 對 `filter: url()` 來源元素逐幀 `transform`**：導致 iOS Safari 直接丟棄濾鏡 pass。
-5. ❌ **僅依賴 `@supports (backdrop-filter: url(#...))` 或 `prefers-reduced-transparency`**：導致 Safari 靜默失效或高對比下未關濾鏡。
-6. ❌ **在一般文字／清單區濫用全區色散或手寫 `rgba(0,0,0)` 陰影**：破壞可讀性、拖垮 60Hz 幀率與主題調性。
+1. ❌ **將外殼做回高不透明實白瓷面或 `12–26px` 重霧毛玻璃**：徹底失去 Liquid Glass 邊緣折射與清透水潤感。
+2. ❌ **透明介面上放置毫無雙層陰影／鏡面高光／內厚度的扁平透明按鈕**：兩層透明糊成一片，分不清前景控制項與底層外殼。
+3. ❌ **無視鄰近有色按鈕之焦散溢色與按壓縮水**：相鄰紅／藍有色按鈕的透明按鈕若毫無側邊色暈呼應、或按下生硬縮水而非物理膨脹＋指尖拉扯，會顯得拼貼不協調。
+4. ❌ **把 `url(#...)` 寫在 `blur()` 前面**：鏡面高光與液唇會被後方模糊吃掉。
+5. ❌ **在 `#mobileSheetSurface` 內部、動態 `clip-path` 子層或 `opacity < 1` 父層放 `backdrop-filter`**：觸發 Backdrop Root 空白模糊與閃爍。
+6. ❌ **在 WebKit 對 `filter: url()` 來源元素逐幀 `transform`**：導致 iOS Safari 直接丟棄濾鏡 pass。
+7. ❌ **僅依賴 `@supports (backdrop-filter: url(#...))` 或 `prefers-reduced-transparency`**：導致 Safari 靜默失效或高對比下未關濾鏡。
+8. ❌ **在一般文字／清單區濫用全區色散、手寫 `rgba(0,0,0)` 陰影或用低對比暗灰字（如 `#64748B`）**：破壞深／淺雙模式可讀性與主題調性。

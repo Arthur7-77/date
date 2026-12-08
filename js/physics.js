@@ -229,6 +229,168 @@ export function applyCappedRubberBand(excess, limit, range) {
 }
 
 /**
+ * Liquid Glass 標準阻尼彈簧組（源自 bilalgursen/liquid-glass engine.ts）
+ */
+export const LIQUID_SPRINGS = Object.freeze({
+  press: Object.freeze({ omega: 16, zeta: 0.6 }),
+  hoverX: Object.freeze({ omega: 17, zeta: 0.42 }),
+  hoverY: Object.freeze({ omega: 12, zeta: 0.34 }),
+  slide: Object.freeze({ omega: 14, zeta: 0.75 }),
+  drag: Object.freeze({ omega: 40, zeta: 0.999 }),
+  pullRelease: Object.freeze({ omega: (2 * Math.PI) / 0.5, zeta: 0.58 }),
+  switchSettle: Object.freeze({ omega: 15, zeta: 0.70 }),
+  islandArrive: Object.freeze({ stiffness: 256, damping: 19.2, mass: 1 })
+});
+
+/**
+ * 解析解阻尼彈簧逐幀步進（omega = 角頻率 rad/s，zeta = 阻尼比；>= 1 為臨界阻尼）
+ * 回傳 true 代表仍在運動，false 代表已精確收斂並歸零速度
+ */
+export function stepSpring(s, target, springCfg, dt) {
+  const omega = Number(springCfg?.omega) || 16;
+  const zeta = Number(springCfg?.zeta) || 0.6;
+  const d = s.x - target;
+  if (zeta > 0.9995) {
+    const b = s.v + omega * d;
+    const e = Math.exp(-omega * dt);
+    s.x = target + (d + b * dt) * e;
+    s.v = (s.v - omega * b * dt) * e;
+  } else {
+    const wd = omega * Math.sqrt(Math.max(0, 1 - zeta * zeta));
+    const b = (s.v + zeta * omega * d) / Math.max(1e-6, wd);
+    const e = Math.exp(-zeta * omega * dt);
+    const cos = Math.cos(wd * dt);
+    const sin = Math.sin(wd * dt);
+    const x = (d * cos + b * sin) * e;
+    s.x = target + x;
+    s.v = e * wd * (b * cos - d * sin) - zeta * omega * x;
+  }
+  const scale = Math.max(1, Math.abs(target));
+  const settled = Math.abs(s.x - target) < 5e-4 * scale && Math.abs(s.v) < 0.005 * scale;
+  if (settled) {
+    s.x = target;
+    s.v = 0;
+  }
+  return !settled;
+}
+
+/**
+ * 雙曲線橡皮筋阻尼公式（源自 bilalgursen/liquid-glass rubberBand）
+ */
+export function rubberBandHyperbolic(offset, limit, resistance = 0.55) {
+  if (!(limit > 0) || !offset) return 0;
+  const r = Number(resistance) > 0 ? Number(resistance) : 0.55;
+  return Math.sign(offset) * limit * (1 - 1 / ((Math.abs(offset) * r) / limit + 1));
+}
+
+/**
+ * 依彈簧物理參數計算 24 步 CSS linear() 緩動字串與收斂秒數
+ */
+export function springEasing({ mass = 1, stiffness = 256, damping = 19.2 } = {}) {
+  const m = Math.max(0.05, Number(mass) || 1);
+  const k = Math.max(1, Number(stiffness) || 256);
+  const c = Math.max(0.1, Number(damping) || 19.2);
+  const omega = Math.sqrt(k / m);
+  const zeta = Math.max(0.05, c / (2 * Math.sqrt(k * m)));
+  const time = Math.min(3, Math.max(0.15, Math.log(500) / (Math.min(zeta, 1) * omega)));
+  const at = (t) => {
+    if (zeta < 1) {
+      const wd = omega * Math.sqrt(1 - zeta * zeta);
+      return 1 - Math.exp(-zeta * omega * t) * (Math.cos(wd * t) + ((zeta * omega) / wd) * Math.sin(wd * t));
+    }
+    return 1 - Math.exp(-omega * t) * (1 + omega * t);
+  };
+  const steps = 24;
+  const points = Array.from({ length: steps + 1 }, (_, i) => (i === steps ? 1 : Number(at((time * i) / steps).toFixed(3))));
+  return { time, easing: `linear(${points.join(',')})` };
+}
+
+const liquidPulseStates = new WeakMap();
+const activeLiquidPulses = new Set();
+let liquidPulseRafId = 0;
+let liquidPulseLastTs = 0;
+let liquidPulseTick = 0;
+
+/**
+ * 操作成功／氣泡關回時之非同步液滴微點頭回饋（hoverX / hoverY 雙軸異頻微振，純寫入獨立 scale）
+ */
+export function playLiquidPulse(el, opts = {}) {
+  if (typeof document === 'undefined' || !el || !el.isConnected) return;
+  if (prefersReducedMotion()) return;
+  if (el.dataset.lgGelActive === '1' || el.closest?.('#mobileSheetActionRow.is-dock-morphing')) return;
+
+  const holdSec = Math.max(0.04, Number(opts.holdSec) || 0.16);
+  const maxGrowPx = Number(opts.maxGrowPx) > 0 ? Number(opts.maxGrowPx) : 6;
+  const kick = opts.kick || { x: 2.2, y: 1.8 };
+  const w = Math.max(el.offsetWidth || 44, 24);
+  const amp = Math.min(0.055, (maxGrowPx * 1.4) / w);
+
+  let st = liquidPulseStates.get(el);
+  if (!st) {
+    st = {
+      el,
+      sx: { x: 0, v: 0 },
+      sy: { x: 0, v: 0 },
+      hold: 0,
+      amp
+    };
+    liquidPulseStates.set(el, st);
+  }
+  st.hold = holdSec;
+  st.amp = amp;
+  st.sx.v = Math.max(st.sx.v, Number(kick.x) || 2.2);
+  st.sy.v = Math.max(st.sy.v, Number(kick.y) || 1.8);
+  activeLiquidPulses.add(st);
+
+  if (liquidPulseRafId) return;
+  liquidPulseLastTs = performance.now();
+  liquidPulseTick = 0;
+  const stepPulseLoop = (now) => {
+    liquidPulseRafId = 0;
+    if (document.hidden || activeLiquidPulses.size === 0) {
+      activeLiquidPulses.forEach((p) => {
+        if (p.el.dataset.lgGelActive !== '1') p.el.style.scale = '';
+      });
+      activeLiquidPulses.clear();
+      return;
+    }
+    liquidPulseTick++;
+    if (refreshState.isHighRefresh && (liquidPulseTick % 2 === 1)) {
+      liquidPulseRafId = requestAnimationFrame(stepPulseLoop);
+      return;
+    }
+    const dt = Math.min(0.034, Math.max(0.001, (now - liquidPulseLastTs) / 1000));
+    liquidPulseLastTs = now;
+
+    Array.from(activeLiquidPulses).forEach((p) => {
+      if (!p.el.isConnected || p.el.dataset.lgGelActive === '1' || p.el.closest?.('#mobileSheetActionRow.is-dock-morphing')) {
+        if (p.el.dataset.lgGelActive !== '1') p.el.style.scale = '';
+        activeLiquidPulses.delete(p);
+        return;
+      }
+      if (p.hold > 0) p.hold = Math.max(0, p.hold - dt);
+      const target = p.hold > 0 ? 1 : 0;
+      const mx = stepSpring(p.sx, target, LIQUID_SPRINGS.hoverX, dt);
+      const my = stepSpring(p.sy, target, LIQUID_SPRINGS.hoverY, dt);
+      const scaleX = 1 + p.amp * p.sx.x;
+      const scaleY = 1 + p.amp * p.sy.x;
+      p.el.style.scale = `${scaleX.toFixed(4)} ${scaleY.toFixed(4)}`;
+
+      if (p.hold <= 0 && !mx && !my) {
+        p.sx.x = p.sx.v = p.sy.x = p.sy.v = 0;
+        p.el.style.scale = '';
+        activeLiquidPulses.delete(p);
+      }
+    });
+
+    if (activeLiquidPulses.size > 0) {
+      liquidPulseRafId = requestAnimationFrame(stepPulseLoop);
+    }
+  };
+  liquidPulseRafId = requestAnimationFrame(stepPulseLoop);
+}
+
+/**
  * 雙驅動水銀壓縮拉伸彈簧（源自 @samasante/liquid-glass useLensWobble）：
  * 結合按壓保持力 hold 與拖曳速度 min(0.34, pow(speed, 0.75) / 84)，於 60Hz 運行並在靜止時自動休眠 0fps
  */

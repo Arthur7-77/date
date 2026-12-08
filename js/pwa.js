@@ -17,7 +17,10 @@ const MODULE_BOOT_TS = Date.now();
 export const PWA_THEME_COLORS = Object.freeze({
   default: '#E9EDF2',
   memory: '#F3ECE1',
-  'sort-dim': '#9FA4AE'
+  'sort-dim': '#9FA4AE',
+  dark: '#0F172A',
+  'dark-memory': '#1E1610',
+  'dark-sort-dim': '#070B14'
 });
 
 let deferredInstallPrompt = null;
