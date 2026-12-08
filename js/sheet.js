@@ -694,7 +694,8 @@ export function createBottomSheetController(deps) {
           if (nextFullLifted !== lastFullLifted) {
             lastFullLifted = nextFullLifted;
             n.surface.classList.toggle('is-full-lifted', nextFullLifted);
-            refreshShellGlass(n.surface);
+            // 進入 FULL 立即卸載折射；離開 FULL 的折射重新掛載延後至彈簧停穩（onSettle），避免位移中重建 SVG 濾鏡
+            if (nextFullLifted) refreshShellGlass(n.surface);
           }
         }
       }
@@ -1278,8 +1279,9 @@ export function createBottomSheetController(deps) {
       n.sheet.classList.remove('is-dragging');
       if (nextDetent !== 'full') n.sheet.classList.remove('is-full-zone');
       n.sheet.setAttribute('data-detent', nextDetent);
-      if (n.surface) refreshShellGlass(n.surface);
     }
+    // 離開 FULL 即撤下 18px 停穩霧化；折射掛載統一延後至 onSettle
+    if (nextDetent !== 'full' && n.surface) n.surface.classList.remove('is-full-settled');
     if (n.handle) {
       if (hintExitTimer) { clearTimeout(hintExitTimer); hintExitTimer = null; }
       if (prevDetent === 'full' && nextDetent !== 'full' && !opts.immediate && !prefersReducedMotion()) {
@@ -1335,6 +1337,11 @@ export function createBottomSheetController(deps) {
       }
       updateScrollPadding(nextDetent, m);
       syncFloatHeaderPosition();
+      // 抽屜位移完全停穩後才切換 FULL 霧化半徑並重新掛載外殼折射（動畫期間不重建濾鏡、不變動 blur）
+      if (n.surface) {
+        n.surface.classList.toggle('is-full-settled', nextDetent === 'full');
+        refreshShellGlass(n.surface);
+      }
       // 抽屜進 FULL 停穩後凍結背景地圖 WebGL（0Hz 休眠、絕不使用 display:none）
       setMapFrozen(nextDetent === 'full');
       callHook('onDetentSettled', nextDetent, opts);
@@ -1397,7 +1404,7 @@ export function createBottomSheetController(deps) {
       n.sheet.setAttribute('data-detent', 'peek');
     }
     if (n.surface) {
-      n.surface.classList.remove('is-full-lifted', 'is-actions-tucked');
+      n.surface.classList.remove('is-full-lifted', 'is-full-settled', 'is-actions-tucked');
       refreshShellGlass(n.surface);
     }
     if (n.handle) n.handle.classList.remove('has-scrolled');
@@ -1708,7 +1715,10 @@ export function createBottomSheetController(deps) {
       setMotionBusy('sheet-drag', true);
       if (n.sheet) {
         n.sheet.classList.add('is-dragging');
-        if (n.surface) refreshShellGlass(n.surface);
+        if (n.surface) {
+          n.surface.classList.remove('is-full-settled');
+          refreshShellGlass(n.surface);
+        }
       }
     };
 
@@ -1978,10 +1988,7 @@ export function createBottomSheetController(deps) {
       wasSheetMidFlight = false;
       mode = 'undecided';
       setMotionBusy('sheet-drag', false);
-      if (n.sheet) {
-        n.sheet.classList.remove('is-dragging');
-        if (n.surface) refreshShellGlass(n.surface);
-      }
+      if (n.sheet) n.sheet.classList.remove('is-dragging');
       if (movedSheet) {
         armSuppressNextClick(160);
       }

@@ -2958,13 +2958,10 @@ html.is-lg-scrubbing #spotModalScrollBody {
       0 4px 16px -4px rgba(15, 23, 42, 0.08);
     overflow: hidden;
     transform-origin: center top;
+    /* 嚴禁於抽屜動畫中過渡 margin／border-radius／box-shadow（每幀重排＋重繪整個清單與玻璃層）；FULL 幾何與 HALF 同為 10px／34px */
     transition:
       transform 240ms var(--ease-out),
-      margin-left 260ms var(--ease-out),
-      margin-right 260ms var(--ease-out),
-      border-radius 260ms var(--ease-out),
-      background-color 240ms var(--ease-out),
-      box-shadow 260ms var(--ease-out);
+      background-color 240ms var(--ease-out);
   }
   /* 抽屜頂弧與兩肩 135°/315° 液態玻璃鏡面折射邊環（iOS Safari 與 Chromium 雙平台共用純 GPU 高光帶） */
   #mobileSheetSurface::before {
@@ -2995,16 +2992,14 @@ html.is-lg-scrubbing #spotModalScrollBody {
       backdrop-filter: blur(5px) saturate(185%);
       -webkit-backdrop-filter: blur(5px) saturate(185%);
     }
-    #mobileSheetSurface.is-full-lifted {
+    /* 18px 霧化僅於抽屜完全停穩於 FULL 後套用（is-full-settled），位移彈簧期間維持 5px，避免動畫中變動 blur 半徑 */
+    #mobileSheetSurface.is-full-lifted.is-full-settled {
       backdrop-filter: blur(18px) saturate(185%);
       -webkit-backdrop-filter: blur(18px) saturate(185%);
     }
   }
   /* 全開態統一懸浮水晶抽屜風格（與 half 一致之浮空圓角水晶外框＋同色系中低透單層霧化＋亮邊高光環） */
   #mobileSheetSurface.is-full-lifted {
-    margin-left: 6px;
-    margin-right: 6px;
-    border-radius: 32px 32px 0 0;
     background: linear-gradient(180deg, rgba(255, 255, 255, 0.56) 0%, rgba(246, 250, 255, 0.46) 34%, rgba(240, 246, 255, 0.56) 100%);
     border-color: rgba(255, 255, 255, 0.82);
     box-shadow:
@@ -7259,6 +7254,12 @@ body.is-memory-mode .rb-qi-vote-row.is-voted {
 #mobileExpandedSegmented #mobileExpandedTabIndicator:not(.is-liquid-moving) > .rb-lens-glass {
   will-change: auto !important;
 }
+/* 行動端地圖舞台會隨抽屜每幀 scale／translate 後縮：鎖定 raster scale，避免縮放中重新點陣化導致圖磚空白破圖與掉幀 */
+@media (max-width: 767px) {
+  #previewSection .rb-map-canvas-stage {
+    will-change: transform !important;
+  }
+}
 body:not(.is-quick-import-open) #shareQuickImportPanel.rb-quick-import-panel {
   will-change: auto !important;
 }
@@ -7563,9 +7564,6 @@ html[data-theme="dark"] body.is-memory-mode .rb-date-countdown-tag {
     );
   }
   html[data-theme="dark"] #mobileSheetSurface.is-full-lifted {
-    margin-left: 6px;
-    margin-right: 6px;
-    border-radius: 32px 32px 0 0;
     background: linear-gradient(180deg, rgba(255, 255, 255, 0.14) 0%, rgba(16, 24, 42, 0.54) 16%, rgba(12, 18, 34, 0.62) 100%);
     border-color: rgba(255, 255, 255, 0.32);
     box-shadow:
