@@ -3446,16 +3446,6 @@ function applyGlassMenuFrame(st) {
   glassEl.style.borderRadius = `${rx.toFixed(2)}px / ${ry.toFixed(2)}px`;
   glassEl.style.opacity = (isFramelessTrigger ? gsSmooth(0, 0.08, far) : gsSmooth(0, 0.04, far)).toFixed(3);
 
-  const away = gsSmooth(GLASS_MENU_GROW.labelFrom, GLASS_MENU_GROW.labelTo, far);
-  if (originSvg && originSvg.isConnected) {
-    originSvg.style.opacity = (1 - away).toFixed(3);
-    originSvg.style.filter = away > 0.01 ? `blur(${(GLASS_MENU_GROW.labelBlur * away).toFixed(2)}px)` : '';
-  }
-  if (!isFramelessTrigger && originEl && originEl.isConnected) {
-    const shellAway = gsSmooth(0.02, 0.22, far);
-    originEl.style.opacity = (1 - shellAway).toFixed(3);
-  }
-
   const inTop = Math.max(0, (cy - hy) - c.top);
   const inRight = Math.max(0, (c.left + c.width) - (cx + hx));
   const inBottom = Math.max(0, (c.top + c.height) - (cy + hy));
@@ -3478,13 +3468,6 @@ function finalizeGlassMenuOpen(st) {
   st.out = 1;
   st.settleTimer = 0;
   st.popoverEl.dataset.lgMenuState = 'open';
-  if (st.originSvg && st.originSvg.isConnected) {
-    st.originSvg.style.opacity = '0';
-    st.originSvg.style.filter = '';
-  }
-  if (!st.isFramelessTrigger && st.originEl && st.originEl.isConnected) {
-    st.originEl.style.opacity = '0';
-  }
   refreshShellGlass(st.glassEl);
   st.active = false;
   if (typeof st.onOpened === 'function') {

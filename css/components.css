@@ -135,6 +135,18 @@
     color: var(--ink-primary);
   }
 }
+.rb-ghost-icon-btn[aria-expanded="true"] {
+  background: rgba(15, 23, 42, 0.08) !important;
+  color: var(--ink-primary);
+}
+html[data-theme="dark"] .rb-ghost-icon-btn[aria-expanded="true"] {
+  background: rgba(255, 255, 255, 0.14) !important;
+  color: #FFFFFF;
+}
+body.is-memory-mode .rb-ghost-icon-btn[aria-expanded="true"] {
+  background: rgba(120, 82, 36, 0.11) !important;
+  color: var(--ink-primary);
+}
 @media (hover: hover) and (pointer: fine) {
   .rb-ghost-icon-btn.is-danger:hover:not(:disabled) {
     background: rgba(224, 72, 88, 0.12) !important;
@@ -1343,6 +1355,16 @@ body.is-sorting-spots #mobileSheetScrollBody {
     background: var(--surface-active) !important;
     color: var(--ink-primary);
   }
+}
+.rb-detail-edit-btn[aria-expanded="true"] {
+  background: var(--lg-light-subtle-bg-hover) !important;
+  border-color: rgba(15, 23, 42, 0.24) !important;
+  color: var(--ink-primary);
+}
+html[data-theme="dark"] .rb-detail-edit-btn[aria-expanded="true"] {
+  background: rgba(255, 255, 255, 0.22) !important;
+  border-color: rgba(255, 255, 255, 0.36) !important;
+  color: #FFFFFF !important;
 }
 .rb-detail-edit-btn:active {
   transform: scale(0.96) !important;

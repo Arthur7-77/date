@@ -1320,7 +1320,7 @@
   </div>
 
   <!-- 獨立頂層站點「⋯」原地氣泡選單（GlassMenu Grow 液態生長：玻璃背景與文字列表分離，防雙層 Blur 與文字拉伸） -->
-  <div id="spotActionMenuBackdrop" onclick="closeSpotActionMenu()" aria-hidden="true"></div>
+  <div id="spotActionMenuBackdrop" onclick="closeSpotActionMenu({ userDismiss: true })" aria-hidden="true"></div>
   <div id="spotActionMenuPopover" role="menu" aria-label="站點操作選單" aria-hidden="true">
     <div id="spotActionMenuGlass" class="rb-spot-action-glass lg-shell-blur" aria-hidden="true"></div>
     <div id="spotActionMenuList" class="rb-spot-action-list">

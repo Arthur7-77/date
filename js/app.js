@@ -8875,7 +8875,7 @@ function updateMobileSheetSummary() {
 
                 <div class="flex items-center gap-1 flex-nowrap shrink-0">
                   <button type="button" onclick="event.stopPropagation(); openSpotActionMenu(event, '${spot.id}', 'card')"
-                    aria-haspopup="menu" aria-expanded="false"
+                    aria-haspopup="menu" aria-expanded="${(spotActionMenuTargetId === spot.id && spotActionMenuSourceKind === 'card') ? 'true' : 'false'}"
                     aria-label="「${escapeHtml(spot.name)}」更多操作"
                     title="編輯或刪除此地點"
                     class="rb-btn rb-ghost-icon-btn rb-edit-only-tool w-7 h-7 cursor-pointer">
@@ -10939,10 +10939,32 @@ function updateMobileSheetSummary() {
     }
 
     let spotActionMenuTargetId = null;
+    let spotActionMenuSourceKind = null;
     let spotActionMenuTriggerEl = null;
     let spotActionMenuLastOriginEl = null;
+    let spotActionMenuSuppressGhostClick = false;
+    let spotActionMenuGhostClickTimer = null;
     let lastDeletedSpotSnapshot = null;
     let deletedSpotUndoTimer = null;
+
+    function armSpotActionMenuGhostClickShield() {
+      spotActionMenuSuppressGhostClick = true;
+      if (spotActionMenuGhostClickTimer) {
+        clearTimeout(spotActionMenuGhostClickTimer);
+      }
+      spotActionMenuGhostClickTimer = setTimeout(() => {
+        spotActionMenuSuppressGhostClick = false;
+        spotActionMenuGhostClickTimer = null;
+      }, 420);
+    }
+
+    function clearSpotActionMenuGhostClickShield() {
+      spotActionMenuSuppressGhostClick = false;
+      if (spotActionMenuGhostClickTimer) {
+        clearTimeout(spotActionMenuGhostClickTimer);
+        spotActionMenuGhostClickTimer = null;
+      }
+    }
 
     function clearDeletedSpotUndo() {
       if (deletedSpotUndoTimer) {
@@ -10958,11 +10980,26 @@ function updateMobileSheetSummary() {
       const instant = Boolean(opts.instant);
       const backdrop = document.getElementById('spotActionMenuBackdrop');
       const popover = document.getElementById('spotActionMenuPopover');
-      if (spotActionMenuTriggerEl) {
+      const curMenuState = popover ? (popover.dataset.lgMenuState || 'closed') : 'closed';
+      const wasActiveMenu = Boolean(
+        spotActionMenuTriggerEl
+        || (popover && (curMenuState === 'open' || curMenuState === 'opening' || popover.classList.contains('is-open')))
+      );
+      if (opts.userDismiss && wasActiveMenu) {
+        triggerHaptic('selection', { syncGesture: true });
+      }
+      if (spotActionMenuTriggerEl && spotActionMenuTriggerEl.isConnected) {
         spotActionMenuTriggerEl.setAttribute('aria-expanded', 'false');
+      } else if (spotActionMenuTargetId) {
+        const fallbackSel = spotActionMenuSourceKind === 'detail'
+          ? '.rb-detail-edit-btn'
+          : `#spotList [data-spot-id="${cssEscapeId(spotActionMenuTargetId)}"] button[onclick*="openSpotActionMenu"]`;
+        const fallbackBtn = document.querySelector(fallbackSel);
+        if (fallbackBtn) fallbackBtn.setAttribute('aria-expanded', 'false');
       }
       spotActionMenuTriggerEl = null;
       spotActionMenuTargetId = null;
+      spotActionMenuSourceKind = null;
       if (backdrop) {
         backdrop.classList.remove('is-open');
         backdrop.setAttribute('aria-hidden', 'true');
@@ -10991,6 +11028,10 @@ function updateMobileSheetSummary() {
 
     function openSpotActionMenu(e, spotId, sourceKind) {
       if (isMemoryReadOnly()) return;
+      if (e && e.type === 'click' && spotActionMenuSuppressGhostClick) {
+        clearSpotActionMenuGhostClickShield();
+        return;
+      }
       const resolvedId = spotId || state.selectedId;
       if (!resolvedId || !state.spots.some((s) => s && s.id === resolvedId)) return;
       const triggerEl = (e && e.currentTarget) || (e && e.target && typeof e.target.closest === 'function' ? e.target.closest('button') : null);
@@ -10999,13 +11040,14 @@ function updateMobileSheetSummary() {
       if (!popover || !triggerEl) return;
 
       const menuState = popover.dataset.lgMenuState || 'closed';
-      // 再次點擊同一顆「⋯」直接收合（支援展開中途平滑反轉收回）
+      const resolvedSourceKind = sourceKind === 'detail' ? 'detail' : 'card';
+      // 再次點擊同一顆「⋯」直接收合（支援清單重繪重建節點與展開中途平滑反轉收回）
       if (
         spotActionMenuTargetId === resolvedId
-        && spotActionMenuTriggerEl === triggerEl
+        && spotActionMenuSourceKind === resolvedSourceKind
         && (menuState === 'open' || menuState === 'opening' || popover.classList.contains('is-open'))
       ) {
-        closeSpotActionMenu();
+        closeSpotActionMenu({ userDismiss: true });
         return;
       }
 
@@ -11016,6 +11058,7 @@ function updateMobileSheetSummary() {
       }
 
       spotActionMenuTargetId = resolvedId;
+      spotActionMenuSourceKind = resolvedSourceKind;
       spotActionMenuTriggerEl = triggerEl;
       spotActionMenuLastOriginEl = triggerEl;
       triggerEl.setAttribute('aria-expanded', 'true');
@@ -15942,8 +15985,18 @@ function updateMobileSheetSummary() {
       }
       const spotActionBackdropEl = document.getElementById('spotActionMenuBackdrop');
       if (spotActionBackdropEl) {
-        spotActionBackdropEl.addEventListener('touchstart', () => closeSpotActionMenu(), { passive: true });
+        spotActionBackdropEl.addEventListener('touchstart', (e) => {
+          if (e.cancelable) e.preventDefault();
+          e.stopPropagation();
+          armSpotActionMenuGhostClickShield();
+          closeSpotActionMenu({ userDismiss: true });
+        }, { passive: false });
       }
+      document.addEventListener('touchstart', () => {
+        if (spotActionBackdropEl && !spotActionBackdropEl.classList.contains('is-open')) {
+          clearSpotActionMenuGhostClickShield();
+        }
+      }, { passive: true, capture: true });
       window.addEventListener('resize', () => closeSpotActionMenu({ instant: true }), { passive: true });
 
       // 5. 點擊外部（包含霧幕與地圖空白處）立即收合所有頂部氣泡（使用 composedPath 避免氣泡內原地重繪時誤關）
