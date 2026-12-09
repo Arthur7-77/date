@@ -1034,7 +1034,8 @@ export function createBottomSheetController(deps) {
     const paneList = document.getElementById('mobilePaneList');
     const paneDetail = document.getElementById('mobilePaneDetail');
     const absV = Math.abs(Number(velocityPxPerMs) || 0);
-    const isSwipeSource = launchProgress === 'sync-touch' || launchProgress === 'fast-flick';
+    const isSyncTouch = launchProgress === 'sync-touch';
+    const isSwipeSource = isSyncTouch || launchProgress === 'fast-flick';
     const speedNorm = (isMoving && isSwipeSource) ? Math.min(1, absV / 1.4) : 0;
 
     const rawP = Number(p) || 0;
@@ -1087,16 +1088,14 @@ export function createBottomSheetController(deps) {
     const travelPx = cachedSegTravelPx > 16 ? cachedSegTravelPx : measureSegmentedTravelPx();
     const pillW = cachedSegPillW > 30 ? cachedSegPillW : Math.max(44, travelPx);
     const tx = Math.max(0, Math.min(travelPx, clamped * travelPx));
-    const useMercuryFlick = Boolean(isMoving && isSwipeSource && absV > 0.72 && moveDir !== 0);
 
-    if (indicator && isSwipeSource) {
-      const movingNow = Boolean(isMoving);
+    if (indicator && isSyncTouch && isMoving) {
       const goalSide = expandedPane === 'detail' ? 1 : 0;
-      const traveling = Boolean(movingNow && Math.abs(clamped - goalSide) > 0.06);
+      const traveling = Math.abs(clamped - goalSide) > 0.06;
       updateSegmentedLensMotion('mobileExpandedSegmented', {
-        active: movingNow,
+        active: true,
         traveling,
-        pressed: Boolean(launchProgress === 'sync-touch' && movingNow),
+        pressed: true,
         progress: clamped
       });
       indicator.style.transform = `translate3d(${tx.toFixed(2)}px, 0, 0)`;
@@ -1157,15 +1156,23 @@ export function createBottomSheetController(deps) {
       detailBtn.setAttribute('aria-selected', String(nextPane === 'detail'));
     }
 
+    const targetP = nextPane === 'detail' ? 1 : 0;
     if (!opts.fromSwipe) {
       animateSegmentedTabTo(
         'mobileExpandedSegmented',
         nextPane === 'detail' ? detailBtn : listBtn,
         { immediate: Boolean(immediate) }
       );
+    } else {
+      updateSegmentedLensMotion('mobileExpandedSegmented', {
+        active: false,
+        traveling: false,
+        pressed: false,
+        progress: targetP,
+        immediate: Boolean(immediate)
+      });
     }
 
-    const targetP = nextPane === 'detail' ? 1 : 0;
     const paneGuideToken = scrollAnimToken;
     let shouldCaptureOnSettle = false;
     const finalizePaneSettle = () => {

@@ -485,6 +485,7 @@ export function attachGlassTabsLens(containerEl, thumbEl, options = {}) {
       const frost = 1 - pc;
       const padX = 16;
       const tall = Math.max(target.h, mh.x);
+      const isCompactPill = tall <= 30;
       const padTop = Math.round(tall * 0.3 + 6);
       const padBottom = Math.round(tall * 1.1 + 8);
       const box = root.getBoundingClientRect();
@@ -492,7 +493,7 @@ export function attachGlassTabsLens(containerEl, thumbEl, options = {}) {
       const swell = 1 + TRAVEL_H * p;
       const hx = (mw.x / 2) * (1 + TRAVEL_W * p) * s;
       const hy = (mh.x / 2) * swell * s;
-      const bevel = lerp(OPTION_UNITS * 0.42, 62 * OPTICS, pc);
+      const bevel = lerp(OPTION_UNITS * 0.42, (isCompactPill ? 46 : 62) * OPTICS, pc);
       const pill = target.r === null;
       const radius = pill ? 999 : Math.min(mr.x * swell * s, hx, hy);
 
@@ -526,9 +527,9 @@ export function attachGlassTabsLens(containerEl, thumbEl, options = {}) {
               engine.wake();
             });
           },
-          refract: lerp(6, 37, pc) * OPTICS * lerp(0.06, 1, pc),
+          refract: lerp(6, isCompactPill ? 22 : 37, pc) * OPTICS * lerp(0.06, 1, pc),
           magnify: 0.12 * pc,
-          dispersion: 0.12 * pc,
+          dispersion: (isCompactPill ? 0.03 : 0.12) * pc,
           blurCenter: lerp(0.35, 4, frost),
           blurEdge: lerp(2.2, 4, frost),
           frost
@@ -704,7 +705,7 @@ export function attachGlassTabsLens(containerEl, thumbEl, options = {}) {
       const sel = btns.find(isBtnSelected) || (p >= 0.5 ? last : first);
       const next = measure(sel);
       if (next) target = next;
-      engine.wake();
+      if (active) engine.wake();
       return;
     }
 
@@ -725,7 +726,7 @@ export function attachGlassTabsLens(containerEl, thumbEl, options = {}) {
     if (!active) {
       active = true;
       place(externalGoal);
-      press.x = isPressed ? 1 : press.x;
+      press.x = 0;
       press.v = 0;
     }
     engine.wake();
