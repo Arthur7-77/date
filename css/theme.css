@@ -43,7 +43,9 @@
   --glass-island-border: var(--lg-light-primary-border);
   --glass-island-shadow: var(--lg-light-primary-shadow);
 
-  /* 靜止滑塊（單層清澈水晶膠囊：觸碰拖曳瞬間轉為透明放大水滴透鏡） */
+  /* 靜止滑塊（單層清澈水晶膠囊：WebGL2 GlassLens 承接滑動／拖曳形變） */
+  --lg-tabs-lens-color: rgb(255, 255, 255);
+  --lg-tabs-surface-color: rgb(238, 243, 249);
   --glass-static-bg: linear-gradient(180deg, rgba(255, 255, 255, 0.90) 0%, rgba(246, 250, 255, 0.78) 100%);
   --glass-static-shadow:
     inset 0 1px 0.5px #FFFFFF,
@@ -269,6 +271,8 @@ body.is-memory-mode {
   --tint-coral-ink: #9A5F21;
   --tint-mint-ink: #7C582B;
   --shadow-accent: var(--lg-gem-shadow);
+  --lg-tabs-lens-color: rgb(254, 250, 242);
+  --lg-tabs-surface-color: rgb(246, 239, 227);
   --glass-static-bg: linear-gradient(180deg, rgba(255, 252, 246, 0.92) 0%, rgba(248, 240, 226, 0.80) 100%);
   --glass-static-shadow:
     inset 0 1px 0.5px rgba(255, 253, 249, 0.96),
@@ -467,6 +471,8 @@ html[data-theme="dark"] {
   --tint-slate-border: rgba(255, 255, 255, 0.16);
   --tint-slate-ink: #E2E8F0;
 
+  --lg-tabs-lens-color: rgb(68, 82, 108);
+  --lg-tabs-surface-color: rgb(15, 24, 43);
   --glass-static-bg: linear-gradient(180deg, rgba(255, 255, 255, 0.24) 0%, rgba(255, 255, 255, 0.14) 100%);
   --glass-static-shadow:
     inset 0 1px 0.5px rgba(255, 255, 255, 0.36),
@@ -541,6 +547,8 @@ html[data-theme="dark"] body.is-memory-mode {
     0 2px 10px -2px rgba(12, 8, 4, 0.38);
   --tint-coral-ink: #FCD34D;
   --tint-mint-ink: #FDE68A;
+  --lg-tabs-lens-color: rgb(92, 74, 54);
+  --lg-tabs-surface-color: rgb(30, 22, 14);
   --glass-static-bg: linear-gradient(180deg, rgba(255, 240, 216, 0.24) 0%, rgba(255, 240, 216, 0.13) 100%);
   --glass-static-shadow:
     inset 0 1px 0.5px rgba(255, 244, 224, 0.36),

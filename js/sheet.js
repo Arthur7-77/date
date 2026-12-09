@@ -20,7 +20,7 @@ import {
   triggerHaptic,
   isReorderLocked
 } from './physics.js';
-import { updateSegmentedLensMotion } from './liquid-glass.js';
+import { animateSegmentedTabTo, updateSegmentedLensMotion } from './liquid-glass.js';
 
 const SHEET_PHYSICS = {
   sheetHeightRatio: 0.92,
@@ -1148,23 +1148,16 @@ export function createBottomSheetController(deps) {
     const tx = Math.max(0, Math.min(travelPx, clamped * travelPx));
     const useMercuryFlick = Boolean(isMoving && isSwipeSource && absV > 0.72 && moveDir !== 0);
 
-    if (indicator) {
+    if (indicator && isSwipeSource) {
       const movingNow = Boolean(isMoving);
       const goalSide = expandedPane === 'detail' ? 1 : 0;
       const traveling = Boolean(movingNow && Math.abs(clamped - goalSide) > 0.06);
-      indicator.classList.toggle('is-liquid-moving', movingNow);
       updateSegmentedLensMotion('mobileExpandedSegmented', {
         active: movingNow,
         traveling,
-        pressed: Boolean(isSwipeSource && movingNow),
-        progress: clamped,
-        hold: movingNow && isSwipeSource ? 0.14 : 0
+        pressed: Boolean(launchProgress === 'sync-touch' && movingNow),
+        progress: clamped
       });
-      const nextDirAttr = movingNow && moveDir !== 0 ? (moveDir > 0 ? 'right' : 'left') : '';
-      if (indicator.dataset.moveDir !== nextDirAttr) {
-        if (nextDirAttr) indicator.dataset.moveDir = nextDirAttr;
-        else delete indicator.dataset.moveDir;
-      }
       indicator.style.transform = `translate3d(${tx.toFixed(2)}px, 0, 0)`;
     }
 
@@ -1223,6 +1216,14 @@ export function createBottomSheetController(deps) {
       detailBtn.setAttribute('aria-selected', String(nextPane === 'detail'));
     }
 
+    if (!opts.fromSwipe) {
+      animateSegmentedTabTo(
+        'mobileExpandedSegmented',
+        nextPane === 'detail' ? detailBtn : listBtn,
+        { immediate: Boolean(immediate) }
+      );
+    }
+
     const targetP = nextPane === 'detail' ? 1 : 0;
     const paneGuideToken = scrollAnimToken;
     let shouldCaptureOnSettle = false;
@@ -1235,6 +1236,15 @@ export function createBottomSheetController(deps) {
         syncScrollHairline();
       }
       applySwipeProgress(targetP, 0, false);
+      if (opts.fromSwipe) {
+        updateSegmentedLensMotion('mobileExpandedSegmented', {
+          active: false,
+          traveling: false,
+          pressed: false,
+          progress: targetP,
+          immediate: Boolean(immediate)
+        });
+      }
       if (shouldCaptureOnSettle) {
         shouldCaptureOnSettle = false;
         playIndicatorMagneticCapture();
@@ -1673,13 +1683,6 @@ export function createBottomSheetController(deps) {
     viewport.addEventListener('touchmove', handleTouchMove, { passive: false });
     viewport.addEventListener('touchend', handleTouchEnd, { passive: true });
     viewport.addEventListener('touchcancel', handleTouchEnd, { passive: true });
-
-    if (segBar) {
-      segBar.addEventListener('touchstart', (e) => handleTouchStart(e, true), { passive: true });
-      segBar.addEventListener('touchmove', handleTouchMove, { passive: false });
-      segBar.addEventListener('touchend', handleTouchEnd, { passive: true });
-      segBar.addEventListener('touchcancel', handleTouchEnd, { passive: true });
-    }
   }
 
   function bindVerticalDrag(el, scrollPaneEl) {

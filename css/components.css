@@ -741,13 +741,17 @@ body.is-memory-mode .rb-ghost-icon-btn[aria-expanded="true"] {
 .rb-segmented-pill.is-lg-spring-driven {
   transition: none !important;
 }
-/* 滑動膨脹時提升 z-index 讓清澈水滴玻璃凸透鏡平滑蓋過文字 */
-.rb-segmented-pill.is-liquid-moving,
-.rb-segmented-pill.is-liquefying {
-  z-index: 3;
+/* GlassTabs WebGL2 動態交棒（僅由 js/glass-lens.js 畫布承接折射形變，滑動瞬間藏起靜止 CSS 膠囊並停用按鈕漸變） */
+[data-glass-host][data-glass-moving]:not([data-glass-apart]) > [data-glass-highlight] {
+  opacity: 0 !important;
+  transition: none !important;
 }
-[data-glass-traveling] > button.is-active,
-[data-glass-traveling] > button[aria-selected="true"] {
+[data-glass-host][data-glass-moving] > button {
+  transition: none !important;
+}
+[data-glass-host][data-glass-traveling] > button.is-active,
+[data-glass-host][data-glass-traveling] > button[aria-pressed="true"],
+[data-glass-host][data-glass-traveling] > button[aria-selected="true"] {
   opacity: 0.72;
 }
 .rb-ios-thumb {
@@ -6956,32 +6960,24 @@ body.is-memory-mode .rb-pin-focus-label-num {
   z-index: 2;
 }
 
-/* 2. 方案 1（純 GPU 光學 Liquid Glass）：交通方式／桌機導航偏好／平板分頁 */
+/* 2. 方案 1（WebGL2 GlassTabs 原生光學透鏡）：交通方式／桌機導航偏好／平板分頁 */
 .rb-segmented-pill.rb-ios-thumb {
   z-index: 1 !important;
   overflow: visible;
-}
-.rb-segmented-pill.rb-ios-thumb.is-liquid-moving,
-.rb-segmented-pill.rb-ios-thumb.is-liquefying {
-  z-index: 3 !important;
 }
 .rb-ios-thumb > .rb-lens-glass {
   position: relative;
   display: block;
   width: 100%;
   height: 100%;
-  border-radius: 13px;
+  border-radius: 999px;
   background: transparent !important;
   border: none !important;
   box-shadow: none !important;
   overflow: visible;
   pointer-events: none;
-  transform: scale3d(var(--lg-lens-sx, 1), var(--lg-lens-sy, 1), 1);
-  transform-origin: center center;
-  will-change: transform;
 }
-.rb-ios-thumb > .rb-lens-glass::before,
-.rb-ios-thumb > .rb-lens-glass::after {
+.rb-ios-thumb > .rb-lens-glass::before {
   content: '';
   display: block !important;
   position: absolute;
@@ -6990,64 +6986,20 @@ body.is-memory-mode .rb-pin-focus-label-num {
   pointer-events: none;
   backdrop-filter: none !important;
   -webkit-backdrop-filter: none !important;
-}
-/* 靜止安靜白亮膠囊（pressSpring 連續交棒） */
-.rb-ios-thumb > .rb-lens-glass::before {
   background: var(--glass-static-bg) !important;
   border: none !important;
   box-shadow: var(--glass-static-shadow) !important;
-  opacity: calc(1 - var(--lg-lens-clear, 0));
+  opacity: 1;
   transition: none;
-}
-/* 移動膨脹純 GPU 清澈水滴透鏡（可突出軌道上下緣 ＋ 四向真實鄰居幾何邊緣折射染色 ＋ 著陸亮光） */
-.rb-ios-thumb > .rb-lens-glass::after {
-  background:
-    radial-gradient(ellipse 84% 44% at 50% 4%, rgba(var(--lg-mirror-rgb-t, 255, 255, 255), calc(0.42 * var(--lg-mirror-t, 0))), transparent 72%),
-    radial-gradient(ellipse 84% 44% at 50% 96%, rgba(var(--lg-mirror-rgb-b, 255, 255, 255), calc(0.42 * var(--lg-mirror-b, 0))), transparent 72%),
-    radial-gradient(ellipse 46% 78% at 6% 50%, rgba(var(--lg-mirror-rgb-l, 255, 255, 255), calc(0.42 * var(--lg-mirror-l, 0))), transparent 72%),
-    radial-gradient(ellipse 46% 78% at 94% 50%, rgba(var(--lg-mirror-rgb-r, 255, 255, 255), calc(0.42 * var(--lg-mirror-r, 0))), transparent 72%),
-    radial-gradient(ellipse 78% 52% at 50% 18%, rgba(255, 255, 255, calc(0.24 + 0.34 * var(--lg-lens-glow, 0))), transparent 70%),
-    linear-gradient(160deg, rgba(255, 255, 255, 0.16) 0%, rgba(255, 255, 255, 0.03) 50%, rgba(255, 255, 255, 0.12) 100%) !important;
-  border: 1px solid rgba(255, 255, 255, 0.88) !important;
-  box-shadow:
-    inset 0 1.5px 1px rgba(255, 255, 255, 0.94),
-    inset 0 2.5px 5px rgba(var(--lg-mirror-rgb-t, 255, 255, 255), calc(0.56 * var(--lg-mirror-t, 0))),
-    inset 0 -2.5px 5px rgba(var(--lg-mirror-rgb-b, 255, 255, 255), calc(0.56 * var(--lg-mirror-b, 0))),
-    inset 2.5px 0 5px rgba(var(--lg-mirror-rgb-l, 255, 255, 255), calc(0.56 * var(--lg-mirror-l, 0))),
-    inset -2.5px 0 5px rgba(var(--lg-mirror-rgb-r, 255, 255, 255), calc(0.56 * var(--lg-mirror-r, 0))),
-    0 -2px 8px -1px rgba(var(--lg-mirror-rgb-t, 255, 255, 255), calc(0.42 * var(--lg-mirror-t, 0))),
-    0 2px 8px -1px rgba(var(--lg-mirror-rgb-b, 255, 255, 255), calc(0.42 * var(--lg-mirror-b, 0))),
-    -2px 0 8px -1px rgba(var(--lg-mirror-rgb-l, 255, 255, 255), calc(0.42 * var(--lg-mirror-l, 0))),
-    2px 0 8px -1px rgba(var(--lg-mirror-rgb-r, 255, 255, 255), calc(0.42 * var(--lg-mirror-r, 0))),
-    0 6px 18px -3px rgba(15, 23, 42, 0.22) !important;
-  opacity: var(--lg-lens-clear, 0);
-  visibility: visible;
-  transition: none;
-}
-.rb-segmented-pill.rb-ios-thumb.is-liquid-moving > .rb-lens-glass::before,
-.rb-segmented-pill.rb-ios-thumb.is-liquefying > .rb-lens-glass::before {
-  opacity: calc(1 - var(--lg-lens-clear, 0));
-}
-.rb-segmented-pill.rb-ios-thumb.is-liquid-moving > .rb-lens-glass::after,
-.rb-segmented-pill.rb-ios-thumb.is-liquefying > .rb-lens-glass::after {
-  opacity: var(--lg-lens-clear, 0);
-  visibility: visible;
-}
-.rb-segmented-pill.rb-ios-thumb.is-liquefying > .rb-lens-glass {
-  transform: scale3d(var(--lg-lens-sx, 1), var(--lg-lens-sy, 1), 1);
 }
 
-/* 3. 頂欄角色彈窗導航與外觀切換滑塊（同套 GlassLens 出軌澎潤 ＋ 鄰居真實邊緣染色 ＋ 原生靜止軌道高度） */
+/* 3. 頂欄角色彈窗導航與外觀切換滑塊（同套 WebGL2 GlassTabs，維持圓角矩形幾何） */
 .rb-role-nav-thumb {
   background: transparent !important;
   border: none !important;
   box-shadow: none !important;
   overflow: visible !important;
   z-index: 1;
-}
-.rb-role-nav-thumb.is-liquid-moving,
-.rb-role-nav-thumb.is-liquefying {
-  z-index: 3 !important;
 }
 .rb-role-nav-thumb > .rb-lens-glass {
   position: relative;
@@ -7060,12 +7012,8 @@ body.is-memory-mode .rb-pin-focus-label-num {
   box-shadow: none !important;
   overflow: visible;
   pointer-events: none;
-  transform: scale3d(var(--lg-lens-sx, 1), var(--lg-lens-sy, 1), 1);
-  transform-origin: center center;
-  will-change: transform;
 }
-.rb-role-nav-thumb > .rb-lens-glass::before,
-.rb-role-nav-thumb > .rb-lens-glass::after {
+.rb-role-nav-thumb > .rb-lens-glass::before {
   content: '';
   display: block !important;
   position: absolute;
@@ -7074,49 +7022,11 @@ body.is-memory-mode .rb-pin-focus-label-num {
   pointer-events: none;
   backdrop-filter: none !important;
   -webkit-backdrop-filter: none !important;
-}
-.rb-role-nav-thumb > .rb-lens-glass::before {
   background: var(--glass-static-bg);
   border: none;
   box-shadow: var(--glass-static-shadow);
-  opacity: calc(1 - var(--lg-lens-clear, 0));
+  opacity: 1;
   transition: none;
-}
-.rb-role-nav-thumb > .rb-lens-glass::after {
-  background:
-    radial-gradient(ellipse 84% 44% at 50% 4%, rgba(var(--lg-mirror-rgb-t, 255, 255, 255), calc(0.42 * var(--lg-mirror-t, 0))), transparent 72%),
-    radial-gradient(ellipse 84% 44% at 50% 96%, rgba(var(--lg-mirror-rgb-b, 255, 255, 255), calc(0.42 * var(--lg-mirror-b, 0))), transparent 72%),
-    radial-gradient(ellipse 46% 78% at 6% 50%, rgba(var(--lg-mirror-rgb-l, 255, 255, 255), calc(0.42 * var(--lg-mirror-l, 0))), transparent 72%),
-    radial-gradient(ellipse 46% 78% at 94% 50%, rgba(var(--lg-mirror-rgb-r, 255, 255, 255), calc(0.42 * var(--lg-mirror-r, 0))), transparent 72%),
-    radial-gradient(ellipse 78% 52% at 50% 18%, rgba(255, 255, 255, calc(0.24 + 0.34 * var(--lg-lens-glow, 0))), transparent 70%),
-    linear-gradient(160deg, rgba(255, 255, 255, 0.16) 0%, rgba(255, 255, 255, 0.03) 50%, rgba(255, 255, 255, 0.12) 100%);
-  border: 1px solid rgba(255, 255, 255, 0.88);
-  box-shadow:
-    inset 0 1.5px 1px rgba(255, 255, 255, 0.94),
-    inset 0 2.5px 5px rgba(var(--lg-mirror-rgb-t, 255, 255, 255), calc(0.56 * var(--lg-mirror-t, 0))),
-    inset 0 -2.5px 5px rgba(var(--lg-mirror-rgb-b, 255, 255, 255), calc(0.56 * var(--lg-mirror-b, 0))),
-    inset 2.5px 0 5px rgba(var(--lg-mirror-rgb-l, 255, 255, 255), calc(0.56 * var(--lg-mirror-l, 0))),
-    inset -2.5px 0 5px rgba(var(--lg-mirror-rgb-r, 255, 255, 255), calc(0.56 * var(--lg-mirror-r, 0))),
-    0 -2px 8px -1px rgba(var(--lg-mirror-rgb-t, 255, 255, 255), calc(0.42 * var(--lg-mirror-t, 0))),
-    0 2px 8px -1px rgba(var(--lg-mirror-rgb-b, 255, 255, 255), calc(0.42 * var(--lg-mirror-b, 0))),
-    -2px 0 8px -1px rgba(var(--lg-mirror-rgb-l, 255, 255, 255), calc(0.42 * var(--lg-mirror-l, 0))),
-    2px 0 8px -1px rgba(var(--lg-mirror-rgb-r, 255, 255, 255), calc(0.42 * var(--lg-mirror-r, 0))),
-    0 6px 18px -3px rgba(15, 23, 42, 0.22);
-  opacity: var(--lg-lens-clear, 0);
-  visibility: visible;
-  transition: none;
-}
-.rb-role-nav-thumb.is-liquid-moving > .rb-lens-glass::before,
-.rb-role-nav-thumb.is-liquefying > .rb-lens-glass::before {
-  opacity: calc(1 - var(--lg-lens-clear, 0));
-}
-.rb-role-nav-thumb.is-liquid-moving > .rb-lens-glass::after,
-.rb-role-nav-thumb.is-liquefying > .rb-lens-glass::after {
-  opacity: var(--lg-lens-clear, 0);
-  visibility: visible;
-}
-.rb-role-nav-thumb.is-liquefying > .rb-lens-glass {
-  transform: scale3d(var(--lg-lens-sx, 1), var(--lg-lens-sy, 1), 1);
 }
 
 /* 4. 方案 1（純 GPU 光學 Liquid Glass）：雙模長按滑動選單游標（外殼已有 blur，游標零 Blur） */
@@ -7133,7 +7043,7 @@ body.is-memory-mode .rb-pin-focus-label-num {
   box-shadow: var(--liquid-scrub-rim-active) !important;
 }
 
-/* 5. 方案 2 折衷版（僅行動端抽屜頁籤）：靜止拋光白瓷 ⇄ 滑動輕量真透鏡 blur(4px) */
+/* 5. 抽屜頁籤（清單｜詳情）：靜止拋光膠囊 ⇄ WebGL2 GlassLens 真實折射位移 */
 @media (max-width: 767px) {
   #mobileExpandedSegmented .lg-dual-pill-trough {
     z-index: 0;
@@ -7152,12 +7062,7 @@ body.is-memory-mode .rb-pin-focus-label-num {
     z-index: 1 !important;
     transition: none !important;
   }
-  #mobileExpandedSegmented #mobileExpandedTabIndicator.lg-dual-pill-thumb.is-liquid-moving,
-  #mobileExpandedSegmented #mobileExpandedTabIndicator.lg-dual-pill-thumb.is-liquefying {
-    z-index: 3 !important;
-  }
-  #mobileExpandedSegmented #mobileExpandedTabIndicator > .rb-lens-glass,
-  #mobileExpandedSegmented #mobileExpandedTabIndicator.is-liquid-moving > .rb-lens-glass {
+  #mobileExpandedSegmented #mobileExpandedTabIndicator > .rb-lens-glass {
     position: relative;
     display: block;
     width: 100%;
@@ -7168,11 +7073,7 @@ body.is-memory-mode .rb-pin-focus-label-num {
     box-shadow: none !important;
     overflow: visible;
     transition: none !important;
-    transform: scale3d(var(--lg-lens-sx, 1), var(--lg-lens-sy, 1), 1);
-    transform-origin: center center;
-    will-change: transform;
   }
-  /* 靜止安靜嵌入指示膠囊（pressSpring 連續交棒） */
   #mobileExpandedSegmented #mobileExpandedTabIndicator > .rb-lens-glass::before {
     content: '';
     display: block !important;
@@ -7184,56 +7085,10 @@ body.is-memory-mode .rb-pin-focus-label-num {
     box-shadow: var(--glass-static-shadow) !important;
     backdrop-filter: none !important;
     -webkit-backdrop-filter: none !important;
-    opacity: calc(1 - var(--lg-lens-clear, 0));
+    opacity: 1;
     transform: none;
     pointer-events: none;
     transition: none;
-  }
-  /* 移動膨脹清澈水滴透鏡（可突出 32px 軌道上下緣 ＋ 四向真實鄰居幾何邊緣折射染色 ＋ 到位亮光） */
-  #mobileExpandedSegmented #mobileExpandedTabIndicator > .rb-lens-glass::after {
-    content: '';
-    display: block !important;
-    position: absolute;
-    inset: 0;
-    border-radius: 999px;
-    background:
-      radial-gradient(ellipse 84% 44% at 50% 4%, rgba(var(--lg-mirror-rgb-t, 255, 255, 255), calc(0.46 * var(--lg-mirror-t, 0))), transparent 72%),
-      radial-gradient(ellipse 84% 44% at 50% 96%, rgba(var(--lg-mirror-rgb-b, 255, 255, 255), calc(0.46 * var(--lg-mirror-b, 0))), transparent 72%),
-      radial-gradient(ellipse 46% 78% at 6% 50%, rgba(var(--lg-mirror-rgb-l, 255, 255, 255), calc(0.46 * var(--lg-mirror-l, 0))), transparent 72%),
-      radial-gradient(ellipse 46% 78% at 94% 50%, rgba(var(--lg-mirror-rgb-r, 255, 255, 255), calc(0.46 * var(--lg-mirror-r, 0))), transparent 72%),
-      radial-gradient(ellipse 78% 52% at 50% 18%, rgba(255, 255, 255, calc(0.24 + 0.34 * var(--lg-lens-glow, 0))), transparent 70%),
-      linear-gradient(160deg, rgba(255, 255, 255, 0.16) 0%, rgba(255, 255, 255, 0.03) 50%, rgba(255, 255, 255, 0.12) 100%) !important;
-    backdrop-filter: none !important;
-    -webkit-backdrop-filter: none !important;
-    border: 1px solid rgba(255, 255, 255, 0.88) !important;
-    box-shadow:
-      inset 0 1.5px 1px rgba(255, 255, 255, 0.94),
-      inset 0 2.5px 5px rgba(var(--lg-mirror-rgb-t, 255, 255, 255), calc(0.56 * var(--lg-mirror-t, 0))),
-      inset 0 -2.5px 5px rgba(var(--lg-mirror-rgb-b, 255, 255, 255), calc(0.56 * var(--lg-mirror-b, 0))),
-      inset 2.5px 0 5px rgba(var(--lg-mirror-rgb-l, 255, 255, 255), calc(0.56 * var(--lg-mirror-l, 0))),
-      inset -2.5px 0 5px rgba(var(--lg-mirror-rgb-r, 255, 255, 255), calc(0.56 * var(--lg-mirror-r, 0))),
-      0 -2px 8px -1px rgba(var(--lg-mirror-rgb-t, 255, 255, 255), calc(0.44 * var(--lg-mirror-t, 0))),
-      0 2px 8px -1px rgba(var(--lg-mirror-rgb-b, 255, 255, 255), calc(0.44 * var(--lg-mirror-b, 0))),
-      -2px 0 8px -1px rgba(var(--lg-mirror-rgb-l, 255, 255, 255), calc(0.44 * var(--lg-mirror-l, 0))),
-      2px 0 8px -1px rgba(var(--lg-mirror-rgb-r, 255, 255, 255), calc(0.44 * var(--lg-mirror-r, 0))),
-      0 6px 18px -3px rgba(15, 23, 42, 0.22) !important;
-    isolation: isolate;
-    opacity: var(--lg-lens-clear, 0);
-    visibility: visible;
-    pointer-events: none;
-    transition: none;
-  }
-  #mobileExpandedSegmented #mobileExpandedTabIndicator.is-liquid-moving > .rb-lens-glass::before,
-  #mobileExpandedSegmented #mobileExpandedTabIndicator.is-liquefying > .rb-lens-glass::before {
-    opacity: calc(1 - var(--lg-lens-clear, 0));
-  }
-  #mobileExpandedSegmented #mobileExpandedTabIndicator.is-liquid-moving > .rb-lens-glass::after,
-  #mobileExpandedSegmented #mobileExpandedTabIndicator.is-liquefying > .rb-lens-glass::after {
-    opacity: var(--lg-lens-clear, 0);
-    visibility: visible;
-  }
-  #mobileExpandedSegmented #mobileExpandedTabIndicator.is-liquefying > .rb-lens-glass {
-    transform: scale3d(var(--lg-lens-sx, 1), var(--lg-lens-sy, 1), 1);
   }
 }
 
@@ -7241,11 +7096,6 @@ body.is-memory-mode .rb-pin-focus-label-num {
 body.is-memory-mode #mobileExpandedSegmented .lg-dual-pill-trough {
   background: rgba(120, 82, 36, 0.085) !important;
   box-shadow: inset 0 1px 2px rgba(96, 62, 24, 0.08) !important;
-}
-body.is-memory-mode .rb-ios-thumb > .rb-lens-glass::after,
-body.is-memory-mode .rb-role-nav-thumb > .rb-lens-glass::after,
-body.is-memory-mode #mobileExpandedSegmented #mobileExpandedTabIndicator > .rb-lens-glass::after {
-  border-color: rgba(255, 251, 244, 0.90) !important;
 }
 body.is-memory-mode #lgScrubPickerPopover #lgScrubHighlightPill.lg-scrub-pill {
   border-color: rgba(255, 251, 244, 0.92) !important;
@@ -7313,12 +7163,11 @@ body.is-memory-mode #lgScrubPickerPopover #lgScrubHighlightPill.lg-scrub-pill {
   .rb-role-nav-thumb > .rb-lens-glass::before {
     opacity: 1 !important;
   }
-  #mobileExpandedSegmented #mobileExpandedTabIndicator > .rb-lens-glass::after,
-  .rb-ios-thumb > .rb-lens-glass::after,
-  .rb-role-nav-thumb > .rb-lens-glass::after {
+  canvas.lg-glass-lens-canvas {
     display: none !important;
-    backdrop-filter: none !important;
-    -webkit-backdrop-filter: none !important;
+  }
+  [data-glass-host][data-glass-moving] > [data-glass-highlight] {
+    opacity: 1 !important;
   }
   #lgScrubPickerPopover #lgScrubHighlightPill.lg-scrub-pill {
     background: rgba(255, 255, 255, 0.98) !important;
@@ -7335,14 +7184,14 @@ body.is-memory-mode #lgScrubPickerPopover #lgScrubHighlightPill.lg-scrub-pill {
   }
 }
 
-/* 無障礙：減少動態效果時改以柔和短淡入淡出 */
+/* 無障礙：減少動態效果時改以柔和短淡入淡出並停用 WebGL2 透鏡畫布 */
 @media (prefers-reduced-motion: reduce) {
+  canvas.lg-glass-lens-canvas {
+    display: none !important;
+  }
   #mobileExpandedSegmented #mobileExpandedTabIndicator > .rb-lens-glass::before,
-  #mobileExpandedSegmented #mobileExpandedTabIndicator > .rb-lens-glass::after,
   .rb-ios-thumb > .rb-lens-glass::before,
-  .rb-ios-thumb > .rb-lens-glass::after,
-  .rb-role-nav-thumb > .rb-lens-glass::before,
-  .rb-role-nav-thumb > .rb-lens-glass::after {
+  .rb-role-nav-thumb > .rb-lens-glass::before {
     transition-duration: 150ms !important;
   }
 }

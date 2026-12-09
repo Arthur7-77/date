@@ -11,8 +11,9 @@
   - `css/tokens.css`：四層空間光學材質、三級玻璃備援變數、陰影與動效曲線唯一來源（必須最先載入）
   - `css/theme.css`：基礎色票、四階油墨字階、無障礙高對比／強制配色與回憶模式（`body.is-memory-mode`）
   - `css/components.css`：元件排版、手勢狀態、光學觸碰液化與響應式規則
-  - `js/liquid-glass.js`：原生 Zero-Build 雙軌液態玻璃光學引擎（4 象限對稱 SDF 位移／高光貼圖、Chromium 外殼 `blur→url` 與全平台／iOS Safari 自包含控制項原地 `filter: url()` 透鏡）
-  - `js/physics.js`：穩幀 60Hz 解析解彈簧、雙驅動 `createLensWobble`、`applyCappedRubberBand`、WAAPI 微互動、FLIP 與雙平台 20ms PWM 觸覺震動引擎
+  - `js/liquid-glass.js`：原生 Zero-Build 雙軌液態玻璃光學引擎（4 象限對稱 SDF 位移／高光貼圖、Chromium 外殼 `blur→url`、開關軌 B 原地 `filter: url()` 透鏡，並將分段器委派予 `glass-lens.js`）
+  - `js/vendor-glass-engine.js` / `js/vendor-dom-snapshot.js` / `js/glass-lens.js`：由 `bilalgursen/liquid-glass`（MIT）無打包直轉原生 ES Module 之 `GlassTabs` / `GlassLens` WebGL2 光學折射與阻尼彈簧控制器
+  - `js/physics.js`：穩幀 60Hz 解析解彈簧、`applyCappedRubberBand`、WAAPI 微互動、FLIP 與雙平台 20ms PWM 觸覺震動引擎
   - `js/app.js`：Firebase 同步、Worker 解析、地圖、排序工作台與詳情頁渲染
   - `js/sheet.js`：底部三段抽屜（Peek / Half / Full）、操作列交棒與左右切頁
   - `js/carousel.js`：純 GPU 虛擬無限環形站點軌道
@@ -56,7 +57,7 @@
 ### 2.4 本專案四大保留招牌動效（進化護欄版）
 1. **詳情頁自動對焦與操作列摺疊**：點卡片或圖釘切入詳情頁時，以同幀預對齊或單段順滑過渡聚焦 `#storeInfoMicroCard` 並收折操作列（配微光縫 `#mobileSheetTuckedRim`），消除「切完再跳捲」兩段感；遇任何觸控 0ms 打斷；手動橫滑切頁保留原捲動位置。
 2. **操作列三鍵單軌 `clip-path` 空間交棒**：`peek`（54px 圓角方塊）⇄ `half`/`full`（44px 膠囊）維持 `dockSpring` 單軌純 GPU 交棒且中途反悔即時倒流、`#mobilePrimaryAddSpotBtn` 全態維持珊瑚紅實心底（呼應 Liquid Glass「單一實色高對比主 CTA」法則）；**嚴禁在動態 `clip-path` 父層掛 `filter: drop-shadow`，且動態 `clip-path` 內部子鍵禁止掛 `backdrop-filter`（防 Backdrop Root 截斷）**，改以靜態底層投影 `opacity` 淡接與標籤短時交叉溶解，確保雙平台 60Hz 穩幀不斷字。
-3. **頁籤與滑塊分級水銀速度感**：慢拖與點擊採純 `translate3d` 光學滑水零變形；按壓與高速橫甩採雙驅動面積守恆微拉伸（`createLensWobble`，`stiffness: 176, damping: 13.6, cap: 0.34`）搭配高光帶超前微移與 `tintOpacity (1→0)` 液化透鏡，保持圓角飽滿不變形且零過衝。
+3. **頁籤與分段滑塊忠實 `GlassTabs` WebGL2 透鏡折射**：全站分段控制項（`#mobileExpandedSegmented` 清單｜詳情、`#mobileTravelModeSegmented`、`#travelModeSegmented`、`#mobileTabSegmented`、`#roleNavTrack`、`#roleThemeTrack`）統一採用 `bilalgursen/liquid-glass` 原生 `GlassLens` WebGL2 引擎（`SPRINGS.slide {14, 0.75}`、`SPRINGS.drag {40, 0.999}`、`SPRINGS.press {16, 0.6}`、寬 `+12%` / 高 `+35%` 清澈水滴膨脹、真實標籤即時局部放大與 RGB 色散、周圍環境邊緣反射與著陸柔和亮光），取代舊版 CSS `scale3d` / SVG `filter: url()` 限制。
 4. **排序模式四層 Z 軸舞台 ＋ 低頻微呼吸**：長按 `≡` 把手（`175ms linear` 誠實蓄力）進入連續排序工作台，保留四層 Z 軸透視（遠景壓暗退後、獨立聚光遮罩、舞台托盤前浮、內凹落點槽與浮空深影），遮罩改採純 `opacity` 層不直接動畫毛玻璃底色亦不對 `backdrop-filter` 外殼直接套用 `opacity < 1`；待排卡片採極輕微低頻微呼吸（`±0.35deg / 420ms`），拖曳任一張卡時自動暫停其餘卡片呼吸並將浮空卡嚴格夾限於抽屜頂底可視安全區內防止遮擋破圖。
 
 ---
@@ -65,7 +66,7 @@
 - **60Hz 穩幀節拍與雙軌真折射架構（詳見 `LIQUID_GLASS.md` 第三章）**：
   - **幀率預算**：主迴圈與物理彈簧鎖定穩定 **60Hz（`16.6ms`/幀）**，在 120Hz 裝置採 `1:2` 整數跳幀維持等距節拍，消除 60↔120 降頻抖動並預留光學運算餘裕。
   - **軌 A — 地圖上方清透外殼（Chromium `blur → url` / Safari Tier 1 超低模糊）**：頂欄、地圖浮動膠囊、抽屜外殼（`is-full-lifted` 即卸載）、桌機縮放鈕、動態島與開啟中之氣泡／彈窗／極速匯入卡，採**極低霧化（Chromium `0.9–2.2px`、Safari Tier 1 `5–7px`）**與高飽和（`1.90–1.92`），保留彎月邊緣折射；Chromium 掛載 4 象限 SDF ＋ `feFlood(128,128,128)` 邊緣保護 ＋ 遞增 `filter.id` 快取破除的 `backdrop-filter: blur(...) saturate(...) url(#svg)`（**blur 必先於 url**；尺寸變動 90ms debounce 重算，隱藏或無障礙實色模式立刻卸載）。
-  - **軌 B — 自包含控制項原地透鏡（全平台含 iOS Safari `filter: url()`）**：背景即自身軌道 DOM 的控制項（分段切換滑塊 `#mobileExpandedSegmented`/`#mobileTravelModeSegmented`/`#roleNavTrack`/`#roleThemeTrack`/`#mobileTabSegmented`、開關 `#menuCheckBtn`/`#rolePushToggleBtn`、滑選游標 `#lgScrubPickerPopover`）於按壓／拖曳液化時啟用全平台原地 `filter: url(#svg)` 真折射，嚴守 **WebKit 六大鐵律**（① 絕不對 `filter: url()` 來源元素逐幀套 `transform`，改移動 `feImage` 座標與 `clip-path`；② WebKit 鏡面高光改讀 `rawMap`；③ WebKit 鎖定 `filterResolution = 1`；④ 來源容器明確 `px` 高度 ＋ `overflow: hidden; contain: paint`；⑤ 補償 `zoom = outerWidth / innerWidth` 且每次更新遞增 `filter.id`；⑥ WebKit 偵測納入 `/iPhone|iPad|iPod/i`）。
+  - **軌 B — 自包含開關原地透鏡（全平台含 iOS Safari `filter: url()`）＋ `GlassTabs` WebGL2 分段透鏡**：分段切換滑塊（`#mobileExpandedSegmented`/`#mobileTravelModeSegmented`/`#travelModeSegmented`/`#mobileTabSegmented`/`#roleNavTrack`/`#roleThemeTrack`）改由零相依原生 ESM `js/glass-lens.js` 共享單一 WebGL2 `GlassLens` 繪製（靜止 0fps 回交平滑實心／半透 CSS 膠囊）；開關（`#menuCheckBtn`/`#rolePushToggleBtn`）於按壓／拖曳液化時維持全平台原地 `filter: url(#svg)` 真折射並嚴守 **WebKit 六大鐵律**（① 絕不對 `filter: url()` 來源元素逐幀套 `transform`，改移動 `feImage` 座標與 `clip-path`；② WebKit 鏡面高光改讀 `rawMap`；③ WebKit 鎖定 `filterResolution = 1`；④ 來源容器明確 `px` 高度 ＋ `overflow: hidden; contain: paint`；⑤ 補償 `zoom = outerWidth / innerWidth` 且每次更新遞增 `filter.id`；⑥ WebKit 偵測納入 `/iPhone|iPad|iPod/i`）。
 - **分級 Blur 預算與 Backdrop Root 防護**：
   - 懸浮於地圖上方的最外層外殼（頂欄、底部抽屜、浮動控制島、Modal／Popover 外殼、動態島）常態允許 `backdrop-filter`（低半徑 `6–14px` 配 `saturate(140%–160%)`＋`-webkit-backdrop-filter` 前綴），共享膠囊優先於逐項獨立模糊以合併背景讀取次數。
   - **嚴禁玻璃疊玻璃**：清單重複卡片、捲動內容區、拖曳浮空卡與**已套用 `backdrop-filter` 的抽屜／頂欄／彈窗內部任何子元件**，一律禁止疊加第二層 `backdrop-filter`；抽屜內的焦點控制項（分段滑塊、開關）一律改走上方**軌 B 自包含原地 `filter: url(#svg)` 透鏡**，不取樣外背景、不觸發 Backdrop Root。

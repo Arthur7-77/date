@@ -2480,33 +2480,22 @@ function updateMobileSheetSummary() {
       return getAppTheme() === 'dark';
     }
 
-    const roleThemeSpring = createSpringDriver({
-      stiffness: SNAPPY_SPRING.stiffness,
-      damping: 40,
-      mass: 1,
-      maxVelocityPxPerSec: 2600,
-      settlePosEps: 0.25,
-      settleVelEps: 0.5,
-      motionToken: 'role-theme-slider'
-    });
-    let roleThemeThumbX = 0;
     let roleThemeInitialized = false;
+    let roleThemeDeferredTimer = 0;
 
-    function syncRoleThemeSlider(animate, velocityHint) {
+    function syncRoleThemeSlider(animate) {
       const track = document.getElementById('roleThemeTrack');
       const thumb = document.getElementById('roleThemeSliderThumb');
       if (!track || !thumb) return;
       thumb.classList.add('is-visible');
       const isLight = !isDarkTheme();
       const activeBtn = track.querySelector(`[data-app-theme="${isLight ? 'light' : 'dark'}"]`);
-      roleThemeSpring.stop();
       if (!activeBtn || !(activeBtn.offsetWidth > 0)) {
         thumb.style.transform = isLight ? 'translate3d(100%, 0, 0)' : 'translate3d(0, 0, 0)';
         return;
       }
       const immediate = !animate || !roleThemeInitialized;
       animateSegmentedTabTo('roleThemeTrack', activeBtn, { immediate });
-      roleThemeThumbX = activeBtn.offsetLeft;
       roleThemeInitialized = true;
     }
 
@@ -2522,7 +2511,7 @@ function updateMobileSheetSummary() {
         btn.classList.toggle('is-active', active);
         btn.setAttribute('aria-pressed', active ? 'true' : 'false');
       });
-      syncRoleThemeSlider(Boolean(opts.animate), opts.velocityHint || 0);
+      syncRoleThemeSlider(Boolean(opts.animate));
     }
 
     function setAppTheme(theme, options) {
@@ -2531,11 +2520,22 @@ function updateMobileSheetSummary() {
       const changed = localAppTheme !== theme;
       localAppTheme = theme;
       safeSetStorage(APP_THEME_STORAGE_KEY, theme);
-      const velocityHint = theme === 'light' ? 240 : -240;
-      syncAppThemeUI({ animate: true, velocityHint });
+      if (roleThemeDeferredTimer) {
+        clearTimeout(roleThemeDeferredTimer);
+        roleThemeDeferredTimer = 0;
+      }
+      syncAppThemeUI({ animate: true });
       syncAppThemeColor({ immediate: true });
-      syncGlassTheme();
-      recreateInteractiveMapForTheme();
+      if (prefersReducedMotion() || !changed) {
+        syncGlassTheme();
+        recreateInteractiveMapForTheme();
+      } else {
+        roleThemeDeferredTimer = setTimeout(() => {
+          roleThemeDeferredTimer = 0;
+          syncGlassTheme();
+          recreateInteractiveMapForTheme();
+        }, 260);
+      }
       if (changed) {
         triggerHaptic('selection', { syncGesture: true });
         if (!opts.silent) {
@@ -2610,25 +2610,14 @@ function updateMobileSheetSummary() {
       });
     }
 
-    const roleNavSpring = createSpringDriver({
-      stiffness: SNAPPY_SPRING.stiffness,
-      damping: 40,
-      mass: 1,
-      maxVelocityPxPerSec: 2600,
-      settlePosEps: 0.25,
-      settleVelEps: 0.5,
-      motionToken: 'role-nav-slider'
-    });
-    let roleNavThumbX = 0;
     let roleNavInitialized = false;
 
-    function syncRoleNavSlider(animate, velocityHint, options) {
+    function syncRoleNavSlider(animate, _velocityHint, options) {
       const track = document.getElementById('roleNavTrack');
       const thumb = document.getElementById('roleNavSliderThumb');
       if (!track || !thumb) return;
       const opts = options || {};
       const chosen = hasChosenNavProvider();
-      roleNavSpring.stop();
       if (!chosen) {
         thumb.classList.remove('is-visible', 'is-liquid-moving', 'is-liquefying');
         delete thumb.dataset.moveDir;
@@ -2650,7 +2639,6 @@ function updateMobileSheetSummary() {
           { duration: 180, easing: 'cubic-bezier(0.22, 1, 0.36, 1)', fill: 'none' }
         );
       }
-      roleNavThumbX = activeBtn.offsetLeft;
       roleNavInitialized = true;
     }
 
@@ -11677,6 +11665,8 @@ function updateMobileSheetSummary() {
       editingRoleId = null;
       renderRoleSwitcherPopover(Boolean(isOnboarding));
       openCustomDropdown('roleSwitcher');
+      syncRoleNavSlider(false);
+      syncRoleThemeSlider(false);
       requestAnimationFrame(() => {
         syncRoleNavSlider(false);
         syncRoleThemeSlider(false);
@@ -11694,6 +11684,8 @@ function updateMobileSheetSummary() {
       }
       toggleCustomDropdown('roleSwitcher');
       if (willOpen) {
+        syncRoleNavSlider(false);
+        syncRoleThemeSlider(false);
         requestAnimationFrame(() => {
           syncRoleNavSlider(false);
           syncRoleThemeSlider(false);
