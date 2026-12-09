@@ -2767,7 +2767,7 @@ html.is-lg-scrubbing #spotModalScrollBody {
   :root {
     --safe-area-bottom: env(safe-area-inset-bottom, 0px);
     --mobile-sheet-h: 92dvh;
-    --mobile-sheet-peek-visible: calc(188px + env(safe-area-inset-bottom, 0px));
+    --mobile-sheet-peek-visible: calc(150px + env(safe-area-inset-bottom, 0px));
   }
 
   .detail-carousel-wrap {
@@ -2933,7 +2933,6 @@ html.is-lg-scrubbing #spotModalScrollBody {
     transform: translate3d(0, 0, 0) scale(1);
     scale: 1;
     transition: scale 260ms var(--ease-out);
-    will-change: transform;
   }
   .rb-map-desktop-controls,
   #mapLegendBar,
@@ -2974,12 +2973,12 @@ html.is-lg-scrubbing #spotModalScrollBody {
     will-change: transform;
   }
 
-  /* 靜態液態玻璃外殼 #3：右下角地圖浮動雙膠囊（上移 +14px 至 28px，避開抽屜收合圓角貼邊撞車） */
+  /* 靜態液態玻璃外殼 #3：右下角地圖浮動雙膠囊（避開底部懸浮膠囊抽屜圓角邊距） */
   #mobileMapFloatingTools {
     position: absolute !important;
     right: 12px;
     bottom: 100%;
-    padding-bottom: 28px;
+    padding-bottom: 16px;
     display: flex !important;
     flex-direction: column;
     align-items: center;
@@ -3036,7 +3035,7 @@ html.is-lg-scrubbing #spotModalScrollBody {
     background: rgba(15, 23, 42, 0.08);
   }
 
-  /* 靜態液態玻璃外殼 #2：懸浮微距水晶抽屜（peek/half 仿 Liquid Glass Widget 浮空圓角卡 ⇄ full 無縫銜接低透同風全幅底） */
+  /* 靜態液態玻璃外殼 #2：iOS 27 五層浮動液態玻璃抽屜（peek 四邊圓角膠囊 ⇄ half 貼底微邊 ⇄ full 邊到邊極致效能） */
   #mobileSheetSurface {
     position: relative;
     display: flex !important;
@@ -3044,84 +3043,97 @@ html.is-lg-scrubbing #spotModalScrollBody {
     height: 100%;
     flex: 1;
     min-height: 0;
-    margin-left: 10px;
-    margin-right: 10px;
+    width: 100%;
+    margin: 0;
+    padding: 0;
+    box-sizing: border-box;
+    pointer-events: none;
+    background: transparent !important;
+    border: none !important;
+    box-shadow: none !important;
+    overflow: visible;
+    transform-origin: center top;
+    transition: transform 240ms var(--ease-out);
+  }
+  #mobileSheetShadow {
+    position: absolute;
+    top: 0;
+    left: 10px;
+    right: 10px;
+    height: 138px;
+    z-index: 0;
+    border-radius: 34px;
+    pointer-events: none;
+    transform-origin: center top;
+    box-shadow:
+      0 -10px 26px -6px rgba(15, 23, 42, 0.12),
+      0 12px 30px -6px rgba(15, 23, 42, 0.22);
+    will-change: transform, opacity;
+  }
+  #mobileSheetShellBg {
+    position: absolute;
+    inset: 0;
+    z-index: 1;
+    pointer-events: none;
+    background: rgba(242, 246, 252, 0.90);
+    will-change: clip-path;
+  }
+  @supports (backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px)) {
+    #mobileSheetShellBg {
+      background: var(--glass-sheet);
+      backdrop-filter: blur(6px) saturate(195%);
+      -webkit-backdrop-filter: blur(6px) saturate(195%);
+    }
+    /* 全開停穩時背景已由 #mobileSheetFullVeil 連續淡入覆蓋，徹底卸載全螢幕 backdrop-filter 釋放 GPU 捲動效能 */
+    #mobileSheetSurface.is-full-settled #mobileSheetShellBg {
+      backdrop-filter: none !important;
+      -webkit-backdrop-filter: none !important;
+    }
+  }
+  #mobileSheetFullVeil {
+    position: absolute;
+    inset: 0;
+    z-index: 2;
+    pointer-events: none;
+    opacity: 0;
+    background: linear-gradient(180deg, rgba(247, 250, 255, 0.98) 0%, rgba(240, 245, 252, 0.99) 42%, rgba(235, 241, 249, 1) 100%);
+    will-change: opacity, clip-path;
+  }
+  #mobileSheetContentClip {
+    position: relative;
+    z-index: 3;
+    display: flex !important;
+    flex-direction: column;
+    width: 100%;
+    height: 100%;
+    min-height: 0;
     padding-bottom: 64px;
     box-sizing: border-box;
     pointer-events: auto;
-    border-radius: 34px 34px 0 0;
-    background: rgba(242, 246, 252, 0.92);
-    border: 1px solid rgba(255, 255, 255, 0.72);
-    border-bottom: none;
-    box-shadow:
-      inset 0 1.5px 1px rgba(255, 255, 255, 0.92),
-      inset 0 0 18px rgba(255, 255, 255, 0.14),
-      inset 0 0 0 1px rgba(255, 255, 255, 0.34),
-      0 -12px 34px -4px rgba(15, 23, 42, 0.14),
-      0 4px 16px -4px rgba(15, 23, 42, 0.08);
-    overflow: hidden;
-    transform-origin: center top;
-    /* 嚴禁於抽屜動畫中過渡 margin／border-radius／box-shadow（每幀重排＋重繪整個清單與玻璃層）；FULL 幾何與 HALF 同為 10px／34px */
-    transition:
-      transform 240ms var(--ease-out),
-      background-color 240ms var(--ease-out);
   }
-  /* 抽屜頂弧與兩肩 135°/315° 液態玻璃鏡面折射邊環（iOS Safari 與 Chromium 雙平台共用純 GPU 高光帶） */
-  #mobileSheetSurface::before {
-    content: '';
+  #mobileSheetGlassRim {
     position: absolute;
-    inset: 0;
-    border-radius: inherit;
-    padding: 1.5px 1.5px 0 1.5px;
+    top: 0;
+    left: 10px;
+    right: 10px;
+    height: 138px;
+    z-index: 30;
     pointer-events: none;
-    z-index: 12;
-    background: linear-gradient(
-      135deg,
-      rgba(255, 255, 255, 0.68) 0%,
-      rgba(255, 255, 255, 0.16) 36%,
-      rgba(255, 255, 255, 0.06) 66%,
-      rgba(255, 255, 255, 0.34) 100%
-    );
-    -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
-    -webkit-mask-composite: xor;
-    mask-composite: exclude;
-  }
-  #mobileSheetSurface.is-full-lifted::before {
-    opacity: 0.85;
-  }
-  @supports (backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px)) {
-    #mobileSheetSurface {
-      background: var(--glass-sheet);
-      backdrop-filter: blur(5px) saturate(185%);
-      -webkit-backdrop-filter: blur(5px) saturate(185%);
-    }
-    /* 18px 霧化僅於抽屜完全停穩於 FULL 後套用（is-full-settled），位移彈簧期間維持 5px，避免動畫中變動 blur 半徑 */
-    #mobileSheetSurface.is-full-lifted.is-full-settled {
-      backdrop-filter: blur(18px) saturate(185%);
-      -webkit-backdrop-filter: blur(18px) saturate(185%);
-    }
-  }
-  /* 全開態統一懸浮水晶抽屜風格（與 half 一致之浮空圓角水晶外框＋同色系中低透單層霧化＋亮邊高光環） */
-  #mobileSheetSurface.is-full-lifted {
-    background: linear-gradient(180deg, rgba(255, 255, 255, 0.56) 0%, rgba(246, 250, 255, 0.46) 34%, rgba(240, 246, 255, 0.56) 100%);
-    border-color: rgba(255, 255, 255, 0.82);
+    contain: strict;
+    border-radius: 34px;
+    border: 1px solid rgba(255, 255, 255, 0.72);
     box-shadow:
       inset 0 1.5px 1px rgba(255, 255, 255, 0.94),
-      inset 0 0 18px rgba(255, 255, 255, 0.16),
-      inset 0 0 0 1px rgba(255, 255, 255, 0.36),
-      0 -18px 44px rgba(15, 23, 42, 0.15),
-      0 4px 16px -4px rgba(15, 23, 42, 0.08);
+      inset 0 -1px 1px rgba(255, 255, 255, 0.42),
+      0 -12px 30px -6px rgba(15, 23, 42, 0.14);
   }
-  body.is-memory-mode #mobileSheetSurface.is-full-lifted {
-    background: linear-gradient(180deg, rgba(255, 252, 245, 0.62) 0%, rgba(252, 246, 236, 0.52) 40%, rgba(250, 242, 228, 0.62) 100%) !important;
-  }
-  /* 嚴禁對帶有 backdrop-filter 的 #mobileSheetSurface 設 opacity < 1（防 Backdrop Root 截斷） */
+  /* 嚴禁對帶有 backdrop-filter 的外殼設 opacity < 1（防 Backdrop Root 截斷） */
   body.is-modal-depth-active #mobileSheetSurface {
     transform: scale(0.95) translate3d(0, -6px, 0);
     opacity: 1 !important;
   }
 
-  /* 抽屜頂部固定吸頂結構（Zero-Reflow ＋ 獨立光學圖層隔離，左右切頁絕不跳色或出現亮度接縫） */
+  /* 抽屜頂部固定吸頂結構（Zero-Reflow ＋ 輕量 Scroll Edge 羽化，無全幅 mask-image） */
   #mobileSheetStickyTop {
     position: relative;
     z-index: 20;
@@ -3131,7 +3143,20 @@ html.is-lg-scrubbing #spotModalScrollBody {
     border-radius: var(--radius-sheet) var(--radius-sheet) 0 0;
   }
   #mobileSheetStickyTop::after {
-    display: none;
+    content: '';
+    display: block;
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: 100%;
+    height: 14px;
+    pointer-events: none;
+    opacity: 0;
+    background: linear-gradient(180deg, rgba(240, 245, 252, 0.72) 0%, rgba(240, 245, 252, 0) 100%);
+    transition: opacity 180ms ease-out;
+  }
+  #mobileSheetStickyTop.has-scrolled::after {
+    opacity: 1;
   }
 
   #mobileSheetHandle {
@@ -3140,8 +3165,8 @@ html.is-lg-scrubbing #spotModalScrollBody {
     touch-action: none;
     user-select: none;
     flex-shrink: 0;
-    min-height: 58px;
-    padding: 10px 15px 4px;
+    min-height: 56px;
+    padding: 9px 20px 4px;
     background: transparent;
     border-radius: var(--radius-sheet) var(--radius-sheet) 0 0;
     border-bottom: 1px solid transparent;
@@ -3184,7 +3209,7 @@ html.is-lg-scrubbing #spotModalScrollBody {
     touch-action: none;
     user-select: none;
     -webkit-user-select: none;
-    padding: 8px 16px 8px;
+    padding: 6px 20px 8px;
     box-sizing: border-box;
     overflow: visible !important;
     transform-origin: top center;
@@ -3212,8 +3237,8 @@ html.is-lg-scrubbing #spotModalScrollBody {
   #mobileSheetTuckedRim {
     position: absolute;
     top: 0;
-    left: 16px;
-    right: 16px;
+    left: 20px;
+    right: 20px;
     height: 4px;
     z-index: 24;
     border-radius: 0 0 999px 999px;
@@ -3352,8 +3377,6 @@ html.is-lg-scrubbing #spotModalScrollBody {
     padding-bottom: calc(28px + env(safe-area-inset-bottom, 0px));
     box-sizing: border-box;
     contain: layout style;
-    -webkit-mask-image: linear-gradient(to bottom, transparent 0px, #000 24px);
-    mask-image: linear-gradient(to bottom, transparent 0px, #000 24px);
     scrollbar-width: none;
     -ms-overflow-style: none;
   }
@@ -3634,10 +3657,10 @@ html.is-lg-scrubbing #spotModalScrollBody {
     display: flex;
     flex-direction: column;
     gap: 10px;
-    padding: 0 15px 8px;
+    padding: 0 20px 8px;
   }
   #previewHeaderBlock {
-    padding: 4px 15px 14px !important;
+    padding: 4px 20px 14px !important;
     gap: 10px !important;
     border-bottom-color: rgba(15, 23, 42, 0.045) !important;
   }
@@ -4435,8 +4458,8 @@ html.is-lg-scrubbing #spotModalScrollBody {
 /* 系統降低透明度與高對比偏好：跨引擎同步關閉模糊與 SVG 位移濾鏡並退回高對比底（補齊 Safari reduced-transparency 盲區） */
 @media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
   #appHeader,
-  #mobileSheetSurface,
-  #mobileSheetSurface.is-full-lifted,
+  #mobileSheetShellBg,
+  #mobileSheetFullVeil,
   #mobileMapFloatingTools .rb-map-float-capsule,
   .rb-map-zoom-btn,
   #headerPopoverPortal .rb-header-popover,
@@ -4463,8 +4486,12 @@ html.is-lg-scrubbing #spotModalScrollBody {
     filter: none !important;
     -webkit-filter: none !important;
   }
-  #mobileSheetSurface::before {
+  #mobileSheetShadow {
     display: none !important;
+  }
+  #mobileSheetGlassRim {
+    border-color: rgba(15, 23, 42, 0.34) !important;
+    box-shadow: none !important;
   }
   .rb-micro-icon-badge::before,
   .rb-micro-bricks-well::after {
@@ -4493,8 +4520,7 @@ html.is-lg-scrubbing #spotModalScrollBody {
   #roleSwitcherPillBtn,
   .rb-spot-card,
   #appHeader,
-  #mobileSheetSurface,
-  #mobileSheetSurface.is-full-lifted,
+  #mobileSheetGlassRim,
   #mobileMapFloatingTools .rb-map-float-capsule,
   .rb-map-zoom-btn,
   #headerPopoverPortal .rb-header-popover,
@@ -5356,8 +5382,13 @@ body.is-sorting-spots #mobileSheetFooterTools,
 body.is-memory-mode {
   --lg-bg-sheet-iso: transparent;
 }
-body.is-memory-mode #mobileSheetSurface {
-  background: var(--glass-sheet) !important;
+body.is-memory-mode #mobileSheetFullVeil {
+  background: linear-gradient(180deg, rgba(253, 249, 241, 0.98) 0%, rgba(247, 239, 226, 0.995) 100%) !important;
+}
+body.is-memory-mode #mobileSheetShadow {
+  box-shadow:
+    0 -10px 26px -6px rgba(96, 62, 24, 0.12),
+    0 12px 30px -6px rgba(96, 62, 24, 0.20) !important;
 }
 body.is-memory-mode #mobileSheetHandle {
   background: transparent !important;
@@ -5534,12 +5565,18 @@ body.is-memory-mode #mobileSheetTuckedRim {
 
 /* 1. 排序工作台：獨立懸浮視窗 ＋ 周圍徑向羽化暗角（行動端外殼透明退隱，消除頂部空灰橫條） */
 @media (max-width: 767px) {
-  body.is-sorting-spots #mobileSheetSurface {
-    background: transparent !important;
-    border-top-color: transparent !important;
-    box-shadow: none !important;
-    backdrop-filter: none !important;
-    -webkit-backdrop-filter: none !important;
+  body.is-sorting-spots #mobileSheetContentClip {
+    z-index: 29 !important;
+  }
+  body.is-sorting-spots #mobileSheetFullVeil,
+  body.is-sorting-spots #mobileSheetShadow,
+  body.is-sorting-spots #mobileSheetGlassRim {
+    opacity: 0 !important;
+  }
+  body.is-sorting-spots #mobileSheetStickyTop,
+  body.is-sorting-spots #mobileSheetFloatHeader {
+    opacity: 0.22 !important;
+    pointer-events: none !important;
   }
   body.is-sorting-spots #mobileSheetScrim {
     opacity: 0 !important;
@@ -6259,12 +6296,7 @@ body.is-memory-mode .detail-carousel-card.is-active::before {
 
 /* C. 排序工作台重構：外殼單層清透水晶玻璃 ＋ 聚光燈徑向羽化暗角 ＋ 地圖呼吸感 */
 @media (max-width: 767px) {
-  body.is-sorting-spots #mobileSheetSurface {
-    background: var(--glass-sheet) !important;
-    border-top-color: var(--lg-shell-outer-hairline) !important;
-    box-shadow:
-      inset 0 1.5px 0 var(--lg-shell-specular-top),
-      0 -8px 28px -6px rgba(15, 23, 42, 0.14) !important;
+  body.is-sorting-spots #mobileSheetShellBg {
     backdrop-filter: blur(11px) saturate(185%) !important;
     -webkit-backdrop-filter: blur(11px) saturate(185%) !important;
   }
@@ -6577,8 +6609,7 @@ body.is-memory-mode #appHeader #syncStatusPillBtn[aria-expanded="true"] {
   html,
   body,
   #appHeader,
-  #mobileSheetSurface,
-  #mobileSheetSurface.is-full-lifted,
+  #mobileSheetContentClip,
   .rb-modal-backdrop {
     touch-action: pan-x pan-y;
   }
@@ -7222,7 +7253,6 @@ body.is-memory-mode #lgScrubPickerPopover #lgScrubHighlightPill.lg-scrub-pill {
 
 /* 135° 斜向遮罩高光玻璃邊框環（glassmorphism Specular Edge）＋ 高通透玻璃字體清晰度防護 */
 #appHeader::before,
-#mobileSheetSurface::before,
 #mobileMapFloatingTools .rb-map-float-capsule::before,
 #headerPopoverPortal .rb-header-popover::before,
 #spotActionMenuGlass::before,
@@ -7258,7 +7288,6 @@ body.is-memory-mode #lgScrubPickerPopover #lgScrubHighlightPill.lg-scrub-pill {
 /* 無障礙：降低透明度或高對比偏好時強制關閉透鏡模糊與半透明相變，維持高對比不透明實底 */
 @media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
   #appHeader::before,
-  #mobileSheetSurface::before,
   #mobileMapFloatingTools .rb-map-float-capsule::before,
   #headerPopoverPortal .rb-header-popover::before,
   #spotActionMenuGlass::before,
@@ -7267,7 +7296,7 @@ body.is-memory-mode #lgScrubPickerPopover #lgScrubHighlightPill.lg-scrub-pill {
   #shareQuickImportPanel::before {
     display: none !important;
   }
-  body.is-sorting-spots #mobileSheetSurface {
+  body.is-sorting-spots #mobileSheetShellBg {
     background: rgba(244, 247, 251, 0.98) !important;
     backdrop-filter: none !important;
     -webkit-backdrop-filter: none !important;
@@ -7579,7 +7608,6 @@ html[data-theme="dark"] .rb-map-view-group {
 
 /* 1. 深色外殼 135° 斜向玻璃亮緣（比淺色收斂更銳利，凸顯暗底折光） */
 html[data-theme="dark"] #appHeader::before,
-html[data-theme="dark"] #mobileSheetSurface::before,
 html[data-theme="dark"] #mobileMapFloatingTools .rb-map-float-capsule::before,
 html[data-theme="dark"] #headerPopoverPortal .rb-header-popover::before,
 html[data-theme="dark"] #spotActionMenuGlass::before,
@@ -7595,7 +7623,6 @@ html[data-theme="dark"] #shareQuickImportPanel::before {
   );
 }
 html[data-theme="dark"] body.is-memory-mode #appHeader::before,
-html[data-theme="dark"] body.is-memory-mode #mobileSheetSurface::before,
 html[data-theme="dark"] body.is-memory-mode #mobileMapFloatingTools .rb-map-float-capsule::before,
 html[data-theme="dark"] body.is-memory-mode #headerPopoverPortal .rb-header-popover::before {
   background: linear-gradient(
@@ -7705,37 +7732,30 @@ html[data-theme="dark"] body.is-memory-mode .rb-date-countdown-tag {
     background: rgba(255, 255, 255, 0.15);
   }
 
-  /* 4. 深色底部抽屜、操作按鈕、分段滑塊 */
-  html[data-theme="dark"] #mobileSheetSurface {
+  /* 4. 深色 iOS 27 底部懸浮抽屜、連續柔霧過渡層與無障礙實底 */
+  html[data-theme="dark"] #mobileSheetShadow {
+    box-shadow:
+      0 -12px 30px -6px rgba(2, 6, 23, 0.42),
+      0 14px 36px -6px rgba(2, 6, 23, 0.62);
+  }
+  html[data-theme="dark"] #mobileSheetShellBg {
     background: var(--glass-sheet);
+  }
+  html[data-theme="dark"] #mobileSheetFullVeil {
+    background: linear-gradient(180deg, rgba(16, 25, 44, 0.98) 0%, rgba(11, 18, 33, 0.99) 38%, rgba(9, 14, 26, 1) 100%);
+  }
+  html[data-theme="dark"] body.is-memory-mode #mobileSheetFullVeil {
+    background: linear-gradient(180deg, rgba(28, 20, 14, 0.98) 0%, rgba(18, 13, 9, 0.995) 100%) !important;
+  }
+  html[data-theme="dark"] #mobileSheetGlassRim {
     border-color: rgba(255, 255, 255, 0.28);
     box-shadow:
-      inset 0 1.5px 1px rgba(255, 255, 255, 0.42),
-      inset 0 0 16px rgba(255, 255, 255, 0.06),
-      inset 0 0 0 1px rgba(255, 255, 255, 0.14),
-      0 -14px 36px -4px rgba(2, 6, 23, 0.48),
-      0 4px 16px -4px rgba(2, 6, 23, 0.32);
-  }
-  html[data-theme="dark"] #mobileSheetSurface::before {
-    background: linear-gradient(
-      135deg,
-      rgba(255, 255, 255, 0.60) 0%,
-      rgba(255, 255, 255, 0.14) 34%,
-      rgba(255, 255, 255, 0.05) 68%,
-      rgba(255, 255, 255, 0.30) 100%
-    );
-  }
-  html[data-theme="dark"] #mobileSheetSurface.is-full-lifted {
-    background: linear-gradient(180deg, rgba(255, 255, 255, 0.14) 0%, rgba(16, 24, 42, 0.54) 16%, rgba(12, 18, 34, 0.62) 100%);
-    border-color: rgba(255, 255, 255, 0.32);
-    box-shadow:
       inset 0 1.5px 1px rgba(255, 255, 255, 0.44),
-      inset 0 0 16px rgba(255, 255, 255, 0.06),
-      inset 0 0 0 1px rgba(255, 255, 255, 0.15),
-      0 -18px 46px rgba(2, 6, 23, 0.62);
+      inset 0 -1px 1px rgba(255, 255, 255, 0.14),
+      0 -14px 34px -6px rgba(2, 6, 23, 0.56);
   }
-  html[data-theme="dark"] body.is-memory-mode #mobileSheetSurface.is-full-lifted {
-    background: linear-gradient(180deg, rgba(255, 238, 210, 0.13) 0%, rgba(28, 20, 14, 0.56) 18%, rgba(24, 17, 12, 0.64) 100%) !important;
+  html[data-theme="dark"] #mobileSheetStickyTop::after {
+    background: linear-gradient(180deg, rgba(12, 18, 34, 0.78) 0%, rgba(12, 18, 34, 0) 100%);
   }
   html[data-theme="dark"] #mobileSheetGrabber {
     background: rgba(255, 255, 255, 0.42);
@@ -8556,7 +8576,8 @@ html[data-theme="dark"] .rb-spot-action-sep {
 /* 6. 深色模式無障礙降級（高對比與減少透明度） */
 @media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
   html[data-theme="dark"] #appHeader,
-  html[data-theme="dark"] #mobileSheetSurface,
+  html[data-theme="dark"] #mobileSheetShellBg,
+  html[data-theme="dark"] #mobileSheetFullVeil,
   html[data-theme="dark"] #mobileMapFloatingTools .rb-map-float-capsule,
   html[data-theme="dark"] .rb-map-zoom-btn,
   html[data-theme="dark"] #headerPopoverPortal .rb-header-popover,
@@ -8570,7 +8591,7 @@ html[data-theme="dark"] .rb-spot-action-sep {
   html[data-theme="dark"] #mobileTabNav,
   html[data-theme="dark"] body > footer,
   html[data-theme="dark"] .lg-shell-blur,
-  html[data-theme="dark"] body.is-sorting-spots #mobileSheetSurface {
+  html[data-theme="dark"] body.is-sorting-spots #mobileSheetShellBg {
     background: #0F172A !important;
     color: #F8FAFC !important;
     border-color: rgba(255, 255, 255, 0.34) !important;
@@ -8578,6 +8599,10 @@ html[data-theme="dark"] .rb-spot-action-sep {
     -webkit-backdrop-filter: none !important;
     filter: none !important;
     -webkit-filter: none !important;
+  }
+  html[data-theme="dark"] #mobileSheetGlassRim {
+    border-color: rgba(255, 255, 255, 0.36) !important;
+    box-shadow: none !important;
   }
   html[data-theme="dark"] .rb-micro-bricks-well {
     background: #141E33 !important;

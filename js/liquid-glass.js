@@ -677,9 +677,7 @@ function isElementVisibleForGlass(el) {
 function updateSingleShell(entry) {
   const { el, presetName, filterEl, uid } = entry;
   const solidDisabled = Boolean(solidMediaQuery?.matches);
-  const fullLiftedSheet = el.id === 'mobileSheetSurface' && el.classList.contains('is-full-lifted');
-  const draggingSheet = el.id === 'mobileSheetSurface' && Boolean(document.getElementById('spotListSection')?.classList.contains('is-dragging'));
-  if (!supportsBackdropUrl || solidDisabled || fullLiftedSheet || draggingSheet || !isElementVisibleForGlass(el)) {
+  if (!supportsBackdropUrl || solidDisabled || !isElementVisibleForGlass(el)) {
     if (el.classList.contains('is-refracting')) {
       el.classList.remove('is-refracting');
       el.style.removeProperty('backdrop-filter');
@@ -3738,7 +3736,6 @@ export function initLiquidGlassEngine() {
   // 1. 註冊軌 A 外殼（僅 Chromium 會實際啟用 objectBoundingBox backdrop-filter: blur saturate url；拖曳中與全開態自動卸載保滿幀）
   const shellBindings = [
     ['#appHeader', 'header'],
-    ['#mobileSheetSurface', 'sheet'],
     ['#mobileMapFloatingTools .rb-map-float-capsule', 'capsule'],
     ['.rb-map-zoom-btn', 'capsule'],
     ['#headerPopoverPortal .rb-header-popover', 'popover'],

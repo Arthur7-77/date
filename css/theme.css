@@ -551,7 +551,7 @@ html[data-theme="dark"] body.is-memory-mode {
 /* 強制高對比模式降級防護（Modern Web Guidance — Forced Colors） */
 @media (forced-colors: active) {
   #appHeader::before,
-  #mobileSheetSurface::before,
+  #mobileSheetShadow,
   #mobileMapFloatingTools .rb-map-float-capsule::before,
   #headerPopoverPortal .rb-header-popover::before,
   #spotActionMenuGlass::before,
@@ -568,11 +568,13 @@ html[data-theme="dark"] body.is-memory-mode {
   .rb-toggle-btn,
   .rb-leg-pill,
   .rb-micro-icon-badge,
-  .rb-micro-bricks-well {
+  .rb-micro-bricks-well,
+  #mobileSheetGlassRim {
     border: 1px solid ButtonBorder !important;
   }
   #appHeader,
-  #mobileSheetSurface,
+  #mobileSheetShellBg,
+  #mobileSheetFullVeil,
   #mobileMapFloatingTools .rb-map-float-capsule,
   .rb-map-zoom-btn,
   #headerPopoverPortal .rb-header-popover,

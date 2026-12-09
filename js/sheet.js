@@ -20,15 +20,18 @@ import {
   triggerHaptic,
   isReorderLocked
 } from './physics.js';
-import { refreshShellGlass, updateSegmentedLensMotion } from './liquid-glass.js';
+import { updateSegmentedLensMotion } from './liquid-glass.js';
 
 const SHEET_PHYSICS = {
   sheetHeightRatio: 0.92,
   skirtPx: 64,
   halfOffsetRatio: 0.46,
   peekRatio: 0.20,
-  peekMinPx: 168,
-  peekMaxPx: 188,
+  peekMinPx: 140,
+  peekMaxPx: 164,
+  peekBottomGapPx: 12,
+  peekCapsuleMinPx: 128,
+  peekCapsuleMaxPx: 152,
   paneGutterPx: 18,
   stiffness: HEAVY_SPRING.stiffness,
   damping: 29,
@@ -124,7 +127,9 @@ export function createBottomSheetController(deps) {
     }
   }
   let cachedSafeAreaBottomPx = 0;
-  let cachedBasePeekVisiblePx = 192;
+  let cachedPeekCapsuleH = 138;
+  let cachedBasePeekVisiblePx = 150;
+  let lastIos27MorphSig = '';
   let lastResizeW = 0;
   let lastResizeH = 0;
   let cachedViewportW = Math.max(320, window.innerWidth || 390);
@@ -197,6 +202,11 @@ export function createBottomSheetController(deps) {
     if (nodes && nodes.sheet && nodes.sheet.isConnected) return nodes;
     const sheet = document.getElementById('spotListSection');
     const surface = document.getElementById('mobileSheetSurface');
+    const shadowPad = document.getElementById('mobileSheetShadow');
+    const shellBg = document.getElementById('mobileSheetShellBg');
+    const fullVeil = document.getElementById('mobileSheetFullVeil');
+    const contentClip = document.getElementById('mobileSheetContentClip');
+    const glassRim = document.getElementById('mobileSheetGlassRim');
     const stickyTop = document.getElementById('mobileSheetStickyTop');
     const bodyStage = document.getElementById('mobileSheetBodyStage');
     const floatHeader = document.getElementById('mobileSheetFloatHeader');
@@ -210,7 +220,11 @@ export function createBottomSheetController(deps) {
     const hint = document.getElementById('mobileSheetHandleHint');
     const scrollBody = document.getElementById('mobileSheetScrollBody');
     const actionRow = document.getElementById('mobileSheetActionRow');
-    nodes = { sheet, surface, stickyTop, bodyStage, floatHeader, scrim, header, headerFrost, mapStage, tools, handle, grabber, hint, scrollBody, actionRow };
+    nodes = {
+      sheet, surface, shadowPad, shellBg, fullVeil, contentClip, glassRim,
+      stickyTop, bodyStage, floatHeader, scrim, header, headerFrost, mapStage,
+      tools, handle, grabber, hint, scrollBody, actionRow
+    };
     return nodes;
   }
 
@@ -266,17 +280,20 @@ export function createBottomSheetController(deps) {
     if (n.bodyStage) {
       n.bodyStage.style.setProperty('--action-bar-h', `${measuredH}px`);
     }
-    const handleH = n.handle ? n.handle.offsetHeight : 0;
-    if (handleH > 0 && measuredH > 0) {
-      cachedBasePeekVisiblePx = Math.max(
-        SHEET_PHYSICS.peekMinPx,
-        Math.min(SHEET_PHYSICS.peekMaxPx, Math.round(handleH + measuredH + 4))
-      );
-    } else {
-      cachedBasePeekVisiblePx = Math.max(
-        SHEET_PHYSICS.peekMinPx,
-        Math.min(SHEET_PHYSICS.peekMaxPx, Math.round((cachedViewportH || 812) * SHEET_PHYSICS.peekRatio))
-      );
+    const handleH = n.handle && n.handle.offsetHeight > 32 ? Math.round(n.handle.offsetHeight) : 58;
+    cachedPeekCapsuleH = Math.max(
+      SHEET_PHYSICS.peekCapsuleMinPx,
+      Math.min(SHEET_PHYSICS.peekCapsuleMaxPx, Math.round(handleH + 76))
+    );
+    cachedBasePeekVisiblePx = Math.max(
+      SHEET_PHYSICS.peekMinPx,
+      Math.min(SHEET_PHYSICS.peekMaxPx, cachedPeekCapsuleH + SHEET_PHYSICS.peekBottomGapPx)
+    );
+    if (n.shadowPad) {
+      n.shadowPad.style.height = `${cachedPeekCapsuleH}px`;
+    }
+    if (n.sheet && n.sheet.getAttribute('data-detent') === 'peek') {
+      lastIos27MorphSig = '';
     }
     syncFloatHeaderPosition();
   }
@@ -284,6 +301,8 @@ export function createBottomSheetController(deps) {
   function getDetentMetrics() {
     const vh = Math.max(480, cachedViewportH || 812);
     const sheetHeight = Math.round(vh * SHEET_PHYSICS.sheetHeightRatio);
+    const sheetTotalH = sheetHeight + SHEET_PHYSICS.skirtPx;
+    const peekCapsuleH = cachedPeekCapsuleH;
     const peekVisibleHeight = cachedBasePeekVisiblePx + cachedSafeAreaBottomPx;
     const yFull = 0;
     const yHalf = Math.round(sheetHeight * SHEET_PHYSICS.halfOffsetRatio);
@@ -291,6 +310,8 @@ export function createBottomSheetController(deps) {
     return {
       vh,
       sheetHeight,
+      sheetTotalH,
+      peekCapsuleH,
       peekVisible: peekVisibleHeight,
       yFull,
       yHalf,
@@ -617,7 +638,63 @@ export function createBottomSheetController(deps) {
     });
   }
 
-  // 120Hz 滿血主軌：抽屜本體、背景地圖景深、頂欄預模糊與地圖浮動工具退隱（操作群組不逐幀位移，見 setActionsTucked）
+  // iOS 27 底部懸浮膠囊 ⇄ 半開 ⇄ 全開邊到邊連續幾何與柔霧過渡（純 GPU clip-path ＋ 獨立 opacity ＋ contain:strict 邊框）
+  function applyIos27SheetMorph(p, m, n) {
+    const uLow = smoothstep(clamp01(p / 0.5));
+    const uBot = smoothstep(clamp01(p / 0.36));
+    const uHigh = smoothstep(clamp01((p - 0.5) / 0.46));
+
+    const sideInset = Math.max(0, 10 - 4 * uLow - 6 * uHigh);
+    const bottomClip = Math.max(0, (m.sheetTotalH - m.peekCapsuleH) * (1 - uBot));
+    const rTop = 34 - 2 * uLow - 4 * uHigh;
+    const rBot = Math.max(0, 34 * (1 - uBot));
+
+    const morphSig = `${sideInset.toFixed(1)}|${bottomClip.toFixed(1)}|${rTop.toFixed(1)}|${rBot.toFixed(1)}|${uHigh.toFixed(3)}|${uBot.toFixed(3)}`;
+    if (morphSig !== lastIos27MorphSig) {
+      lastIos27MorphSig = morphSig;
+
+      const isEdgeFull = sideInset < 0.05 && bottomClip < 0.5;
+      const clipVal = isEdgeFull
+        ? `inset(0px 0px 0px 0px round ${rTop.toFixed(1)}px ${rTop.toFixed(1)}px 0px 0px)`
+        : `inset(0px ${sideInset.toFixed(2)}px ${bottomClip.toFixed(2)}px ${sideInset.toFixed(2)}px round ${rTop.toFixed(2)}px ${rTop.toFixed(2)}px ${rBot.toFixed(2)}px ${rBot.toFixed(2)}px)`;
+
+      if (n.shellBg) {
+        n.shellBg.style.clipPath = clipVal;
+        n.shellBg.style.webkitClipPath = clipVal;
+      }
+      if (n.fullVeil) {
+        n.fullVeil.style.clipPath = clipVal;
+        n.fullVeil.style.webkitClipPath = clipVal;
+        n.fullVeil.style.opacity = uHigh.toFixed(3);
+      }
+      if (n.contentClip) {
+        n.contentClip.style.clipPath = clipVal;
+        n.contentClip.style.webkitClipPath = clipVal;
+      }
+      if (n.glassRim) {
+        const rimX = sideInset < 0.5 ? -1 : sideInset;
+        n.glassRim.style.left = `${rimX.toFixed(2)}px`;
+        n.glassRim.style.right = `${rimX.toFixed(2)}px`;
+        n.glassRim.style.height = uBot >= 0.995
+          ? '100%'
+          : `${Math.max(48, m.sheetTotalH - bottomClip).toFixed(2)}px`;
+        n.glassRim.style.borderRadius = `${rTop.toFixed(1)}px ${rTop.toFixed(1)}px ${rBot.toFixed(1)}px ${rBot.toFixed(1)}px`;
+        n.glassRim.style.opacity = (1 - 0.42 * uHigh).toFixed(3);
+      }
+      if (n.shadowPad) {
+        const vw = Math.max(320, cachedViewportW || 390);
+        const basePadW = Math.max(120, vw - 20);
+        const curPadW = Math.max(120, vw - sideInset * 2);
+        const sx = curPadW / basePadW;
+        const shadowOp = Math.max(0, 1 - uBot);
+        n.shadowPad.style.opacity = shadowOp.toFixed(3);
+        n.shadowPad.style.transform = `translate3d(0, 0, 0) scaleX(${sx.toFixed(4)})`;
+      }
+    }
+    return uHigh;
+  }
+
+  // 120Hz 滿血主軌：抽屜本體、iOS 27 連續幾何變形、全幅柔和景深、頂欄微退與地圖浮動工具退隱
   let lastRenderFrameY = 0;
   let lastRenderFrameTs = 0;
 
@@ -659,43 +736,33 @@ export function createBottomSheetController(deps) {
       }
     }
 
-    // iOS 堆疊卡片空間景深：背景地圖與頂欄 1:1 同步後縮（scale 1 -> 0.935 / 0.94），搭配柔和景深霧幕拉開 Z 軸層次
-    // 起始門檻設於 p = 0.56，避免 peek → half 彈簧微過衝誤觸全螢幕地圖圖層切換；歸零時維持 translate3d(0,0,0) 防止 2D/3D 圖層反覆拆建
     if (isMobileViewport()) {
-      const mP = smoothstep(clamp01((p - 0.56) / 0.44));
-      const depthActive = mP > 0.002;
+      const uHigh = applyIos27SheetMorph(p, m, n);
+      const depthActive = uHigh > 0.002;
       if (depthActive || lastMapDepthActive) {
         lastMapDepthActive = depthActive;
-        if (n.mapStage) {
-          const mapScale = 1 - 0.065 * mP;
-          const mapY = -6 * mP;
-          n.mapStage.style.transform = depthActive
-            ? `translate3d(0, ${mapY.toFixed(2)}px, 0) scale(${mapScale.toFixed(4)})`
-            : 'translate3d(0, 0, 0)';
-        }
+        // 底圖永遠維持全幅 100% 靜止（徹底消除後縮導致頂端左右邊緣黑縫）
         if (n.scrim) {
-          n.scrim.style.opacity = depthActive ? (0.18 * mP).toFixed(3) : '0';
-          n.scrim.style.pointerEvents = p > 0.72 ? 'auto' : 'none';
+          n.scrim.style.opacity = depthActive ? (0.28 * uHigh).toFixed(3) : '0';
+          n.scrim.style.pointerEvents = uHigh > 0.45 ? 'auto' : 'none';
         }
         if (n.header && !document.body.classList.contains('is-modal-depth-active')) {
-          const headerScale = 1 - 0.06 * mP;
-          const headerY = -4 * mP;
+          const headerScale = 1 - 0.035 * uHigh;
+          const headerY = -4 * uHigh;
           n.header.style.transform = depthActive
             ? `translate3d(0, ${headerY.toFixed(2)}px, 0) scale(${headerScale.toFixed(4)})`
             : 'translate3d(0, 0, 0)';
           // 嚴禁直接設定 #appHeader opacity < 1（防 Backdrop Root 截斷）；景深壓暗全由 #headerDepthFrost 承擔
-          n.header.style.pointerEvents = mP > 0.65 ? 'none' : '';
+          n.header.style.pointerEvents = uHigh > 0.65 ? 'none' : '';
         }
         if (n.headerFrost) {
-          n.headerFrost.style.opacity = depthActive ? mP.toFixed(3) : '0';
+          n.headerFrost.style.opacity = depthActive ? uHigh.toFixed(3) : '0';
         }
         if (n.surface) {
-          const nextFullLifted = mP > 0.65;
+          const nextFullLifted = uHigh > 0.85;
           if (nextFullLifted !== lastFullLifted) {
             lastFullLifted = nextFullLifted;
             n.surface.classList.toggle('is-full-lifted', nextFullLifted);
-            // 進入 FULL 立即卸載折射；離開 FULL 的折射重新掛載延後至彈簧停穩（onSettle），避免位移中重建 SVG 濾鏡
-            if (nextFullLifted) refreshShellGlass(n.surface);
           }
         }
       }
@@ -1337,10 +1404,9 @@ export function createBottomSheetController(deps) {
       }
       updateScrollPadding(nextDetent, m);
       syncFloatHeaderPosition();
-      // 抽屜位移完全停穩後才切換 FULL 霧化半徑並重新掛載外殼折射（動畫期間不重建濾鏡、不變動 blur）
+      // 抽屜停穩於 FULL 後卸載 #mobileSheetShellBg 的 backdrop-filter，徹底釋放全開捲動 GPU 效能
       if (n.surface) {
         n.surface.classList.toggle('is-full-settled', nextDetent === 'full');
-        refreshShellGlass(n.surface);
       }
       // 抽屜進 FULL 停穩後凍結背景地圖 WebGL（0Hz 休眠、絕不使用 display:none）
       setMapFrozen(nextDetent === 'full');
@@ -1403,10 +1469,15 @@ export function createBottomSheetController(deps) {
       n.sheet.style.transform = '';
       n.sheet.setAttribute('data-detent', 'peek');
     }
+    lastIos27MorphSig = '';
     if (n.surface) {
       n.surface.classList.remove('is-full-lifted', 'is-full-settled', 'is-actions-tucked');
-      refreshShellGlass(n.surface);
     }
+    if (n.shellBg) { n.shellBg.style.clipPath = ''; n.shellBg.style.webkitClipPath = ''; }
+    if (n.fullVeil) { n.fullVeil.style.clipPath = ''; n.fullVeil.style.webkitClipPath = ''; n.fullVeil.style.opacity = ''; }
+    if (n.contentClip) { n.contentClip.style.clipPath = ''; n.contentClip.style.webkitClipPath = ''; }
+    if (n.glassRim) { n.glassRim.style.left = ''; n.glassRim.style.right = ''; n.glassRim.style.height = ''; n.glassRim.style.borderRadius = ''; n.glassRim.style.opacity = ''; }
+    if (n.shadowPad) { n.shadowPad.style.transform = ''; n.shadowPad.style.opacity = ''; n.shadowPad.style.height = ''; }
     if (n.handle) n.handle.classList.remove('has-scrolled');
     if (n.stickyTop) n.stickyTop.classList.remove('has-scrolled');
     setMapFrozen(false);
@@ -1717,7 +1788,6 @@ export function createBottomSheetController(deps) {
         n.sheet.classList.add('is-dragging');
         if (n.surface) {
           n.surface.classList.remove('is-full-settled');
-          refreshShellGlass(n.surface);
         }
       }
     };

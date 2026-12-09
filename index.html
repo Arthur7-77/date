@@ -403,9 +403,13 @@
         </div>
       </div>
 
-      <!-- 底部抽屜本體（桌機 md:contents 透明無影響／手機純淨珍珠微霧抽屜） -->
+      <!-- 底部抽屜本體（桌機 md:contents 透明無影響／手機 iOS 27 五層光學結構：底影＋低模糊水晶底＋全開柔霧過渡層＋裁切內容層＋contain:strict 鏡面邊框） -->
       <div id="mobileSheetSurface" class="md:contents">
-        <!-- ① 永久固定頂部標題列（下緣附 18px 柔焦羽化遮罩，防卡片硬裁切） -->
+        <div id="mobileSheetShadow" class="md:hidden" aria-hidden="true"></div>
+        <div id="mobileSheetShellBg" class="md:hidden" aria-hidden="true"></div>
+        <div id="mobileSheetFullVeil" class="md:hidden" aria-hidden="true"></div>
+        <div id="mobileSheetContentClip" class="md:contents">
+        <!-- ① 永久固定頂部標題列 -->
         <div id="mobileSheetStickyTop" class="md:contents">
           <div id="mobileSheetHandle" onclick="handleMobileSheetHeaderClick()" role="button" tabindex="0" aria-label="拖曳或點擊切換抽屜高度與喚醒操作列"
             class="drawer-header md:hidden w-full flex flex-col items-center justify-center cursor-grab active:cursor-grabbing shrink-0">
@@ -611,6 +615,8 @@
         </div><!-- /#mobileSwipeViewport -->
         </div><!-- /#mobileSheetScrollBody -->
         </div><!-- /#mobileSheetBodyStage -->
+        </div><!-- /#mobileSheetContentClip -->
+        <div id="mobileSheetGlassRim" class="md:hidden" aria-hidden="true"></div>
       </div><!-- /#mobileSheetSurface -->
     </section>
 
