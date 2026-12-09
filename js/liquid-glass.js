@@ -658,7 +658,10 @@ function isElementVisibleForGlass(el) {
   if (el.classList.contains('hidden')) return false;
   if (el.getAttribute('aria-hidden') === 'true') return false;
   if (el.classList.contains('rb-header-popover') && !el.classList.contains('is-open') && el.dataset.lgSelectState !== 'closing') return false;
-  if (el.id === 'spotActionMenuPopover' && !el.classList.contains('is-open')) return false;
+  if (el.id === 'spotActionMenuGlass') {
+    const pop = document.getElementById('spotActionMenuPopover');
+    if (!pop || pop.dataset.lgMenuState !== 'open') return false;
+  }
   if (el.id === 'lgScrubPickerPopover' && !el.classList.contains('is-open')) return false;
   if (el.id === 'statusMicroPill' && !el.classList.contains('is-visible')) return false;
   if (el.id === 'shareQuickImportPanel') {
@@ -3310,6 +3313,436 @@ export function closeGlassSelect(panelEl, opts = {}) {
 }
 
 // ------------------------------------------------------------
+// GlassMenu 原生 Zero-Build 液態生長物理（復刻 liquidglass.onemorethink.dev/docs/menu）
+//   - 單一彈簧雙向可逆（opening: 'grow'）：玻璃外殼由「⋯」觸發鈕幾何輪廓液態注入選單輪廓
+//   - 主軸領先（1 - (1 - p)^1.6）／副軸跟隨（p^1.4）＋ 縮放反補償真圓角（rx / ry）
+//   - 選單文字維持 1:1 零拉伸，以 clip-path inset ＋ 柔焦（devicePx >= 2 防 WebKit 紫邊）現形
+// ------------------------------------------------------------
+const GLASS_MENU_GROW = Object.freeze({
+  openPeriod: 0.40,
+  openBounce: 0.18,
+  closePeriod: 0.27,
+  closeBounce: 0.10,
+  lead: 1.6,
+  follow: 1.4,
+  round: 0.34,
+  roundFrom: 0.35,
+  roundUntil: 0.80,
+  labelFrom: 0.02,
+  labelTo: 0.30,
+  labelBlur: 3,
+  contentFrom: 0.40,
+  contentTo: 0.90,
+  closeFade: 0.12,
+  contentBlur: 6,
+  softMinDevicePx: 2,
+  settleSec: 0.14
+});
+
+const glassMenuStates = new WeakMap();
+const activeGlassMenuPopovers = new Set();
+let glassMenuRafId = 0;
+let glassMenuLastTs = 0;
+
+function restoreGlassMenuTriggerStyles(st) {
+  if (st.originSvg && st.originSvg.isConnected) {
+    st.originSvg.style.opacity = '';
+    st.originSvg.style.filter = '';
+  }
+  if (st.originEl && st.originEl.isConnected) {
+    st.originEl.style.opacity = '';
+    st.originEl.style.scale = '';
+    delete st.originEl.dataset.lgMenuTrigger;
+  }
+}
+
+function clearGlassMenuSurfaceStyles(st) {
+  if (st.glassEl) {
+    st.glassEl.style.transform = '';
+    st.glassEl.style.borderRadius = '';
+    st.glassEl.style.opacity = '';
+  }
+  if (st.listEl) {
+    st.listEl.style.opacity = '';
+    st.listEl.style.clipPath = '';
+    st.listEl.style.filter = '';
+  }
+}
+
+function measureGlassMenuLayout(st) {
+  const { popoverEl, originEl } = st;
+  const cLeft = parseFloat(popoverEl.style.left);
+  const cTop = parseFloat(popoverEl.style.top);
+  const cW = Math.max(popoverEl.offsetWidth || 148, 1);
+  const cH = Math.max(popoverEl.offsetHeight || 92, 1);
+  const resolvedLeft = Number.isFinite(cLeft) ? cLeft : 12;
+  const resolvedTop = Number.isFinite(cTop) ? cTop : 12;
+  st.c = { left: resolvedLeft, top: resolvedTop, width: cW, height: cH };
+
+  if (originEl && originEl.isConnected) {
+    const r = originEl.getBoundingClientRect();
+    if (r.width > 0 && r.height > 0) {
+      st.a = { left: r.left, top: r.top, width: r.width, height: r.height };
+      return;
+    }
+  }
+  st.a = {
+    left: resolvedLeft + cW - 32,
+    top: Math.max(8, resolvedTop - 34),
+    width: 28,
+    height: 28
+  };
+}
+
+function applyGlassMenuFrame(st) {
+  const { glassEl, listEl, originEl, originSvg, isFramelessTrigger, a, c, baseRadius } = st;
+  if (!glassEl || !listEl) return;
+
+  const aCx = a.left + a.width / 2;
+  const aCy = a.top + a.height / 2;
+  const aHx = Math.max(a.width / 2, 1);
+  const aHy = Math.max(a.height / 2, 1);
+  const cCx = c.left + c.width / 2;
+  const cCy = c.top + c.height / 2;
+  const cHx = Math.max(c.width / 2, 1);
+  const cHy = Math.max(c.height / 2, 1);
+
+  const p = st.open.x;
+  const apartY = c.top >= a.top + a.height - 0.5 || c.top + c.height <= a.top + 0.5;
+  const apartX = c.left >= a.left + a.width - 0.5 || c.left + c.width <= a.left + 0.5;
+  const offX = Math.abs(cCx - aCx) / Math.max(c.width, 1);
+  const offY = Math.abs(cCy - aCy) / Math.max(c.height, 1);
+  const alongY = apartY === apartX ? offY >= offX : apartY;
+
+  const easeAxis = (leads) => {
+    if (p >= 1) return p;
+    const clamped = Math.max(p, 0);
+    return leads
+      ? 1 - Math.pow(1 - clamped, GLASS_MENU_GROW.lead)
+      : Math.pow(clamped, GLASS_MENU_GROW.follow);
+  };
+
+  const px = easeAxis(!alongY);
+  const py = easeAxis(alongY);
+  const hx = Math.max(gsLerp(aHx, cHx, px), 0.5);
+  const hy = Math.max(gsLerp(aHy, cHy, py), 0.5);
+  const cx = gsLerp(aCx, cCx, px);
+  const cy = gsLerp(aCy, cCy, py);
+
+  const sx = Math.max(hx / cHx, 0.04);
+  const sy = Math.max(hy / cHy, 0.04);
+  const tx = cx - cCx;
+  const ty = cy - cCy;
+
+  const half = Math.min(hx, hy);
+  const far = gsClamp(p, 0, 1);
+  const own = gsLerp(Math.min(aHx, aHy), Math.min(baseRadius, half), far);
+  const roundR = Math.min(half, Math.max(own, 2 * GLASS_MENU_GROW.round * half));
+  const r = Math.min(half, gsLerp(own, roundR, 1 - gsSmooth(GLASS_MENU_GROW.roundFrom, GLASS_MENU_GROW.roundUntil, far)));
+  const rx = r / sx;
+  const ry = r / sy;
+
+  glassEl.style.transform = `translate3d(${tx.toFixed(2)}px, ${ty.toFixed(2)}px, 0) scale(${sx.toFixed(4)}, ${sy.toFixed(4)})`;
+  glassEl.style.borderRadius = `${rx.toFixed(2)}px / ${ry.toFixed(2)}px`;
+  glassEl.style.opacity = (isFramelessTrigger ? gsSmooth(0, 0.08, far) : gsSmooth(0, 0.04, far)).toFixed(3);
+
+  const away = gsSmooth(GLASS_MENU_GROW.labelFrom, GLASS_MENU_GROW.labelTo, far);
+  if (originSvg && originSvg.isConnected) {
+    originSvg.style.opacity = (1 - away).toFixed(3);
+    originSvg.style.filter = away > 0.01 ? `blur(${(GLASS_MENU_GROW.labelBlur * away).toFixed(2)}px)` : '';
+  }
+  if (!isFramelessTrigger && originEl && originEl.isConnected) {
+    const shellAway = gsSmooth(0.02, 0.22, far);
+    originEl.style.opacity = (1 - shellAway).toFixed(3);
+  }
+
+  const inTop = Math.max(0, (cy - hy) - c.top);
+  const inRight = Math.max(0, (c.left + c.width) - (cx + hx));
+  const inBottom = Math.max(0, (c.top + c.height) - (cy + hy));
+  const inLeft = Math.max(0, (cx - hx) - c.left);
+  const needClip = st.out > 0.001 && (inTop > 0.5 || inRight > 0.5 || inBottom > 0.5 || inLeft > 0.5);
+
+  listEl.style.opacity = st.out.toFixed(3);
+  listEl.style.clipPath = needClip
+    ? `inset(${inTop.toFixed(1)}px ${inRight.toFixed(1)}px ${inBottom.toFixed(1)}px ${inLeft.toFixed(1)}px round ${r.toFixed(1)}px)`
+    : '';
+  const dpr = (typeof window !== 'undefined' ? window.devicePixelRatio : 1) || 1;
+  const soft = st.out > 0.005 && st.out < 0.995 ? GLASS_MENU_GROW.contentBlur * (1 - st.out) : 0;
+  listEl.style.filter = soft * dpr >= GLASS_MENU_GROW.softMinDevicePx ? `blur(${soft.toFixed(1)}px)` : '';
+}
+
+function finalizeGlassMenuOpen(st) {
+  clearGlassMenuSurfaceStyles(st);
+  st.open.x = 1;
+  st.open.v = 0;
+  st.out = 1;
+  st.settleTimer = 0;
+  st.popoverEl.dataset.lgMenuState = 'open';
+  if (st.originSvg && st.originSvg.isConnected) {
+    st.originSvg.style.opacity = '0';
+    st.originSvg.style.filter = '';
+  }
+  if (!st.isFramelessTrigger && st.originEl && st.originEl.isConnected) {
+    st.originEl.style.opacity = '0';
+  }
+  refreshShellGlass(st.glassEl);
+  st.active = false;
+  if (typeof st.onOpened === 'function') {
+    const fn = st.onOpened;
+    st.onOpened = null;
+    fn();
+  }
+}
+
+function finalizeGlassMenuClose(st, opts = {}) {
+  clearGlassMenuSurfaceStyles(st);
+  st.open.x = 0;
+  st.open.v = 0;
+  st.out = 0;
+  st.popoverEl.dataset.lgMenuState = 'closed';
+  refreshShellGlass(st.glassEl);
+  if (st.originSvg && st.originSvg.isConnected) {
+    st.originSvg.style.opacity = '';
+    st.originSvg.style.filter = '';
+  }
+  if (st.originEl && st.originEl.isConnected) {
+    st.originEl.style.opacity = '';
+  }
+  if (!opts.keepGreeting) {
+    restoreGlassMenuTriggerStyles(st);
+    st.settleTimer = 0;
+    st.swScale.x = 1;
+    st.swScale.v = 0;
+    st.active = false;
+  }
+  if (typeof st.onClosed === 'function') {
+    const fn = st.onClosed;
+    st.onClosed = null;
+    fn();
+  }
+}
+
+function startGlassMenuLoop() {
+  if (glassMenuRafId || activeGlassMenuPopovers.size === 0) return;
+  glassMenuLastTs = performance.now() - 16.7;
+
+  const tick = (now) => {
+    glassMenuRafId = 0;
+    if (document.hidden) {
+      activeGlassMenuPopovers.forEach((popoverEl) => {
+        const st = glassMenuStates.get(popoverEl);
+        if (!st) return;
+        if (st.goal === 1) finalizeGlassMenuOpen(st);
+        else finalizeGlassMenuClose(st);
+      });
+      activeGlassMenuPopovers.clear();
+      return;
+    }
+
+    const elapsed = now - glassMenuLastTs;
+    if (elapsed < 13.5) {
+      glassMenuRafId = requestAnimationFrame(tick);
+      return;
+    }
+    glassMenuLastTs = now;
+    const dt = Math.min(0.034, Math.max(0.001, elapsed / 1000));
+    const reduced = prefersReducedMotion();
+
+    Array.from(activeGlassMenuPopovers).forEach((popoverEl) => {
+      const st = glassMenuStates.get(popoverEl);
+      if (!st || !st.active || !popoverEl.isConnected) {
+        activeGlassMenuPopovers.delete(popoverEl);
+        return;
+      }
+
+      if (reduced) {
+        if (st.goal === 1) finalizeGlassMenuOpen(st);
+        else finalizeGlassMenuClose(st);
+        activeGlassMenuPopovers.delete(popoverEl);
+        return;
+      }
+
+      if (st.goal === 0 && st.settleTimer > 0) {
+        const greeting = st.settleTimer > 0.04;
+        st.settleTimer = Math.max(0, st.settleTimer - dt);
+        const targetScale = greeting ? 1.04 : 1;
+        const mGrow = stepSpring(st.swScale, targetScale, LIQUID_SPRINGS.press, dt);
+        if (st.originEl && st.originEl.isConnected) {
+          st.originEl.style.scale = Math.abs(st.swScale.x - 1) > 1e-4
+            ? `${st.swScale.x.toFixed(4)} ${st.swScale.x.toFixed(4)}`
+            : '';
+        }
+        if (st.settleTimer <= 0 && (!mGrow || (Math.abs(st.swScale.x - 1) < 0.004 && Math.abs(st.swScale.v) < 0.03))) {
+          restoreGlassMenuTriggerStyles(st);
+          st.swScale.x = 1;
+          st.swScale.v = 0;
+          st.active = false;
+          activeGlassMenuPopovers.delete(popoverEl);
+        }
+        return;
+      }
+
+      const spring = st.goal === 1
+        ? { omega: (2 * Math.PI) / GLASS_MENU_GROW.openPeriod, zeta: 1 - GLASS_MENU_GROW.openBounce }
+        : { omega: (2 * Math.PI) / GLASS_MENU_GROW.closePeriod, zeta: 1 - GLASS_MENU_GROW.closeBounce };
+      const subSteps = Math.max(1, Math.min(6, Math.ceil(dt / 0.012)));
+      const subDt = dt / subSteps;
+      let moving = false;
+      for (let i = 0; i < subSteps; i++) {
+        moving = stepSpring(st.open, st.goal, spring, subDt);
+      }
+
+      const follows = gsSmooth(GLASS_MENU_GROW.contentFrom, GLASS_MENU_GROW.contentTo, gsClamp(st.open.x, 0, 1));
+      st.out = st.goal === 0
+        ? Math.min(follows, Math.max(0, st.out - dt / GLASS_MENU_GROW.closeFade))
+        : follows;
+
+      applyGlassMenuFrame(st);
+
+      if (st.goal === 1) {
+        if (!moving || (Math.abs(st.open.x - 1) < 0.004 && Math.abs(st.open.v) < 0.02)) {
+          finalizeGlassMenuOpen(st);
+          activeGlassMenuPopovers.delete(popoverEl);
+        }
+      } else if (st.open.x <= 0.012 && Math.abs(st.open.v) <= 0.15) {
+        finalizeGlassMenuClose(st, { keepGreeting: true });
+        if (st.originEl && st.originEl.isConnected) {
+          st.settleTimer = GLASS_MENU_GROW.settleSec;
+          st.swScale.x = 1;
+          st.swScale.v = 0.6;
+        } else {
+          restoreGlassMenuTriggerStyles(st);
+          st.active = false;
+          activeGlassMenuPopovers.delete(popoverEl);
+        }
+      }
+    });
+
+    if (activeGlassMenuPopovers.size > 0) {
+      glassMenuRafId = requestAnimationFrame(tick);
+    }
+  };
+
+  glassMenuRafId = requestAnimationFrame(tick);
+}
+
+export function openGlassMenu(popoverEl, opts = {}) {
+  if (!popoverEl) return;
+  const {
+    glassEl = document.getElementById('spotActionMenuGlass'),
+    listEl = document.getElementById('spotActionMenuList'),
+    originEl = null,
+    baseRadius = 16,
+    isFramelessTrigger = false,
+    instant = false,
+    onOpened = null,
+    onClosed = null
+  } = opts;
+  if (!glassEl || !listEl) return;
+
+  let st = glassMenuStates.get(popoverEl);
+  if (!st) {
+    st = {
+      popoverEl,
+      glassEl,
+      listEl,
+      originEl,
+      originSvg: originEl ? originEl.querySelector('svg') : null,
+      isFramelessTrigger: Boolean(isFramelessTrigger),
+      baseRadius,
+      open: { x: 0, v: 0 },
+      out: 0,
+      goal: 0,
+      active: false,
+      a: { left: 0, top: 0, width: 28, height: 28 },
+      c: { left: 0, top: 0, width: 148, height: 92 },
+      swScale: { x: 1, v: 0 },
+      settleTimer: 0,
+      onOpened,
+      onClosed
+    };
+    glassMenuStates.set(popoverEl, st);
+  } else {
+    if (st.originEl && st.originEl !== originEl) {
+      restoreGlassMenuTriggerStyles(st);
+    }
+    st.glassEl = glassEl;
+    st.listEl = listEl;
+    st.originEl = originEl;
+    st.originSvg = originEl ? originEl.querySelector('svg') : null;
+    st.isFramelessTrigger = Boolean(isFramelessTrigger);
+    st.baseRadius = baseRadius;
+    st.onOpened = onOpened;
+    if (onClosed) st.onClosed = onClosed;
+  }
+
+  const sameTriggerReversing = st.goal === 0 && st.open.x > 0.004 && st.originEl === originEl;
+  st.settleTimer = 0;
+  st.swScale.x = 1;
+  st.swScale.v = 0;
+  if (originEl && originEl.isConnected) {
+    originEl.dataset.lgMenuTrigger = '1';
+    originEl.style.scale = '';
+  }
+
+  measureGlassMenuLayout(st);
+
+  if (instant || prefersReducedMotion()) {
+    st.goal = 1;
+    finalizeGlassMenuOpen(st);
+    activeGlassMenuPopovers.delete(popoverEl);
+    return;
+  }
+
+  if (!sameTriggerReversing) {
+    st.open.x = 0;
+    st.open.v = 0;
+    st.out = 0;
+  }
+  st.goal = 1;
+  st.active = true;
+  popoverEl.dataset.lgMenuState = 'opening';
+  if (glassEl.classList.contains('is-refracting')) {
+    refreshShellGlass(glassEl);
+  }
+  applyGlassMenuFrame(st);
+  activeGlassMenuPopovers.add(popoverEl);
+  startGlassMenuLoop();
+}
+
+export function closeGlassMenu(popoverEl, opts = {}) {
+  if (!popoverEl) return;
+  const { instant = false, onClosed = null } = opts;
+  const st = glassMenuStates.get(popoverEl);
+  if (!st) {
+    popoverEl.dataset.lgMenuState = 'closed';
+    const glassEl = document.getElementById('spotActionMenuGlass');
+    if (glassEl) refreshShellGlass(glassEl);
+    if (typeof onClosed === 'function') onClosed();
+    return;
+  }
+
+  if (onClosed) st.onClosed = onClosed;
+  st.settleTimer = 0;
+
+  if (instant || prefersReducedMotion() || st.open.x <= 0.008) {
+    finalizeGlassMenuClose(st);
+    activeGlassMenuPopovers.delete(popoverEl);
+    return;
+  }
+
+  measureGlassMenuLayout(st);
+  st.goal = 0;
+  st.active = true;
+  popoverEl.dataset.lgMenuState = 'closing';
+  if (st.glassEl.classList.contains('is-refracting')) {
+    refreshShellGlass(st.glassEl);
+  }
+  activeGlassMenuPopovers.add(popoverEl);
+  startGlassMenuLoop();
+}
+
+// ------------------------------------------------------------
 // 全域初始化入口
 // ------------------------------------------------------------
 let initialized = false;
@@ -3326,7 +3759,7 @@ export function initLiquidGlassEngine() {
     ['#mobileMapFloatingTools .rb-map-float-capsule', 'capsule'],
     ['.rb-map-zoom-btn', 'capsule'],
     ['#headerPopoverPortal .rb-header-popover', 'popover'],
-    ['#spotActionMenuPopover', 'popover'],
+    ['#spotActionMenuGlass', 'popover'],
     ['#lgScrubPickerPopover', 'popover'],
     ['#spotModal .rb-modal-panel', 'popover'],
     ['#navProviderPromptPanel', 'popover'],

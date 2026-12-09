@@ -554,16 +554,21 @@ html[data-theme="dark"] body.is-memory-mode {
   #mobileSheetSurface::before,
   #mobileMapFloatingTools .rb-map-float-capsule::before,
   #headerPopoverPortal .rb-header-popover::before,
-  #spotActionMenuPopover::before,
+  #spotActionMenuGlass::before,
   #lgScrubPickerPopover::before,
   .rb-modal-panel::before,
-  #shareQuickImportPanel::before {
+  #shareQuickImportPanel::before,
+  .rb-micro-icon-badge::before,
+  .rb-micro-bricks-well::after {
     display: none !important;
   }
   .lg-btn-light-primary,
   .lg-btn-light-subtle,
   .rb-btn-secondary,
-  .rb-toggle-btn {
+  .rb-toggle-btn,
+  .rb-leg-pill,
+  .rb-micro-icon-badge,
+  .rb-micro-bricks-well {
     border: 1px solid ButtonBorder !important;
   }
   #appHeader,
@@ -573,7 +578,7 @@ html[data-theme="dark"] body.is-memory-mode {
   #headerPopoverPortal .rb-header-popover,
   .rb-dropdown-panel,
   .rb-modal-panel,
-  #spotActionMenuPopover,
+  #spotActionMenuGlass,
   #lgScrubPickerPopover,
   #shareQuickImportPanel,
   #statusMicroPill,

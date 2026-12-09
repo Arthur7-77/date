@@ -51,7 +51,9 @@ import {
   syncGlassTheme,
   animateSegmentedTabTo,
   openGlassSelect,
-  closeGlassSelect
+  closeGlassSelect,
+  openGlassMenu,
+  closeGlassMenu
 } from './liquid-glass.js';
 
 import { createBottomSheetController } from './sheet.js';
@@ -2208,8 +2210,14 @@ function updateMobileSheetSummary() {
       const ua = navigator.userAgent || '';
       const touchPts = typeof navigator.maxTouchPoints === 'number' ? navigator.maxTouchPoints : 0;
 
-      // 1. iPhone / iPad / iPod：需 iOS / iPadOS 18.4+
+      // 1. iPhone / iPad / iPod：需 iOS / iPadOS 18.4+（iOS 26 起 UA 中的 OS 版本可能凍結，同步檢查 Safari Version）
       if (/iPhone|iPad|iPod/i.test(ua)) {
+        const safariVerMatch = ua.match(/Version\/(\d+)\.(\d+)/i);
+        if (safariVerMatch) {
+          const vMaj = parseInt(safariVerMatch[1], 10);
+          const vMin = parseInt(safariVerMatch[2], 10);
+          if (isVerAtLeast(vMaj, vMin, 18, 4)) return true;
+        }
         const iosMatch = ua.match(/(?:CPU\s+(?:iPhone\s+)?)?OS\s+(\d+)[_.](\d+)/i);
         if (!iosMatch) return true;
         const maj = parseInt(iosMatch[1], 10);
@@ -2361,50 +2369,82 @@ function updateMobileSheetSummary() {
         : `https://maps.apple.com/?q=${encodeURIComponent(fallback)}`;
     }
 
-    // Apple 地圖路線停靠點格式化（優先使用店名＋清洗後地址讓 Apple 地圖識別 POI 資訊卡；無文字資訊再退回經緯度）
-    function formatAppleStopParam(spot) {
+    // 抽出 Apple Unified Maps Place ID（僅接收官方 I... 格式，避免把舊版純數字 auid 誤傳入 *-place-id）
+    function extractApplePlaceId(spot) {
       if (!spot) return '';
-      const searchName = cleanNameForAppleSearch(spot.name);
-      const cleanAddr = cleanTaiwanAddressForApple(spot.address);
-      const textQuery = buildAppleTextQuery(searchName, cleanAddr);
-      if (textQuery) return textQuery;
-      const pair = parseCoordPair(spot.coords);
-      if (pair) return formatCoordPair(pair[0], pair[1]);
-      return String(spot.name || '').trim();
+      const rawCandidates = [spot.applePlaceId, spot.appleUrl, spot.url];
+      for (const raw of rawCandidates) {
+        const str = String(raw || '').trim();
+        if (!str) continue;
+        if (/^I[A-Za-z0-9]{10,}$/.test(str)) return str;
+        const match = str.match(/[?&]place-id=(I[A-Za-z0-9]{10,})(?:&|#|$)/i);
+        if (match && match[1]) return match[1];
+      }
+      return '';
     }
 
-    // Apple 地圖多點／單點路線 URL 產生器（含交通模式對應與新舊系統自動相容）
+    // Apple 地圖路線停靠點格式化（優先精準經緯度 lat,lng 確保定位零飄移，無座標再退回純地址，最後退回店名；絕不把店名與路名拼成字串以免地名數字污染門牌）
+    function formatAppleStopParam(spot) {
+      if (!spot) return '';
+      const pair = parseCoordPair(spot.coords);
+      if (pair) return formatCoordPair(pair[0], pair[1]);
+      const cleanAddr = cleanTaiwanAddressForApple(spot.address);
+      if (cleanAddr) return cleanAddr;
+      return cleanNameForAppleSearch(spot.name) || String(spot.name || '').trim();
+    }
+
+    // Apple 地圖多點／單點路線 URL 產生器（3 站以上在 Unified 模式下固定使用 Apple 地圖唯一支援多停靠點的 driving 模式）
     function buildAppleMapsRouteUrl(spots, travelMode, unifiedOverride) {
       const list = Array.isArray(spots) ? spots : [];
-      const stopParams = list.map(s => formatAppleStopParam(s)).filter(Boolean);
-      if (stopParams.length === 0) return '';
+      const stopEntries = list
+        .map(s => ({ param: formatAppleStopParam(s), placeId: extractApplePlaceId(s) }))
+        .filter(item => Boolean(item.param));
+      if (stopEntries.length === 0) return '';
 
       const unified = typeof unifiedOverride === 'boolean' ? unifiedOverride : supportsAppleUnifiedUrls();
       const modeKey = String(travelMode || 'transit').toLowerCase();
       const unifiedModeMap = { driving: 'driving', walking: 'walking', transit: 'transit', cycling: 'cycling' };
       const legacyDirflgMap = { driving: 'd', walking: 'w', transit: 'r', cycling: 'w' };
-      const appleMode = unifiedModeMap[modeKey] || 'transit';
+      const requestedMode = unifiedModeMap[modeKey] || 'transit';
+      const appleMode = (unified && stopEntries.length >= 3) ? 'driving' : requestedMode;
       const dirflg = legacyDirflgMap[modeKey] || 'r';
 
-      if (stopParams.length === 1) {
-        const dest = encodeURIComponent(stopParams[0]);
-        return unified
-          ? `https://maps.apple.com/directions?destination=${dest}&mode=${appleMode}`
-          : `https://maps.apple.com/?daddr=${dest}&dirflg=${dirflg}`;
-      }
-
-      if (unified) {
-        const parts = [`source=${encodeURIComponent(stopParams[0])}`];
-        for (let i = 1; i < stopParams.length - 1; i++) {
-          parts.push(`waypoint=${encodeURIComponent(stopParams[i])}`);
+      if (stopEntries.length === 1) {
+        const only = stopEntries[0];
+        if (!unified) {
+          return `https://maps.apple.com/?daddr=${encodeURIComponent(only.param)}&dirflg=${dirflg}`;
         }
-        parts.push(`destination=${encodeURIComponent(stopParams[stopParams.length - 1])}`);
+        const parts = [`destination=${encodeURIComponent(only.param)}`];
+        if (only.placeId) parts.push(`destination-place-id=${encodeURIComponent(only.placeId)}`);
         parts.push(`mode=${appleMode}`);
         return `https://maps.apple.com/directions?${parts.join('&')}`;
       }
 
-      const saddr = encodeURIComponent(stopParams[0]);
-      const daddr = encodeURIComponent(stopParams[stopParams.length - 1]);
+      const first = stopEntries[0];
+      const last = stopEntries[stopEntries.length - 1];
+
+      if (unified) {
+        const parts = [`source=${encodeURIComponent(first.param)}`];
+        if (first.placeId) parts.push(`source-place-id=${encodeURIComponent(first.placeId)}`);
+
+        const mids = stopEntries.slice(1, -1);
+        for (const mid of mids) {
+          parts.push(`waypoint=${encodeURIComponent(mid.param)}`);
+        }
+        if (mids.length > 0 && mids.every(mid => Boolean(mid.placeId))) {
+          for (const mid of mids) {
+            parts.push(`waypoint-place-id=${encodeURIComponent(mid.placeId)}`);
+          }
+        }
+
+        parts.push(`destination=${encodeURIComponent(last.param)}`);
+        if (last.placeId) parts.push(`destination-place-id=${encodeURIComponent(last.placeId)}`);
+        parts.push(`mode=${appleMode}`);
+        return `https://maps.apple.com/directions?${parts.join('&')}`;
+      }
+
+      const saddr = encodeURIComponent(first.param);
+      const daddr = encodeURIComponent(last.param);
       return `https://maps.apple.com/?saddr=${saddr}&daddr=${daddr}&dirflg=${dirflg}`;
     }
 
@@ -8752,7 +8792,7 @@ function updateMobileSheetSummary() {
               tabindex="${legPayload.active ? '0' : '-1'}"
               aria-hidden="${legPayload.active ? 'false' : 'true'}"
               title="點擊開啟地圖查看此段路線"
-              class="connector-pill rb-btn rb-leg-pill">
+              class="connector-pill rb-btn rb-leg-pill lg-btn-light-subtle">
               <span class="connector-pill-inner" data-leg-sig="${escapeHtml(legPayload.sig)}">${legPayload.html}</span>
             </button>
           </div>
@@ -8971,7 +9011,7 @@ function updateMobileSheetSummary() {
           dialBtn.className = 'rb-btn rb-dial-soft-btn lg-btn-light-subtle h-8 px-3.5 rounded-full text-[11px] font-semibold inline-flex items-center gap-1';
           if (phoneCopyBtn) {
             phoneCopyBtn.disabled = false;
-            phoneCopyBtn.className = 'rb-btn rb-btn-secondary h-8 px-3 rounded-full text-[var(--ink-primary)] text-[11px] font-semibold cursor-pointer inline-flex items-center gap-1';
+            phoneCopyBtn.className = 'rb-btn lg-btn-light-subtle h-8 px-3 rounded-full text-[var(--ink-primary)] text-[11px] font-semibold cursor-pointer inline-flex items-center gap-1';
           }
           if (phoneIconWrap) {
             phoneIconWrap.className = 'rb-micro-icon-badge w-9 h-9 rounded-full flex items-center justify-center text-[var(--accent-primary)] shrink-0';
@@ -8988,10 +9028,10 @@ function updateMobileSheetSummary() {
           dialBtn.className = 'rb-btn rb-dial-soft-btn lg-btn-light-subtle h-8 px-3.5 rounded-full text-[11px] font-semibold inline-flex items-center gap-1 opacity-40 pointer-events-none';
           if (phoneCopyBtn) {
             phoneCopyBtn.disabled = true;
-            phoneCopyBtn.className = 'rb-btn rb-btn-secondary h-8 px-3 rounded-full text-[var(--ink-muted)] text-[11px] font-semibold opacity-45 inline-flex items-center gap-1';
+            phoneCopyBtn.className = 'rb-btn lg-btn-light-subtle h-8 px-3 rounded-full text-[var(--ink-muted)] text-[11px] font-semibold opacity-40 pointer-events-none inline-flex items-center gap-1';
           }
           if (phoneIconWrap) {
-            phoneIconWrap.className = 'rb-micro-icon-badge w-9 h-9 rounded-full flex items-center justify-center text-[var(--ink-muted)] shrink-0';
+            phoneIconWrap.className = 'rb-micro-icon-badge is-muted w-9 h-9 rounded-full flex items-center justify-center text-[var(--ink-muted)] shrink-0';
           }
         }
       }
@@ -10900,6 +10940,7 @@ function updateMobileSheetSummary() {
 
     let spotActionMenuTargetId = null;
     let spotActionMenuTriggerEl = null;
+    let spotActionMenuLastOriginEl = null;
     let lastDeletedSpotSnapshot = null;
     let deletedSpotUndoTimer = null;
 
@@ -10912,7 +10953,9 @@ function updateMobileSheetSummary() {
       dismissStatusMicroPillByTag('undo-delete');
     }
 
-    function closeSpotActionMenu() {
+    function closeSpotActionMenu(options) {
+      const opts = options || {};
+      const instant = Boolean(opts.instant);
       const backdrop = document.getElementById('spotActionMenuBackdrop');
       const popover = document.getElementById('spotActionMenuPopover');
       if (spotActionMenuTriggerEl) {
@@ -10920,14 +10963,29 @@ function updateMobileSheetSummary() {
       }
       spotActionMenuTriggerEl = null;
       spotActionMenuTargetId = null;
-      if (popover) {
-        popover.classList.remove('is-open');
-        popover.setAttribute('aria-hidden', 'true');
-        refreshShellGlass(popover);
-      }
       if (backdrop) {
         backdrop.classList.remove('is-open');
         backdrop.setAttribute('aria-hidden', 'true');
+      }
+      if (popover) {
+        if (document.activeElement && popover.contains(document.activeElement) && typeof document.activeElement.blur === 'function') {
+          document.activeElement.blur();
+        }
+        popover.setAttribute('aria-hidden', 'true');
+        if (instant) {
+          spotActionMenuLastOriginEl = null;
+          popover.classList.remove('is-open');
+        }
+        closeGlassMenu(popover, {
+          instant,
+          onClosed() {
+            spotActionMenuLastOriginEl = null;
+            popover.classList.remove('is-open');
+            popover.setAttribute('aria-hidden', 'true');
+          }
+        });
+      } else {
+        spotActionMenuLastOriginEl = null;
       }
     }
 
@@ -10940,23 +10998,29 @@ function updateMobileSheetSummary() {
       const backdrop = document.getElementById('spotActionMenuBackdrop');
       if (!popover || !triggerEl) return;
 
-      // 再次點擊同一顆「⋯」直接收合
-      if (spotActionMenuTargetId === resolvedId && popover.classList.contains('is-open') && spotActionMenuTriggerEl === triggerEl) {
+      const menuState = popover.dataset.lgMenuState || 'closed';
+      // 再次點擊同一顆「⋯」直接收合（支援展開中途平滑反轉收回）
+      if (
+        spotActionMenuTargetId === resolvedId
+        && spotActionMenuTriggerEl === triggerEl
+        && (menuState === 'open' || menuState === 'opening' || popover.classList.contains('is-open'))
+      ) {
         closeSpotActionMenu();
         return;
       }
 
       closeAllCustomDropdowns();
       closeLgScrubPicker();
-      closeSpotActionMenu();
+      if (!(menuState === 'closing' && spotActionMenuLastOriginEl === triggerEl)) {
+        closeSpotActionMenu({ instant: true });
+      }
 
       spotActionMenuTargetId = resolvedId;
       spotActionMenuTriggerEl = triggerEl;
+      spotActionMenuLastOriginEl = triggerEl;
       triggerEl.setAttribute('aria-expanded', 'true');
       triggerHaptic('light');
-      requestAnimationFrame(() => refreshShellGlass(popover));
 
-      const rect = triggerEl.getBoundingClientRect();
       const vw = window.innerWidth || 390;
       const vh = window.innerHeight || 844;
       const isDetailSource = sourceKind === 'detail';
@@ -10964,8 +11028,11 @@ function updateMobileSheetSummary() {
       const altMapLabel = document.getElementById('spotActionMenuAltMapLabel');
       if (altMapBtn) altMapBtn.classList.toggle('hidden', !isDetailSource || !hasChosenNavProvider());
       if (altMapLabel) altMapLabel.textContent = getNavProvider() === 'apple' ? '改用 Google 地圖開啟' : '改用 Apple 地圖開啟';
-      const menuW = isDetailSource ? 176 : 148;
-      const menuH = isDetailSource ? (hasChosenNavProvider() ? 172 : 132) : 92;
+
+      popover.setAttribute('data-menu-source', sourceKind || 'card');
+      const rect = triggerEl.getBoundingClientRect();
+      const menuW = popover.offsetWidth || (isDetailSource ? 176 : 148);
+      const menuH = popover.offsetHeight || (isDetailSource ? (hasChosenNavProvider() ? 172 : 132) : 92);
       const gap = 6;
       const left = Math.max(12, Math.min(vw - menuW - 12, Math.round(rect.right - menuW)));
       const openAbove = (vh - rect.bottom) < (menuH + 24) && rect.top > (menuH + 24);
@@ -10976,13 +11043,20 @@ function updateMobileSheetSummary() {
       popover.style.left = `${left}px`;
       popover.style.top = `${top}px`;
       popover.style.transformOrigin = openAbove ? 'right bottom' : 'right top';
-      popover.setAttribute('data-menu-source', sourceKind || 'card');
       popover.setAttribute('aria-hidden', 'false');
       if (backdrop) {
         backdrop.classList.add('is-open');
         backdrop.setAttribute('aria-hidden', 'false');
       }
       popover.classList.add('is-open');
+
+      openGlassMenu(popover, {
+        glassEl: document.getElementById('spotActionMenuGlass'),
+        listEl: document.getElementById('spotActionMenuList'),
+        originEl: triggerEl,
+        baseRadius: 16,
+        isFramelessTrigger: !isDetailSource
+      });
     }
 
     function handleSpotActionMenuEdit() {
@@ -11229,6 +11303,8 @@ function updateMobileSheetSummary() {
         if (!url) return;
         if (routeStops.length > 2 && !unified) {
           showStatusPill('偵測到舊版系統，已開啟起終點導航；升級 iOS 18.4+ 可支援多停靠點', 4200);
+        } else if (routeStops.length >= 3 && unified && String(state.travelMode || 'transit').toLowerCase() !== 'driving') {
+          showStatusPill(`Apple 地圖多站僅支援開車模式，已自動切換顯示全部 ${routeStops.length} 站`, 3200);
         }
         openUrl(url);
         return;
@@ -15862,13 +15938,13 @@ function updateMobileSheetSummary() {
       initLgScrubPickers();
       const scrollBodyEl = document.getElementById('mobileSheetScrollBody');
       if (scrollBodyEl) {
-        scrollBodyEl.addEventListener('scroll', () => closeSpotActionMenu(), { passive: true });
+        scrollBodyEl.addEventListener('scroll', () => closeSpotActionMenu({ instant: true }), { passive: true });
       }
       const spotActionBackdropEl = document.getElementById('spotActionMenuBackdrop');
       if (spotActionBackdropEl) {
         spotActionBackdropEl.addEventListener('touchstart', () => closeSpotActionMenu(), { passive: true });
       }
-      window.addEventListener('resize', () => closeSpotActionMenu(), { passive: true });
+      window.addEventListener('resize', () => closeSpotActionMenu({ instant: true }), { passive: true });
 
       // 5. 點擊外部（包含霧幕與地圖空白處）立即收合所有頂部氣泡（使用 composedPath 避免氣泡內原地重繪時誤關）
       document.addEventListener('click', (e) => {

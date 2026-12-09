@@ -366,10 +366,14 @@
   white-space: nowrap;
 }
 .rb-leg-pill {
-  background: var(--surface-active);
-  color: var(--ink-secondary);
-  border: 1px solid var(--border-inactive);
-  box-shadow: var(--shadow-inactive);
+  color: var(--ink-l2);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.01em;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+.rb-leg-pill .connector-pill-inner svg {
+  opacity: 0.88;
 }
 @media (hover: hover) and (pointer: fine) {
   .rb-leg-pill:hover:not(:disabled) {
@@ -475,10 +479,16 @@
   content: '';
   position: absolute;
   left: 0;
-  top: 12px;
-  bottom: 12px;
+  top: 10px;
+  bottom: 10px;
   width: 1px;
-  background: rgba(15, 23, 42, 0.08);
+  background: linear-gradient(
+    180deg,
+    transparent 0%,
+    rgba(15, 23, 42, 0.10) 22%,
+    rgba(15, 23, 42, 0.10) 78%,
+    transparent 100%
+  );
 }
 .rb-metric-val {
   display: inline-flex;
@@ -518,14 +528,41 @@
   opacity: 0.4;
 }
 .rb-micro-bricks-well {
-  background: rgba(255, 255, 255, 0.62);
-  border: 1px solid rgba(255, 255, 255, 0.88);
+  position: relative;
+  background:
+    radial-gradient(110% 42% at 50% 0%, rgba(255, 255, 255, 0.82) 0%, rgba(255, 255, 255, 0) 60%),
+    linear-gradient(180deg, rgba(255, 255, 255, 0.72) 0%, rgba(244, 248, 255, 0.56) 100%);
+  border: 0.75px solid rgba(255, 255, 255, 0.90);
   border-radius: 18px;
   padding: 0;
   display: flex;
   flex-direction: column;
   gap: 0;
   overflow: hidden;
+  box-shadow:
+    inset 0 1.5px 1px rgba(255, 255, 255, 0.96),
+    inset 0 -1px 1.5px rgba(255, 255, 255, 0.65),
+    0 6px 20px -6px rgba(15, 23, 42, 0.08),
+    0 1px 3px rgba(15, 23, 42, 0.05);
+}
+.rb-micro-bricks-well::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  padding: 1px;
+  pointer-events: none;
+  z-index: 3;
+  background: linear-gradient(
+    135deg,
+    rgba(255, 255, 255, 0.92) 0%,
+    rgba(255, 255, 255, 0.28) 28%,
+    rgba(255, 255, 255, 0.04) 56%,
+    rgba(255, 255, 255, 0.52) 100%
+  );
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask-composite: exclude;
 }
 .rb-micro-bricks-well > .rb-metric-band,
 .rb-micro-bricks-well > .rb-micro-detail-tile {
@@ -542,12 +579,53 @@
   left: 14px;
   right: 14px;
   height: 1px;
-  background: rgba(15, 23, 42, 0.055);
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    rgba(15, 23, 42, 0.07) 14%,
+    rgba(15, 23, 42, 0.07) 86%,
+    transparent 100%
+  );
   pointer-events: none;
 }
 .rb-micro-icon-badge {
-  background: rgba(255, 255, 255, 0.78);
-  border: 1px solid rgba(255, 255, 255, 0.90);
+  position: relative;
+  overflow: hidden;
+  background:
+    radial-gradient(110% 70% at 50% 0%, rgba(255, 255, 255, 0.92) 0%, rgba(255, 255, 255, 0) 58%),
+    linear-gradient(180deg, rgba(255, 255, 255, 0.80) 0%, rgba(242, 247, 255, 0.56) 56%, rgba(255, 255, 255, 0.72) 100%);
+  border: 0.75px solid rgba(15, 23, 42, 0.12);
+  box-shadow:
+    inset 0 1.25px 1px rgba(255, 255, 255, 0.96),
+    inset 0 -1px 1.5px rgba(255, 255, 255, 0.70),
+    0 4px 10px -3px rgba(15, 23, 42, 0.11),
+    0 1px 2.5px rgba(15, 23, 42, 0.07);
+}
+.rb-micro-icon-badge::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  padding: 1px;
+  pointer-events: none;
+  z-index: 2;
+  background: linear-gradient(
+    135deg,
+    rgba(255, 255, 255, 0.92) 0%,
+    rgba(255, 255, 255, 0.24) 28%,
+    rgba(255, 255, 255, 0.03) 56%,
+    rgba(255, 255, 255, 0.52) 100%
+  );
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask-composite: exclude;
+}
+.rb-micro-icon-badge > svg {
+  position: relative;
+  z-index: 1;
+}
+.rb-micro-icon-badge.is-muted {
+  opacity: 0.72;
 }
 /* Tier 4 — 5 張安靜平貼資訊卡片（消費 css/tokens.css，嚴禁 backdrop-filter，絕不搶奪按鈕層次） */
 .rb-micro-detail-tile,
@@ -1566,7 +1644,8 @@ html.is-dynamic-island #statusMicroPill .rb-pill-action-btn {
 .rb-dropdown-panel[data-lg-instant="1"],
 .rb-dropdown-panel[data-lg-instant="1"] > *,
 #spotActionMenuPopover[data-lg-instant="1"],
-#spotActionMenuPopover[data-lg-instant="1"] .rb-spot-action-item {
+#spotActionMenuGlass[data-lg-instant="1"],
+#spotActionMenuList[data-lg-instant="1"] {
   transition: none !important;
 }
 .rb-header-popover.is-open {
@@ -4266,6 +4345,8 @@ html.is-lg-scrubbing #spotModalScrollBody {
   .rb-modal-backdrop.is-open .rb-modal-panel,
   #spotActionMenuPopover,
   #spotActionMenuPopover.is-open,
+  #spotActionMenuGlass,
+  #spotActionMenuList,
   #lgScrubPickerPopover,
   #lgScrubPickerPopover.is-open,
   #sortTrayBackdrop,
@@ -4279,8 +4360,12 @@ html.is-lg-scrubbing #spotModalScrollBody {
   #spotModalFooter,
   #navProviderPromptPanel > *,
   #spotActionMenuPopover .rb-spot-action-item,
-  #lgScrubPickerPopover .rb-lg-scrub-item {
+  #lgScrubPickerPopover .rb-lg-scrub-item,
+  [data-lg-menu-trigger="1"],
+  [data-lg-menu-trigger="1"] > svg {
     transform: none !important;
+    clip-path: none !important;
+    filter: none !important;
   }
   #headerPopoverPortal .rb-header-popover,
   #headerPopoverPortal .rb-header-popover.is-open {
@@ -4294,7 +4379,8 @@ html.is-lg-scrubbing #spotModalScrollBody {
   .rb-dropdown-panel,
   .rb-modal-backdrop,
   .rb-modal-panel,
-  #spotActionMenuPopover,
+  #spotActionMenuGlass,
+  #spotActionMenuList,
   #lgScrubPickerPopover,
   .lg-accordion-body,
   .lg-accordion-inner,
@@ -4336,7 +4422,7 @@ html.is-lg-scrubbing #spotModalScrollBody {
   .rb-modal-panel,
   #spotModal .rb-modal-panel,
   #navProviderPromptPanel,
-  #spotActionMenuPopover,
+  #spotActionMenuGlass,
   #lgScrubPickerPopover,
   #shareQuickImportPanel,
   #mobileTabNav,
@@ -4357,6 +4443,19 @@ html.is-lg-scrubbing #spotModalScrollBody {
   }
   #mobileSheetSurface::before {
     display: none !important;
+  }
+  .rb-micro-icon-badge::before,
+  .rb-micro-bricks-well::after {
+    display: none !important;
+  }
+  .rb-micro-bricks-well {
+    background: #F8FAFC !important;
+    border-color: rgba(15, 23, 42, 0.24) !important;
+  }
+  .rb-micro-icon-badge,
+  .rb-leg-pill {
+    background: #FFFFFF !important;
+    border-color: rgba(15, 23, 42, 0.26) !important;
   }
 }
 
@@ -4717,9 +4816,42 @@ body.is-memory-mode #headerPopoverPortal .rb-header-popover {
   position: fixed;
   z-index: 88;
   width: 148px;
-  padding: 5px;
+  padding: 0;
   box-sizing: border-box;
+  overflow: visible;
+  background: transparent !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  border: none;
+  box-shadow: none;
+  opacity: 1;
+  visibility: hidden;
+  pointer-events: none;
+  transform: none;
+  will-change: auto;
+  transition: none !important;
+}
+#spotActionMenuPopover.is-open,
+#spotActionMenuPopover[data-lg-menu-state="opening"],
+#spotActionMenuPopover[data-lg-menu-state="open"] {
+  visibility: visible;
+  pointer-events: auto;
+}
+#spotActionMenuPopover[data-lg-menu-state="closing"] {
+  visibility: visible;
+  pointer-events: none;
+}
+#spotActionMenuPopover[data-lg-menu-state="closed"] {
+  visibility: hidden;
+  pointer-events: none;
+}
+#spotActionMenuGlass.rb-spot-action-glass {
+  position: absolute;
+  inset: 0;
   border-radius: 16px;
+  pointer-events: none;
+  z-index: 0;
+  transform-origin: 50% 50%;
   background: var(--lg-shell-tint-popover);
   backdrop-filter: var(--lg-shell-blur-popover);
   -webkit-backdrop-filter: var(--lg-shell-blur-popover);
@@ -4729,35 +4861,29 @@ body.is-memory-mode #headerPopoverPortal .rb-header-popover {
     inset 0 0 0 1px var(--lg-shell-rim-inner),
     0 16px 36px rgba(15, 23, 42, 0.16),
     0 3px 10px rgba(15, 23, 42, 0.08);
+  transition: none !important;
+}
+#spotActionMenuList.rb-spot-action-list {
+  position: relative;
+  z-index: 1;
   display: flex;
   flex-direction: column;
-  opacity: 0;
-  visibility: hidden;
-  pointer-events: none;
-  transform: scale(0.84, 0.72) translate3d(0, 0, 0);
-  will-change: auto;
-  transition:
-    opacity 125ms var(--ease-lg-liquid-close),
-    transform 145ms var(--ease-lg-liquid-close),
-    visibility 0s linear 145ms;
+  padding: 5px;
+  width: 100%;
+  box-sizing: border-box;
 }
-#spotActionMenuPopover.is-open {
-  opacity: 1;
-  visibility: visible;
-  pointer-events: auto;
-  transform: scale(1, 1) translate3d(0, 0, 0);
+#spotActionMenuPopover[data-lg-menu-state="opening"] #spotActionMenuGlass,
+#spotActionMenuPopover[data-lg-menu-state="closing"] #spotActionMenuGlass {
   will-change: transform, opacity;
-  transition:
-    opacity 155ms ease-out,
-    transform 380ms var(--ease-lg-liquid-unfold),
-    visibility 0s linear 0s;
 }
-#spotActionMenuPopover .rb-spot-action-item,
+#spotActionMenuPopover[data-lg-menu-state="opening"] #spotActionMenuList,
+#spotActionMenuPopover[data-lg-menu-state="closing"] #spotActionMenuList {
+  will-change: opacity, clip-path, filter;
+}
 #lgScrubPickerPopover .rb-lg-scrub-item {
   opacity: 0;
   transform: translate3d(0, 4px, 0);
 }
-#spotActionMenuPopover.is-open .rb-spot-action-item,
 #lgScrubPickerPopover.is-open .rb-lg-scrub-item {
   opacity: 1;
   transform: translate3d(0, 0, 0);
@@ -4767,15 +4893,10 @@ body.is-memory-mode #headerPopoverPortal .rb-header-popover {
     opacity 180ms ease-out,
     transform 200ms var(--ease-out);
 }
-#spotActionMenuPopover.is-open .rb-spot-action-item:nth-child(2),
 #lgScrubPickerPopover.is-open .rb-lg-scrub-item:nth-child(2) { transition-delay: 0ms, 0ms, 25ms, 25ms; }
-#spotActionMenuPopover.is-open .rb-spot-action-item:nth-child(3),
 #lgScrubPickerPopover.is-open .rb-lg-scrub-item:nth-child(3) { transition-delay: 0ms, 0ms, 50ms, 50ms; }
-#spotActionMenuPopover.is-open .rb-spot-action-item:nth-child(4),
 #lgScrubPickerPopover.is-open .rb-lg-scrub-item:nth-child(4) { transition-delay: 0ms, 0ms, 75ms, 75ms; }
-#spotActionMenuPopover.is-open .rb-spot-action-item:nth-child(5),
 #lgScrubPickerPopover.is-open .rb-lg-scrub-item:nth-child(5) { transition-delay: 0ms, 0ms, 100ms, 100ms; }
-#spotActionMenuPopover.is-open .rb-spot-action-item:nth-child(n+6),
 #lgScrubPickerPopover.is-open .rb-lg-scrub-item:nth-child(n+6) { transition-delay: 0ms, 0ms, 125ms, 125ms; }
 .rb-spot-action-item {
   width: 100%;
@@ -4801,16 +4922,11 @@ body.is-memory-mode #headerPopoverPortal .rb-header-popover {
   transform: scale(0.97);
 }
 
-/* 細節工藝拋光：44px 透明觸控熱區、微字字距與平衡換行 */
+/* 細節工藝拋光：保持 34px 視覺高度並完整保留 .lg-btn-light-subtle::before 135° 鏡面亮邊 */
 #microCardDialBtn,
 #microCardCopyPhoneBtn {
   position: relative;
-}
-#microCardDialBtn::before,
-#microCardCopyPhoneBtn::before {
-  content: '';
-  position: absolute;
-  inset: -6px;
+  min-height: 34px;
 }
 .rb-metric-sub {
   letter-spacing: 0.015em;
@@ -6644,7 +6760,7 @@ body.is-exiting-sort #spotList > :not(#sortTrayBackdrop):not([data-spot-section=
 #headerPopoverPortal .rb-header-popover .rb-btn-secondary,
 .rb-spot-card .rb-vote-pill-idle {
   background: var(--lg-btn-surface-bg) !important;
-  border: 1px solid var(--lg-btn-surface-border) !important;
+  border: 0.75px solid var(--lg-btn-surface-border) !important;
   box-shadow: var(--lg-btn-surface-shadow) !important;
   color: var(--ink-l1) !important;
 }
@@ -7087,7 +7203,7 @@ body.is-memory-mode #lgScrubPickerPopover #lgScrubHighlightPill.lg-scrub-pill {
 #mobileSheetSurface::before,
 #mobileMapFloatingTools .rb-map-float-capsule::before,
 #headerPopoverPortal .rb-header-popover::before,
-#spotActionMenuPopover::before,
+#spotActionMenuGlass::before,
 #lgScrubPickerPopover::before,
 .rb-modal-panel::before,
 #shareQuickImportPanel::before {
@@ -7123,7 +7239,7 @@ body.is-memory-mode #lgScrubPickerPopover #lgScrubHighlightPill.lg-scrub-pill {
   #mobileSheetSurface::before,
   #mobileMapFloatingTools .rb-map-float-capsule::before,
   #headerPopoverPortal .rb-header-popover::before,
-  #spotActionMenuPopover::before,
+  #spotActionMenuGlass::before,
   #lgScrubPickerPopover::before,
   .rb-modal-panel::before,
   #shareQuickImportPanel::before {
@@ -7266,7 +7382,8 @@ body.is-memory-mode .rb-qi-vote-row.is-voted {
 .detail-carousel-card::before,
 #lgScrubPickerPopover:not(.is-open),
 #lgScrubPickerPopover:not(.is-open) #lgScrubHighlightPill,
-#spotActionMenuPopover:not(.is-open),
+#spotActionMenuPopover:not([data-lg-menu-state="opening"]):not([data-lg-menu-state="closing"]) #spotActionMenuGlass,
+#spotActionMenuPopover:not([data-lg-menu-state="opening"]):not([data-lg-menu-state="closing"]) #spotActionMenuList,
 #sortStageAmbientVeil:not(.is-visible),
 #sortTrayBackdrop:not(.is-visible):not(.is-exiting),
 #roleSwitcherPopover:not(.is-open) .rb-role-nav-thumb,
@@ -7289,7 +7406,6 @@ body:not(.is-quick-import-open) #shareQuickImportPanel.rb-quick-import-panel {
 }
 body.is-quick-import-open #shareQuickImportPanel.rb-quick-import-panel,
 #lgScrubPickerPopover.is-open,
-#spotActionMenuPopover.is-open,
 #statusMicroPill.is-visible {
   will-change: transform, opacity;
 }
@@ -7444,7 +7560,7 @@ html[data-theme="dark"] #appHeader::before,
 html[data-theme="dark"] #mobileSheetSurface::before,
 html[data-theme="dark"] #mobileMapFloatingTools .rb-map-float-capsule::before,
 html[data-theme="dark"] #headerPopoverPortal .rb-header-popover::before,
-html[data-theme="dark"] #spotActionMenuPopover::before,
+html[data-theme="dark"] #spotActionMenuGlass::before,
 html[data-theme="dark"] #lgScrubPickerPopover::before,
 html[data-theme="dark"] .rb-modal-panel::before,
 html[data-theme="dark"] #shareQuickImportPanel::before {
@@ -8019,26 +8135,246 @@ html[data-theme="dark"] #sortTrayDoneBtn.rb-sort-done-btn {
   color: #0F172A !important;
 }
 
-/* 3. 資訊卡片（Detail Page & Info Micro Cards）深色階層 */
+/* 3. 資訊卡片（Detail Page & Info Micro Cards）與站間動線膠囊深色光學階層 */
+html[data-theme="dark"] .route-connector-slot .connector-line {
+  background: linear-gradient(
+    to bottom,
+    rgba(255, 255, 255, 0.04) 0%,
+    rgba(255, 255, 255, 0.24) 50%,
+    rgba(255, 255, 255, 0.04) 100%
+  );
+}
+html[data-theme="dark"] .rb-leg-pill {
+  color: #F1F5F9 !important;
+  text-shadow: 0 1px 2px rgba(2, 6, 23, 0.48);
+}
+html[data-theme="dark"] .rb-leg-pill .connector-pill-inner svg {
+  opacity: 0.92;
+  filter: drop-shadow(0 1px 1.5px rgba(2, 6, 23, 0.45));
+}
+@media (hover: hover) and (pointer: fine) {
+  html[data-theme="dark"] .rb-leg-pill:hover:not(:disabled) {
+    color: #FFFFFF !important;
+  }
+}
 html[data-theme="dark"] .rb-metric-band {
   background: rgba(18, 28, 48, 0.80);
   border-color: rgba(255, 255, 255, 0.14);
 }
 html[data-theme="dark"] .rb-metric-col + .rb-metric-col::before {
-  background: rgba(255, 255, 255, 0.14);
+  background: linear-gradient(
+    180deg,
+    transparent 0%,
+    rgba(255, 255, 255, 0.16) 22%,
+    rgba(255, 255, 255, 0.16) 78%,
+    transparent 100%
+  );
 }
 html[data-theme="dark"] .rb-micro-bricks-well {
-  background: linear-gradient(180deg, rgba(20, 30, 50, 0.84) 0%, rgba(14, 22, 38, 0.80) 100%);
-  border-color: rgba(255, 255, 255, 0.16);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.16), 0 10px 24px -6px rgba(2, 6, 23, 0.52);
+  background:
+    radial-gradient(110% 42% at 50% 0%, rgba(255, 255, 255, 0.11) 0%, rgba(255, 255, 255, 0) 62%),
+    linear-gradient(180deg, rgba(24, 36, 60, 0.78) 0%, rgba(14, 22, 38, 0.72) 100%);
+  border-color: rgba(255, 255, 255, 0.18);
+  box-shadow:
+    inset 0 1.5px 1px rgba(255, 255, 255, 0.24),
+    inset 0 -1px 1.5px rgba(255, 255, 255, 0.07),
+    0 12px 28px -6px rgba(2, 6, 23, 0.56),
+    0 2px 6px -1px rgba(2, 6, 23, 0.38);
+}
+html[data-theme="dark"] .rb-micro-bricks-well::after {
+  background: linear-gradient(
+    135deg,
+    rgba(255, 255, 255, 0.34) 0%,
+    rgba(255, 255, 255, 0.10) 28%,
+    rgba(255, 255, 255, 0.02) 56%,
+    rgba(255, 255, 255, 0.18) 100%
+  );
 }
 html[data-theme="dark"] .rb-micro-bricks-well > * + *::before {
-  background: rgba(255, 255, 255, 0.10);
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    rgba(255, 255, 255, 0.12) 14%,
+    rgba(255, 255, 255, 0.12) 86%,
+    transparent 100%
+  );
 }
 html[data-theme="dark"] .rb-micro-icon-badge {
-  background: rgba(255, 255, 255, 0.12);
-  border-color: rgba(255, 255, 255, 0.18);
-  color: #F1F5F9;
+  background:
+    radial-gradient(110% 70% at 50% 0%, rgba(255, 255, 255, 0.24) 0%, rgba(255, 255, 255, 0) 58%),
+    linear-gradient(180deg, rgba(255, 255, 255, 0.14) 0%, rgba(255, 255, 255, 0.06) 56%, rgba(255, 255, 255, 0.11) 100%);
+  border-color: rgba(255, 255, 255, 0.22);
+  color: #F8FAFC;
+  box-shadow:
+    inset 0 1.25px 1px rgba(255, 255, 255, 0.42),
+    inset 0 -1px 1.5px rgba(255, 255, 255, 0.14),
+    inset 0 2px 4px rgba(2, 6, 23, 0.16),
+    0 5px 14px -3px rgba(2, 6, 23, 0.50),
+    0 1.5px 4px -1px rgba(2, 6, 23, 0.36);
+}
+html[data-theme="dark"] .rb-micro-icon-badge::before {
+  background: linear-gradient(
+    135deg,
+    rgba(255, 255, 255, 0.56) 0%,
+    rgba(255, 255, 255, 0.14) 28%,
+    rgba(255, 255, 255, 0.02) 56%,
+    rgba(255, 255, 255, 0.30) 100%
+  );
+}
+html[data-theme="dark"] .rb-micro-icon-badge > svg {
+  filter: drop-shadow(0 1px 1.5px rgba(2, 6, 23, 0.35));
+}
+html[data-theme="dark"] .rb-micro-icon-badge.is-muted {
+  color: #94A3B8;
+  opacity: 0.72;
+}
+/* 回憶模式（淺色＋深色）站間膠囊、資訊卡外殼與圓形徽章 */
+body.is-memory-mode .route-connector-slot .connector-line {
+  background: linear-gradient(
+    to bottom,
+    rgba(120, 82, 36, 0.08) 0%,
+    rgba(120, 82, 36, 0.28) 50%,
+    rgba(120, 82, 36, 0.08) 100%
+  );
+}
+html[data-theme="dark"] body.is-memory-mode .route-connector-slot .connector-line {
+  background: linear-gradient(
+    to bottom,
+    rgba(253, 224, 178, 0.05) 0%,
+    rgba(253, 224, 178, 0.26) 50%,
+    rgba(253, 224, 178, 0.05) 100%
+  );
+}
+body.is-memory-mode .rb-leg-pill {
+  background: var(--lg-light-subtle-bg);
+  border-color: var(--lg-light-subtle-border);
+  box-shadow: var(--lg-light-subtle-shadow);
+  color: #4A3319;
+}
+html[data-theme="dark"] body.is-memory-mode .rb-leg-pill {
+  background:
+    radial-gradient(110% 70% at 50% 0%, rgba(255, 240, 214, 0.24) 0%, rgba(255, 240, 214, 0) 58%),
+    linear-gradient(180deg, rgba(255, 236, 200, 0.14) 0%, rgba(255, 236, 200, 0.06) 55%, rgba(255, 236, 200, 0.12) 100%);
+  border-color: rgba(253, 224, 178, 0.24);
+  box-shadow:
+    inset 0 1.25px 1px rgba(255, 244, 224, 0.36),
+    inset 0 -1px 1.5px rgba(255, 236, 200, 0.12),
+    0 6px 18px -4px rgba(12, 8, 4, 0.56);
+  color: #FEF7EC !important;
+  text-shadow: 0 1px 2px rgba(12, 8, 4, 0.52);
+}
+body.is-memory-mode .rb-metric-col + .rb-metric-col::before {
+  background: linear-gradient(
+    180deg,
+    transparent 0%,
+    rgba(120, 82, 36, 0.12) 22%,
+    rgba(120, 82, 36, 0.12) 78%,
+    transparent 100%
+  );
+}
+html[data-theme="dark"] body.is-memory-mode .rb-metric-col + .rb-metric-col::before {
+  background: linear-gradient(
+    180deg,
+    transparent 0%,
+    rgba(253, 224, 178, 0.16) 22%,
+    rgba(253, 224, 178, 0.16) 78%,
+    transparent 100%
+  );
+}
+body.is-memory-mode .rb-micro-bricks-well {
+  background:
+    radial-gradient(110% 42% at 50% 0%, rgba(255, 253, 249, 0.86) 0%, rgba(255, 253, 249, 0) 60%),
+    linear-gradient(180deg, rgba(255, 252, 245, 0.78) 0%, rgba(248, 239, 224, 0.58) 100%);
+  border-color: rgba(255, 251, 244, 0.90);
+  box-shadow:
+    inset 0 1.5px 1px rgba(255, 253, 249, 0.96),
+    inset 0 -1px 1.5px rgba(255, 249, 238, 0.65),
+    0 6px 20px -6px rgba(96, 62, 24, 0.11),
+    0 1px 3px rgba(96, 62, 24, 0.06);
+}
+body.is-memory-mode .rb-micro-bricks-well::after {
+  background: linear-gradient(
+    135deg,
+    rgba(255, 253, 249, 0.92) 0%,
+    rgba(255, 248, 236, 0.30) 28%,
+    rgba(255, 248, 236, 0.04) 56%,
+    rgba(255, 251, 244, 0.56) 100%
+  );
+}
+body.is-memory-mode .rb-micro-bricks-well > * + *::before {
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    rgba(120, 82, 36, 0.10) 14%,
+    rgba(120, 82, 36, 0.10) 86%,
+    transparent 100%
+  );
+}
+html[data-theme="dark"] body.is-memory-mode .rb-micro-bricks-well {
+  background:
+    radial-gradient(110% 42% at 50% 0%, rgba(255, 240, 214, 0.11) 0%, rgba(255, 240, 214, 0) 62%),
+    linear-gradient(180deg, rgba(42, 30, 20, 0.82) 0%, rgba(28, 20, 13, 0.76) 100%);
+  border-color: rgba(253, 224, 178, 0.20);
+  box-shadow:
+    inset 0 1.5px 1px rgba(255, 244, 224, 0.24),
+    inset 0 -1px 1.5px rgba(255, 236, 200, 0.08),
+    0 12px 28px -6px rgba(12, 8, 4, 0.58),
+    0 2px 6px -1px rgba(12, 8, 4, 0.40);
+}
+html[data-theme="dark"] body.is-memory-mode .rb-micro-bricks-well::after {
+  background: linear-gradient(
+    135deg,
+    rgba(255, 240, 214, 0.34) 0%,
+    rgba(253, 224, 178, 0.12) 28%,
+    rgba(253, 224, 178, 0.02) 56%,
+    rgba(255, 240, 214, 0.18) 100%
+  );
+}
+html[data-theme="dark"] body.is-memory-mode .rb-micro-bricks-well > * + *::before {
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    rgba(253, 224, 178, 0.14) 14%,
+    rgba(253, 224, 178, 0.14) 86%,
+    transparent 100%
+  );
+}
+body.is-memory-mode .rb-micro-icon-badge {
+  background:
+    radial-gradient(110% 70% at 50% 0%, rgba(255, 253, 249, 0.94) 0%, rgba(255, 253, 249, 0) 58%),
+    linear-gradient(180deg, rgba(255, 252, 245, 0.84) 0%, rgba(248, 239, 224, 0.58) 56%, rgba(255, 251, 243, 0.76) 100%);
+  border-color: rgba(120, 82, 36, 0.14);
+  box-shadow:
+    inset 0 1.25px 1px rgba(255, 253, 249, 0.96),
+    inset 0 -1px 1.5px rgba(255, 249, 238, 0.72),
+    0 4px 10px -3px rgba(96, 62, 24, 0.12),
+    0 1px 2.5px rgba(96, 62, 24, 0.08);
+}
+html[data-theme="dark"] body.is-memory-mode .rb-micro-icon-badge {
+  background:
+    radial-gradient(110% 70% at 50% 0%, rgba(255, 240, 214, 0.24) 0%, rgba(255, 240, 214, 0) 58%),
+    linear-gradient(180deg, rgba(255, 236, 200, 0.14) 0%, rgba(255, 236, 200, 0.06) 56%, rgba(255, 236, 200, 0.11) 100%);
+  border-color: rgba(253, 224, 178, 0.24);
+  color: #FEF7EC;
+  box-shadow:
+    inset 0 1.25px 1px rgba(255, 244, 224, 0.40),
+    inset 0 -1px 1.5px rgba(255, 236, 200, 0.14),
+    inset 0 2px 4px rgba(12, 8, 4, 0.18),
+    0 5px 14px -3px rgba(12, 8, 4, 0.54),
+    0 1.5px 4px -1px rgba(12, 8, 4, 0.38);
+}
+html[data-theme="dark"] body.is-memory-mode .rb-micro-icon-badge::before {
+  background: linear-gradient(
+    135deg,
+    rgba(255, 240, 214, 0.54) 0%,
+    rgba(253, 224, 178, 0.14) 28%,
+    rgba(253, 224, 178, 0.02) 56%,
+    rgba(255, 240, 214, 0.28) 100%
+  );
+}
+html[data-theme="dark"] body.is-memory-mode .rb-micro-icon-badge.is-muted {
+  color: #A68863;
+  opacity: 0.72;
 }
 html[data-theme="dark"] .rb-card-surface {
   background: rgba(15, 23, 40, 0.82);
@@ -8168,7 +8504,7 @@ html[data-theme="dark"] .rb-role-name-trigger {
   background: rgba(255, 255, 255, 0.10);
   color: #FFFFFF;
 }
-html[data-theme="dark"] #spotActionMenuPopover {
+html[data-theme="dark"] #spotActionMenuGlass {
   background: linear-gradient(155deg, rgba(18, 28, 48, 0.90) 0%, rgba(11, 18, 34, 0.86) 100%);
 }
 html[data-theme="dark"] .rb-spot-action-item {
@@ -8206,7 +8542,7 @@ html[data-theme="dark"] .rb-spot-action-sep {
   html[data-theme="dark"] .rb-modal-panel,
   html[data-theme="dark"] #spotModal .rb-modal-panel,
   html[data-theme="dark"] #navProviderPromptPanel,
-  html[data-theme="dark"] #spotActionMenuPopover,
+  html[data-theme="dark"] #spotActionMenuGlass,
   html[data-theme="dark"] #lgScrubPickerPopover,
   html[data-theme="dark"] #shareQuickImportPanel,
   html[data-theme="dark"] #mobileTabNav,
@@ -8220,6 +8556,16 @@ html[data-theme="dark"] .rb-spot-action-sep {
     -webkit-backdrop-filter: none !important;
     filter: none !important;
     -webkit-filter: none !important;
+  }
+  html[data-theme="dark"] .rb-micro-bricks-well {
+    background: #141E33 !important;
+    border-color: rgba(255, 255, 255, 0.30) !important;
+  }
+  html[data-theme="dark"] .rb-micro-icon-badge,
+  html[data-theme="dark"] .rb-leg-pill {
+    background: #1E293B !important;
+    border-color: rgba(255, 255, 255, 0.32) !important;
+    color: #F8FAFC !important;
   }
 }
 

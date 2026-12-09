@@ -1319,31 +1319,34 @@
     <div id="lgScrubPickerHint" class="rb-lg-picker-hint"></div>
   </div>
 
-  <!-- 獨立頂層站點「⋯」原地氣泡選單（脫離抽屜防雙層 Blur，編輯 / 刪除不跳頁） -->
+  <!-- 獨立頂層站點「⋯」原地氣泡選單（GlassMenu Grow 液態生長：玻璃背景與文字列表分離，防雙層 Blur 與文字拉伸） -->
   <div id="spotActionMenuBackdrop" onclick="closeSpotActionMenu()" aria-hidden="true"></div>
-  <div id="spotActionMenuPopover" class="lg-shell-blur" role="menu" aria-label="站點操作選單" aria-hidden="true">
-    <button type="button" role="menuitem" onclick="handleSpotActionMenuEdit()" class="rb-spot-action-item rb-btn">
-      <svg class="w-3.5 h-3.5 shrink-0 text-[var(--ink-secondary)]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-        <path d="M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497z" />
-      </svg>
-      <span>編輯地點</span>
-    </button>
-    <span class="rb-spot-action-sep" aria-hidden="true"></span>
-    <button type="button" role="menuitem" onclick="handleSpotActionMenuRefresh()" class="rb-spot-action-item rb-btn rb-spot-action-detail-only">
-      <svg class="w-3.5 h-3.5 shrink-0 text-[var(--ink-secondary)]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8" /><path d="M21 3v5h-5" /><path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16" /><path d="M8 16H3v5" /></svg>
-      <span>更新店家資訊</span>
-    </button>
-    <button type="button" role="menuitem" id="spotActionMenuAltMapBtn" onclick="handleSpotActionMenuAltMap()" class="rb-spot-action-item rb-btn rb-spot-action-detail-only hidden">
-      <svg class="w-3.5 h-3.5 shrink-0 text-[var(--ink-secondary)]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 17 17 7" /><path d="M7 7h10v10" /></svg>
-      <span id="spotActionMenuAltMapLabel">改用 Google 地圖開啟</span>
-    </button>
-    <span class="rb-spot-action-sep rb-spot-action-detail-only" aria-hidden="true"></span>
-    <button type="button" role="menuitem" onclick="handleSpotActionMenuDelete()" class="rb-spot-action-item is-danger rb-btn">
-      <svg class="w-3.5 h-3.5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-        <path d="M3 6h18" /><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6" /><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2" />
-      </svg>
-      <span>刪除地點</span>
-    </button>
+  <div id="spotActionMenuPopover" role="menu" aria-label="站點操作選單" aria-hidden="true">
+    <div id="spotActionMenuGlass" class="rb-spot-action-glass lg-shell-blur" aria-hidden="true"></div>
+    <div id="spotActionMenuList" class="rb-spot-action-list">
+      <button type="button" role="menuitem" onclick="handleSpotActionMenuEdit()" class="rb-spot-action-item rb-btn">
+        <svg class="w-3.5 h-3.5 shrink-0 text-[var(--ink-secondary)]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497z" />
+        </svg>
+        <span>編輯地點</span>
+      </button>
+      <span class="rb-spot-action-sep" aria-hidden="true"></span>
+      <button type="button" role="menuitem" onclick="handleSpotActionMenuRefresh()" class="rb-spot-action-item rb-btn rb-spot-action-detail-only">
+        <svg class="w-3.5 h-3.5 shrink-0 text-[var(--ink-secondary)]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8" /><path d="M21 3v5h-5" /><path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16" /><path d="M8 16H3v5" /></svg>
+        <span>更新店家資訊</span>
+      </button>
+      <button type="button" role="menuitem" id="spotActionMenuAltMapBtn" onclick="handleSpotActionMenuAltMap()" class="rb-spot-action-item rb-btn rb-spot-action-detail-only hidden">
+        <svg class="w-3.5 h-3.5 shrink-0 text-[var(--ink-secondary)]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 17 17 7" /><path d="M7 7h10v10" /></svg>
+        <span id="spotActionMenuAltMapLabel">改用 Google 地圖開啟</span>
+      </button>
+      <span class="rb-spot-action-sep rb-spot-action-detail-only" aria-hidden="true"></span>
+      <button type="button" role="menuitem" onclick="handleSpotActionMenuDelete()" class="rb-spot-action-item is-danger rb-btn">
+        <svg class="w-3.5 h-3.5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M3 6h18" /><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6" /><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2" />
+        </svg>
+        <span>刪除地點</span>
+      </button>
+    </div>
   </div>
 
   <!-- 導航偏好方案 A：首次點擊導航詢問一次並寫入本機偏好（z-[64]） -->
