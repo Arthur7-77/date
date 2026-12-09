@@ -902,8 +902,13 @@ function updateMobileSheetSummary() {
       const restoredRoom = restoreLastRoomWithoutReload();
       const params = new URLSearchParams(window.location.search);
       const initialPushSpotId = String(params.get('spot') || '').trim();
-      if (initialPushSpotId) {
-        params.delete('spot');
+      const initialQuickImportId = String(params.get('qi') || '').trim();
+      if (initialQuickImportId && /^qi-[a-z0-9_-]{4,64}$/i.test(initialQuickImportId)) {
+        preferredPendingQuickImportId = initialQuickImportId;
+      }
+      if (initialPushSpotId || initialQuickImportId) {
+        if (initialPushSpotId) params.delete('spot');
+        if (initialQuickImportId) params.delete('qi');
         try {
           const qs = params.toString();
           window.history.replaceState({}, '', `${window.location.pathname}${qs ? `?${qs}` : ''}${window.location.hash || ''}`);
@@ -1466,6 +1471,7 @@ function updateMobileSheetSummary() {
           maybeTriggerFirstVisitRolePrompt(state.roomId);
         }
         syncActiveRoomMeta(false);
+        syncPendingQuickImportsFromRemote(data.pendingQuickImports);
         return;
       }
 
@@ -1540,6 +1546,7 @@ function updateMobileSheetSummary() {
       }
       renderAll();
       syncActiveRoomMeta(false);
+      syncPendingQuickImportsFromRemote(data.pendingQuickImports);
       if (pendingPushTargetSpotId && state.spots.some((s) => s && s.id === pendingPushTargetSpotId)) {
         const targetId = pendingPushTargetSpotId;
         pendingPushTargetSpotId = '';
@@ -11860,6 +11867,7 @@ function updateMobileSheetSummary() {
           roomId: state.roomId,
           role: roleId
         });
+        setTimeout(() => { maybeOpenNextPendingQuickImport(); }, 180);
       }
     }
 
@@ -12384,6 +12392,13 @@ function updateMobileSheetSummary() {
         roomId: cleanRoom,
         role: state.activeRoleId
       });
+      pendingQuickImportQueue = [];
+      dismissedPendingImportIds.clear();
+      preferredPendingQuickImportId = '';
+      if (pendingQuickImportNextTimer) {
+        clearTimeout(pendingQuickImportNextTimer);
+        pendingQuickImportNextTimer = 0;
+      }
       if (!options || !options.silent) {
         showStatusPill(`已切換至行程 #${cleanRoom}`, 1450, 'ok');
       }
@@ -14372,12 +14387,18 @@ function updateMobileSheetSummary() {
       active: false,
       requestId: 0,
       resolving: false,
+      pendingImportId: '',
       candidate: null,
       selectedCategory: DEFAULT_QUICK_IMPORT_CATEGORY,
       duplicateSpot: null,
       autoVotedSpotId: null,
       autoVoteStatus: 'none'
     };
+    const PENDING_QUICK_IMPORT_TTL_MS = 24 * 60 * 60 * 1000;
+    let pendingQuickImportQueue = [];
+    const dismissedPendingImportIds = new Set();
+    let preferredPendingQuickImportId = '';
+    let pendingQuickImportNextTimer = 0;
     const quickImportSwipe = {
       pointerId: null,
       tracking: false,
@@ -14852,20 +14873,184 @@ function updateMobileSheetSummary() {
       });
     }
 
+    function updateQuickImportQueueBadge() {
+      const badge = document.getElementById('qiQueueBadge');
+      if (!badge) return;
+      const total = pendingQuickImportQueue.length;
+      if (quickImportState.pendingImportId && total > 1) {
+        badge.textContent = `1 / ${total}`;
+        badge.classList.remove('hidden');
+      } else {
+        badge.textContent = '';
+        badge.classList.add('hidden');
+      }
+    }
+
+    function consumePendingQuickImport(importId) {
+      const cleanId = String(importId || '').trim();
+      if (!cleanId) return;
+      dismissedPendingImportIds.add(cleanId);
+      pendingQuickImportQueue = pendingQuickImportQueue.filter((item) => item && item.id !== cleanId);
+      if (preferredPendingQuickImportId === cleanId) {
+        preferredPendingQuickImportId = '';
+      }
+      if (db && state.roomId) {
+        db.ref(`rooms/${state.roomId}/pendingQuickImports/${cleanId}`).remove().catch(() => {});
+      }
+      updateQuickImportQueueBadge();
+    }
+
+    function syncPendingQuickImportsFromRemote(rawMap) {
+      if (!rawMap || typeof rawMap !== 'object') {
+        pendingQuickImportQueue = [];
+        updateQuickImportQueueBadge();
+        return;
+      }
+      const now = Date.now();
+      const myRoleId = getActiveRoleId();
+      const nextList = [];
+      Object.entries(rawMap).forEach(([key, val]) => {
+        if (!val || typeof val !== 'object') return;
+        const id = String(val.id || key || '').trim();
+        const name = String(val.name || '').trim();
+        if (!id || !name) return;
+        const createdAt = Number(val.createdAt || 0);
+        if (createdAt > 0 && now - createdAt > PENDING_QUICK_IMPORT_TTL_MS) {
+          if (db && state.roomId) {
+            db.ref(`rooms/${state.roomId}/pendingQuickImports/${id}`).remove().catch(() => {});
+          }
+          return;
+        }
+        if (dismissedPendingImportIds.has(id)) return;
+        const itemRole = val.actorRole ? String(val.actorRole).trim() : '';
+        if (itemRole && itemRole !== myRoleId && id !== preferredPendingQuickImportId) return;
+        nextList.push(Object.assign({}, val, { id, name, createdAt }));
+      });
+
+      nextList.sort((a, b) => {
+        if (preferredPendingQuickImportId) {
+          if (a.id === preferredPendingQuickImportId) return -1;
+          if (b.id === preferredPendingQuickImportId) return 1;
+        }
+        return (a.createdAt || 0) - (b.createdAt || 0);
+      });
+
+      pendingQuickImportQueue = nextList;
+      updateQuickImportQueueBadge();
+      maybeOpenNextPendingQuickImport();
+    }
+
+    function maybeOpenNextPendingQuickImport() {
+      if (quickImportState.active || quickImportSwipe.exiting) return;
+      if (isMemoryReadOnly() || (typeof document !== 'undefined' && document.hidden)) return;
+      if (pendingQuickImportQueue.length === 0) return;
+      openPendingQuickImportCard(pendingQuickImportQueue[0]);
+    }
+
+    function openPendingQuickImportCard(item) {
+      if (!item || !item.id || !item.name) return;
+      const modal = document.getElementById('shareQuickImportModal');
+      const panel = document.getElementById('shareQuickImportPanel');
+      const skel = document.getElementById('qiSkeletonView');
+      const content = document.getElementById('qiContentView');
+      if (!modal || !panel) return;
+
+      if (pendingQuickImportNextTimer) {
+        clearTimeout(pendingQuickImportNextTimer);
+        pendingQuickImportNextTimer = 0;
+      }
+      closeAllCustomDropdowns();
+      quickImportState.requestId++;
+      quickImportState.active = true;
+      quickImportState.resolving = false;
+      quickImportState.pendingImportId = item.id;
+      if (preferredPendingQuickImportId === item.id) {
+        preferredPendingQuickImportId = '';
+      }
+
+      const cleanName = String(item.name || '').trim().slice(0, 80) || '新分享地點';
+      const fallbackUrl = item.placeId
+        ? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(cleanName)}&query_place_id=${encodeURIComponent(item.placeId)}`
+        : `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(cleanName)}`;
+      const itemUrl = (item.url && /^https?:\/\//i.test(item.url)) ? item.url : fallbackUrl;
+      const sourceProvider = item.sourceProvider === 'apple' || isAppleMapsUrl(itemUrl) ? 'apple' : 'google';
+      const candidate = {
+        name: cleanName,
+        address: item.address || '',
+        phone: item.phone || '',
+        rating: item.rating || '',
+        reviewCount: item.reviewCount || '',
+        priceLevel: item.priceLevel || '',
+        openingHours: item.openingHours || '',
+        weeklyHours: (item.weeklyHours && typeof item.weeklyHours === 'object') ? item.weeklyHours : null,
+        url: itemUrl,
+        appleUrl: isDirectApplePlaceUrl(itemUrl) ? itemUrl : '',
+        placeId: item.placeId || '',
+        coords: item.coords || '',
+        coordSource: item.coordSource || (item.coords ? 'google_places_api' : ''),
+        sourceProvider,
+        metaFetchedAt: Number(item.metaFetchedAt || item.createdAt || Date.now())
+      };
+
+      quickImportState.candidate = candidate;
+      quickImportState.autoVotedSpotId = null;
+      quickImportState.autoVoteStatus = 'none';
+      const catHint = item.categoryHint || item.category || '';
+      quickImportState.selectedCategory = QUICK_IMPORT_CATEGORIES.includes(item.category)
+        ? item.category
+        : mapInferredCategoryToQuickChip(cleanName, catHint);
+      quickImportState.duplicateSpot = findDuplicateSpotInCurrentRoom(candidate);
+      if (quickImportState.duplicateSpot) {
+        applyDuplicateShareAutoVote(quickImportState.duplicateSpot);
+      }
+
+      if (skel) skel.classList.add('hidden');
+      if (content) content.classList.remove('hidden');
+      panel.classList.remove('is-content-revealed');
+      updateQuickImportQueueBadge();
+
+      document.body.classList.add('is-quick-import-open');
+      openUnifiedModal(modal);
+      renderQuickImportResolvedView(candidate, '');
+      animateQuickImportPanelEnter();
+      triggerHaptic('soft');
+    }
+
     function closeShareQuickImport(options) {
       const opts = options || {};
       const modal = document.getElementById('shareQuickImportModal');
       const panel = document.getElementById('shareQuickImportPanel');
       const backdrop = document.getElementById('qiFocusBackdrop');
-      quickImportState.active = false;
-      quickImportState.requestId++;
-      quickImportState.autoVotedSpotId = null;
-      quickImportState.autoVoteStatus = 'none';
+      const closedPendingId = quickImportState.pendingImportId;
+      if (pendingQuickImportNextTimer) {
+        clearTimeout(pendingQuickImportNextTimer);
+        pendingQuickImportNextTimer = 0;
+      }
+      // 必須在 consumePendingQuickImport 之前設 exiting = true，避免 RTDB .remove() 同步觸發 maybeOpenNextPendingQuickImport 重入誤開後被外層關掉
       quickImportSwipe.exiting = true;
       quickImportSwipe.snappingBack = false;
       quickImportSwipe.tracking = false;
       quickImportSwipe.dragging = false;
       setMotionBusy('quick-import-drag', false);
+      quickImportState.active = false;
+      quickImportState.requestId++;
+      quickImportState.pendingImportId = '';
+      quickImportState.autoVotedSpotId = null;
+      quickImportState.autoVoteStatus = 'none';
+      if (closedPendingId && !opts.preservePendingQueue) {
+        consumePendingQuickImport(closedPendingId);
+      } else {
+        updateQuickImportQueueBadge();
+      }
+      const scheduleNextPending = () => {
+        if (opts.preservePendingQueue || opts.skipNextPendingQueue) return;
+        if (!closedPendingId && pendingQuickImportQueue.length === 0) return;
+        if (pendingQuickImportNextTimer) clearTimeout(pendingQuickImportNextTimer);
+        pendingQuickImportNextTimer = setTimeout(() => {
+          pendingQuickImportNextTimer = 0;
+          maybeOpenNextPendingQuickImport();
+        }, 120);
+      };
       if (modal && document.activeElement && modal.contains(document.activeElement) && typeof document.activeElement.blur === 'function') {
         document.activeElement.blur();
       }
@@ -14907,6 +15092,7 @@ function updateMobileSheetSummary() {
         quickImportSwipe.exiting = false;
         resetQuickImportSwipeVisuals();
         postCloseWarm();
+        scheduleNextPending();
         if (typeof opts.onClosed === 'function') opts.onClosed();
         return;
       }
@@ -14918,6 +15104,7 @@ function updateMobileSheetSummary() {
         closeUnifiedModal(modal);
         if (panel) panel.classList.remove('is-content-revealed');
         postCloseWarm();
+        scheduleNextPending();
         if (typeof opts.onClosed === 'function') opts.onClosed();
       };
 
@@ -14957,8 +15144,8 @@ function updateMobileSheetSummary() {
           from: startTx,
           to: targetTx,
           velocity: launchVel,
-          settlePosEps: 2,
-          settleVelEps: 5,
+          settlePosEps: 6,
+          settleVelEps: 40,
           onHighFreq(x) {
             const p = Math.min(1, Math.abs(x - startTx) / travel);
             const rot = Math.max(-14, Math.min(14, x / 28));
@@ -14981,6 +15168,7 @@ function updateMobileSheetSummary() {
             modal.style.visibility = '';
             refreshShellGlass(panel);
             postCloseWarm();
+            scheduleNextPending();
             if (typeof opts.onClosed === 'function') opts.onClosed();
           }
         });
@@ -15008,6 +15196,7 @@ function updateMobileSheetSummary() {
             modal.style.visibility = '';
             refreshShellGlass(panel);
             postCloseWarm();
+            scheduleNextPending();
             if (typeof opts.onClosed === 'function') opts.onClosed();
           }
         });
@@ -15100,15 +15289,21 @@ function updateMobileSheetSummary() {
       const content = document.getElementById('qiContentView');
       if (!modal || !panel) return;
 
+      if (pendingQuickImportNextTimer) {
+        clearTimeout(pendingQuickImportNextTimer);
+        pendingQuickImportNextTimer = 0;
+      }
       closeAllCustomDropdowns();
       const reqId = ++quickImportState.requestId;
       quickImportState.active = true;
       quickImportState.resolving = true;
+      quickImportState.pendingImportId = '';
       quickImportState.candidate = null;
       quickImportState.duplicateSpot = null;
       quickImportState.autoVotedSpotId = null;
       quickImportState.autoVoteStatus = 'none';
       quickImportState.selectedCategory = DEFAULT_QUICK_IMPORT_CATEGORY;
+      updateQuickImportQueueBadge();
 
       if (skel) skel.classList.remove('hidden');
       if (content) content.classList.add('hidden');
@@ -15269,6 +15464,7 @@ function updateMobileSheetSummary() {
           triggerHaptic('medium', { syncGesture: Boolean(opts.syncGesture) });
         }
         closeShareQuickImport(Object.assign({}, exitOpts, {
+          skipNextPendingQueue: true,
           onClosed() {
             requestAnimationFrame(() => {
               if (targetId && state.spots.some((s) => s && s.id === targetId)) {
@@ -15784,6 +15980,8 @@ function updateMobileSheetSummary() {
           const queued = pendingRemoteSync;
           pendingRemoteSync = null;
           applyRemoteRoomSnapshot(queued);
+        } else {
+          setTimeout(() => { maybeOpenNextPendingQuickImport(); }, 160);
         }
         if (backgroundAddedSpotIds.size > 0) {
           scheduleBackgroundWakeupFeedback();

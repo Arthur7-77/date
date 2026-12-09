@@ -834,9 +834,6 @@ body.is-sorting-spots #spotList > [data-spot-id] {
     border-color var(--dur-fast) var(--ease-standard),
     background-color var(--dur-fast) var(--ease-standard);
 }
-#mobileSheetSurface:not(.is-full-lifted) .rb-spot-card:not(.is-selected):not(.is-candidate) {
-  background: rgba(255, 255, 255, 0.84);
-}
 @media (hover: hover) and (pointer: fine) {
   .rb-spot-card:hover {
     transform: translateY(-1px);
@@ -3100,7 +3097,7 @@ html.is-lg-scrubbing #spotModalScrollBody {
     z-index: 2;
     pointer-events: none;
     opacity: 0;
-    background: linear-gradient(180deg, rgba(247, 250, 255, 0.98) 0%, rgba(240, 245, 252, 0.99) 42%, rgba(235, 241, 249, 1) 100%);
+    background: linear-gradient(180deg, rgba(250, 252, 255, 0.96) 0%, rgba(242, 246, 253, 0.985) 36%, rgba(236, 242, 250, 1) 100%);
     will-change: opacity, clip-path;
   }
   #mobileSheetContentClip {
@@ -3840,6 +3837,22 @@ html.is-lg-scrubbing #spotModalScrollBody {
   letter-spacing: 0.04em;
   color: var(--ink-l4);
   line-height: 1;
+}
+.rb-qi-queue-pill {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 20px;
+  padding: 0 7px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+  background: var(--lg-quiet-bg);
+  border: 1px solid var(--lg-quiet-border);
+  color: var(--ink-l2);
+  white-space: nowrap;
 }
 .rb-qi-dup-pill {
   display: inline-flex;
@@ -5387,7 +5400,7 @@ body.is-memory-mode {
   --lg-bg-sheet-iso: transparent;
 }
 body.is-memory-mode #mobileSheetFullVeil {
-  background: linear-gradient(180deg, rgba(253, 249, 241, 0.98) 0%, rgba(247, 239, 226, 0.995) 100%) !important;
+  background: linear-gradient(180deg, rgba(253, 248, 240, 0.96) 0%, rgba(246, 238, 224, 0.99) 42%, rgba(242, 232, 214, 1) 100%) !important;
 }
 body.is-memory-mode #mobileSheetShadow {
   box-shadow:
@@ -7591,10 +7604,10 @@ html[data-theme="dark"] body.is-memory-mode .rb-date-countdown-tag {
     background: var(--glass-sheet);
   }
   html[data-theme="dark"] #mobileSheetFullVeil {
-    background: linear-gradient(180deg, rgba(16, 25, 44, 0.98) 0%, rgba(11, 18, 33, 0.99) 38%, rgba(9, 14, 26, 1) 100%);
+    background: linear-gradient(180deg, rgba(24, 36, 62, 0.96) 0%, rgba(15, 23, 42, 0.985) 32%, rgba(11, 18, 34, 1) 100%);
   }
   html[data-theme="dark"] body.is-memory-mode #mobileSheetFullVeil {
-    background: linear-gradient(180deg, rgba(28, 20, 14, 0.98) 0%, rgba(18, 13, 9, 0.995) 100%) !important;
+    background: linear-gradient(180deg, rgba(38, 28, 20, 0.96) 0%, rgba(24, 17, 12, 0.985) 34%, rgba(18, 13, 9, 1) 100%) !important;
   }
   html[data-theme="dark"] #mobileSheetGlassRim {
     border-color: rgba(255, 255, 255, 0.28);
@@ -7985,9 +7998,6 @@ html[data-theme="dark"] .rb-spot-card {
   border-color: var(--island-border);
   color: #F8FAFC;
   box-shadow: var(--island-shadow);
-}
-html[data-theme="dark"] #mobileSheetSurface:not(.is-full-lifted) .rb-spot-card:not(.is-selected):not(.is-candidate) {
-  background: rgba(18, 28, 48, 0.80);
 }
 html[data-theme="dark"] .rb-spot-card.is-candidate {
   background: rgba(13, 20, 36, 0.62);

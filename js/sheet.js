@@ -638,18 +638,20 @@ export function createBottomSheetController(deps) {
     });
   }
 
-  // iOS 27 底部懸浮膠囊 ⇄ 半開 ⇄ 全開邊到邊連續幾何與柔霧過渡（純 GPU clip-path ＋ 獨立 opacity ＋ contain:strict 邊框）
+  // iOS 27 底部懸浮膠囊 ⇄ 半開 ⇄ 全開邊到邊連續幾何與 C¹ 全行程柔霧色彩過渡（純 GPU clip-path ＋ 獨立 opacity ＋ contain:strict 邊框）
   function applyIos27SheetMorph(p, m, n) {
     const uLow = smoothstep(clamp01(p / 0.5));
     const uBot = smoothstep(clamp01(p / 0.36));
     const uHigh = smoothstep(clamp01((p - 0.5) / 0.46));
+    const uVeil = Math.pow(smoothstep(clamp01(p)), 1.35);
+    const uDepth = Math.pow(smoothstep(clamp01((p - 0.35) / 0.65)), 1.2);
 
     const sideInset = Math.max(0, 10 - 4 * uLow - 6 * uHigh);
     const bottomClip = Math.max(0, (m.sheetTotalH - m.peekCapsuleH) * (1 - uBot));
     const rTop = 34 - 2 * uLow - 4 * uHigh;
     const rBot = Math.max(0, 34 * (1 - uBot));
 
-    const morphSig = `${sideInset.toFixed(1)}|${bottomClip.toFixed(1)}|${rTop.toFixed(1)}|${rBot.toFixed(1)}|${uHigh.toFixed(3)}|${uBot.toFixed(3)}`;
+    const morphSig = `${sideInset.toFixed(1)}|${bottomClip.toFixed(1)}|${rTop.toFixed(1)}|${rBot.toFixed(1)}|${uVeil.toFixed(3)}|${uDepth.toFixed(3)}|${uBot.toFixed(3)}`;
     if (morphSig !== lastIos27MorphSig) {
       lastIos27MorphSig = morphSig;
 
@@ -665,7 +667,7 @@ export function createBottomSheetController(deps) {
       if (n.fullVeil) {
         n.fullVeil.style.clipPath = clipVal;
         n.fullVeil.style.webkitClipPath = clipVal;
-        n.fullVeil.style.opacity = uHigh.toFixed(3);
+        n.fullVeil.style.opacity = uVeil.toFixed(3);
       }
       if (n.contentClip) {
         n.contentClip.style.clipPath = clipVal;
@@ -679,7 +681,7 @@ export function createBottomSheetController(deps) {
           ? '100%'
           : `${Math.max(48, m.sheetTotalH - bottomClip).toFixed(2)}px`;
         n.glassRim.style.borderRadius = `${rTop.toFixed(1)}px ${rTop.toFixed(1)}px ${rBot.toFixed(1)}px ${rBot.toFixed(1)}px`;
-        n.glassRim.style.opacity = (1 - 0.42 * uHigh).toFixed(3);
+        n.glassRim.style.opacity = (1 - 0.38 * uVeil).toFixed(3);
       }
       if (n.shadowPad) {
         const vw = Math.max(320, cachedViewportW || 390);
@@ -691,7 +693,7 @@ export function createBottomSheetController(deps) {
         n.shadowPad.style.transform = `translate3d(0, 0, 0) scaleX(${sx.toFixed(4)})`;
       }
     }
-    return uHigh;
+    return { uDepth, uVeil };
   }
 
   // 120Hz 滿血主軌：抽屜本體、iOS 27 連續幾何變形、全幅柔和景深、頂欄微退與地圖浮動工具退隱
@@ -737,33 +739,33 @@ export function createBottomSheetController(deps) {
     }
 
     if (isMobileViewport()) {
-      const uHigh = applyIos27SheetMorph(p, m, n);
-      const depthActive = uHigh > 0.002;
+      const { uDepth, uVeil } = applyIos27SheetMorph(p, m, n);
+      const depthActive = uDepth > 0.002;
       if (depthActive || lastMapDepthActive) {
         lastMapDepthActive = depthActive;
         // 底圖永遠維持全幅 100% 靜止（徹底消除後縮導致頂端左右邊緣黑縫）
         if (n.scrim) {
-          n.scrim.style.opacity = depthActive ? (0.28 * uHigh).toFixed(3) : '0';
-          n.scrim.style.pointerEvents = uHigh > 0.45 ? 'auto' : 'none';
+          n.scrim.style.opacity = depthActive ? (0.28 * uDepth).toFixed(3) : '0';
+          n.scrim.style.pointerEvents = uDepth > 0.45 ? 'auto' : 'none';
         }
         if (n.header && !document.body.classList.contains('is-modal-depth-active')) {
-          const headerScale = 1 - 0.035 * uHigh;
-          const headerY = -4 * uHigh;
+          const headerScale = 1 - 0.035 * uDepth;
+          const headerY = -4 * uDepth;
           n.header.style.transform = depthActive
             ? `translate3d(0, ${headerY.toFixed(2)}px, 0) scale(${headerScale.toFixed(4)})`
             : 'translate3d(0, 0, 0)';
           // 嚴禁直接設定 #appHeader opacity < 1（防 Backdrop Root 截斷）；景深壓暗全由 #headerDepthFrost 承擔
-          n.header.style.pointerEvents = uHigh > 0.65 ? 'none' : '';
+          n.header.style.pointerEvents = uDepth > 0.65 ? 'none' : '';
         }
         if (n.headerFrost) {
-          n.headerFrost.style.opacity = depthActive ? uHigh.toFixed(3) : '0';
+          n.headerFrost.style.opacity = depthActive ? uDepth.toFixed(3) : '0';
         }
-        if (n.surface) {
-          const nextFullLifted = uHigh > 0.85;
-          if (nextFullLifted !== lastFullLifted) {
-            lastFullLifted = nextFullLifted;
-            n.surface.classList.toggle('is-full-lifted', nextFullLifted);
-          }
+      }
+      if (n.surface) {
+        const nextFullLifted = uVeil > 0.88;
+        if (nextFullLifted !== lastFullLifted) {
+          lastFullLifted = nextFullLifted;
+          n.surface.classList.toggle('is-full-lifted', nextFullLifted);
         }
       }
     }

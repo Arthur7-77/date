@@ -197,7 +197,7 @@ export default {
         return reply({
           ok: true,
           service: 'date-planner-worker',
-          version: '2.5-web-push',
+          version: '2.6-quick-import-inbox',
           cacheMode: 'memory',
           memCacheSize: MEM_CACHE.size,
           hasPlacesKey: Boolean(env && env.GOOGLE_PLACES_API_KEY),
@@ -376,6 +376,7 @@ async function qa_handleQuickAdd(request, env, ctx, reqUrl, corsHeaders) {
   const rawInput = String(body.text || body.url || body.q || reqUrl.searchParams.get('text') || '').trim();
   const user = String(body.user || reqUrl.searchParams.get('user') || '鋐').trim() || '鋐';
   const requestedRoom = String(body.room || reqUrl.searchParams.get('room') || '').trim();
+  const mode = String(body.mode || reqUrl.searchParams.get('mode') || 'inbox').trim().toLowerCase();
 
   if (!rawInput) {
     return send({
@@ -509,7 +510,7 @@ async function qa_handleQuickAdd(request, env, ctx, reqUrl, corsHeaders) {
     return false;
   });
 
-  if (dupSpot) {
+  if (dupSpot && mode === 'direct') {
     return send({
       ok: true,
       status: 'duplicate',
@@ -520,18 +521,83 @@ async function qa_handleQuickAdd(request, env, ctx, reqUrl, corsHeaders) {
     }, 200);
   }
 
-  // 5. 標記防連點鎖、組裝站點並丟入背景寫入 Firebase
+  // 5. 標記防連點鎖；依 mode 決定寫入待確認琉璃卡收件匣（inbox，預設）或直接入庫（direct）
   recentAddedMark(roomId, resolved.placeId, targetNormName, spotName);
 
   const now = Date.now();
   const randHex = Math.random().toString(16).slice(2, 6);
-  const spotId = `spot-${now}-${randHex}`;
 
   const fallbackMapsUrl = resolved.placeId
     ? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(spotName)}&query_place_id=${encodeURIComponent(resolved.placeId)}`
     : `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(spotName)}`;
 
   const voterKey = user === '鋐' ? 'p1' : 'p2';
+  const resolvedUrl = (resolved.finalUrl && /^https?:\/\//i.test(resolved.finalUrl)) ? resolved.finalUrl : fallbackMapsUrl;
+
+  if (mode !== 'direct') {
+    const importId = `qi-${now}-${randHex}`;
+    const pendingImport = {
+      id: importId,
+      name: spotName,
+      address: resolved.address || '',
+      phone: resolved.phone || '',
+      rating: resolved.rating || '',
+      reviewCount: resolved.reviewCount || '',
+      priceLevel: resolved.priceLevel || '',
+      categoryHint: resolved.categoryHint || '',
+      category: qa_inferCategory(resolved.categoryHint, spotName),
+      openingHours: resolved.generalHours || '',
+      weeklyHours: resolved.weeklyHours || null,
+      url: resolvedUrl,
+      placeId: resolved.placeId || '',
+      coords: resolved.coords || '',
+      coordSource: 'google_places_api',
+      sourceProvider: resolved.provider === 'apple' ? 'apple' : 'google',
+      metaFetchedAt: now,
+      actorRole: voterKey,
+      actorName: user,
+      source: 'shortcut',
+      createdAt: now
+    };
+
+    const inboxUrl = qa_buildFirebaseUrl(env, `/rooms/${encodeURIComponent(roomId)}/pendingQuickImports/${encodeURIComponent(importId)}.json`);
+    try {
+      const inboxRes = await fetchWithTimeout(inboxUrl, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json; charset=utf-8' },
+        body: JSON.stringify(pendingImport)
+      }, 4500);
+      if (!inboxRes.ok) {
+        return send({
+          ok: false,
+          error: '☁️ 寫入快速匯入佇列失敗，稍後再試一次喔',
+          debugError: `FIREBASE_INBOX_HTTP_${inboxRes.status}`
+        }, 502);
+      }
+    } catch (err) {
+      return send({
+        ok: false,
+        error: '☁️ 網路稍微卡住了，等一下再試試看喔',
+        debugError: String((err && err.message) || err)
+      }, 502);
+    }
+
+    const openUrl = `https://dp-c7a.pages.dev/?room=${encodeURIComponent(roomId)}&qi=${encodeURIComponent(importId)}`;
+    return send({
+      ok: true,
+      status: dupSpot ? 'queued_duplicate' : 'queued',
+      importId,
+      roomId,
+      roomName,
+      spotName: dupSpot ? (dupSpot.name || spotName) : spotName,
+      openUrl,
+      message: dupSpot
+        ? `💛〈${roomName}〉已有《${dupSpot.name || spotName}》，打開約會地圖可查看或投「想去」`
+        : `✨ 已送出《${spotName}》到〈${roomName}〉，打開約會地圖即可滑卡確認！`
+    }, 200);
+  }
+
+  const spotId = `spot-${now}-${randHex}`;
   const newSpot = {
     id: spotId,
     name: spotName,
@@ -539,7 +605,7 @@ async function qa_handleQuickAdd(request, env, ctx, reqUrl, corsHeaders) {
     category: qa_inferCategory(resolved.categoryHint, spotName),
     coords: resolved.coords || '',
     coordSource: 'google_places_api',
-    url: (resolved.finalUrl && /^https?:\/\//i.test(resolved.finalUrl)) ? resolved.finalUrl : fallbackMapsUrl,
+    url: resolvedUrl,
     placeId: resolved.placeId || '',
     sourceProvider: resolved.provider === 'apple' ? 'apple' : 'google',
     phone: resolved.phone || '',
