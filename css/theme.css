@@ -577,10 +577,12 @@ html[data-theme="dark"] body.is-memory-mode {
   .rb-leg-pill,
   .rb-micro-icon-badge,
   .rb-micro-bricks-well,
-  #mobileSheetGlassRim {
+  #mobileSheetCapsuleBg,
+  #mobileSheetShellBg {
     border: 1px solid ButtonBorder !important;
   }
   #appHeader,
+  #mobileSheetCapsuleBg,
   #mobileSheetShellBg,
   #mobileSheetFullVeil,
   #mobileMapFloatingTools .rb-map-float-capsule,

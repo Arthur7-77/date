@@ -203,10 +203,10 @@ export function createBottomSheetController(deps) {
     const sheet = document.getElementById('spotListSection');
     const surface = document.getElementById('mobileSheetSurface');
     const shadowPad = document.getElementById('mobileSheetShadow');
+    const capsuleBg = document.getElementById('mobileSheetCapsuleBg');
     const shellBg = document.getElementById('mobileSheetShellBg');
     const fullVeil = document.getElementById('mobileSheetFullVeil');
     const contentClip = document.getElementById('mobileSheetContentClip');
-    const glassRim = document.getElementById('mobileSheetGlassRim');
     const stickyTop = document.getElementById('mobileSheetStickyTop');
     const bodyStage = document.getElementById('mobileSheetBodyStage');
     const floatHeader = document.getElementById('mobileSheetFloatHeader');
@@ -221,7 +221,7 @@ export function createBottomSheetController(deps) {
     const scrollBody = document.getElementById('mobileSheetScrollBody');
     const actionRow = document.getElementById('mobileSheetActionRow');
     nodes = {
-      sheet, surface, shadowPad, shellBg, fullVeil, contentClip, glassRim,
+      sheet, surface, shadowPad, capsuleBg, shellBg, fullVeil, contentClip,
       stickyTop, bodyStage, floatHeader, scrim, header, headerFrost, mapStage,
       tools, handle, grabber, hint, scrollBody, actionRow
     };
@@ -291,6 +291,12 @@ export function createBottomSheetController(deps) {
     );
     if (n.shadowPad) {
       n.shadowPad.style.height = `${cachedPeekCapsuleH}px`;
+    }
+    if (n.capsuleBg) {
+      n.capsuleBg.style.height = `${cachedPeekCapsuleH}px`;
+    }
+    if (n.surface) {
+      n.surface.style.setProperty('--peek-capsule-h', `${cachedPeekCapsuleH}px`);
     }
     if (n.sheet && n.sheet.getAttribute('data-detent') === 'peek') {
       lastIos27MorphSig = '';
@@ -638,59 +644,51 @@ export function createBottomSheetController(deps) {
     });
   }
 
-  // iOS 27 底部懸浮膠囊 ⇄ 半開 ⇄ 全開邊到邊連續幾何與 C¹ 全行程柔霧色彩過渡（純 GPU clip-path ＋ 獨立 opacity ＋ contain:strict 邊框）
+  // iOS 27 零 clip-path 純 GPU（transform + opacity）底部懸浮膠囊 ⇄ 半開 ⇄ 全開連續過渡
   function applyIos27SheetMorph(p, m, n) {
     const uLow = smoothstep(clamp01(p / 0.5));
     const uBot = smoothstep(clamp01(p / 0.36));
     const uHigh = smoothstep(clamp01((p - 0.5) / 0.46));
-    const uVeil = Math.pow(smoothstep(clamp01(p)), 1.35);
+    // 於 p = 0.94 即到達 1.000，確保 is-full-settled 卸載 #mobileSheetShellBg 時前方已被 100% 不透明實底完全遮住（零拆建閃爍）
+    const uVeil = Math.pow(smoothstep(clamp01(p / 0.94)), 1.35);
     const uDepth = Math.pow(smoothstep(clamp01((p - 0.35) / 0.65)), 1.2);
-
+    const shellOp = smoothstep(clamp01(p / 0.24));
+    const capsuleOp = 1 - smoothstep(clamp01((p - 0.08) / 0.20));
+    const scrollOp = smoothstep(clamp01((p - 0.04) / 0.22));
     const sideInset = Math.max(0, 10 - 4 * uLow - 6 * uHigh);
-    const bottomClip = Math.max(0, (m.sheetTotalH - m.peekCapsuleH) * (1 - uBot));
-    const rTop = 34 - 2 * uLow - 4 * uHigh;
-    const rBot = Math.max(0, 34 * (1 - uBot));
+    const vw = Math.max(320, cachedViewportW || 390);
+    const sheetSx = Math.min(1, Math.max(0.85, (vw - sideInset * 2) / vw));
+    const capsuleSx = Math.max(0.95, (vw - sideInset * 2) / Math.max(120, vw - 20));
 
-    const morphSig = `${sideInset.toFixed(1)}|${bottomClip.toFixed(1)}|${rTop.toFixed(1)}|${rBot.toFixed(1)}|${uVeil.toFixed(3)}|${uDepth.toFixed(3)}|${uBot.toFixed(3)}`;
+    const morphSig = `${sideInset.toFixed(1)}|${uVeil.toFixed(3)}|${uDepth.toFixed(3)}|${shellOp.toFixed(3)}|${capsuleOp.toFixed(3)}|${scrollOp.toFixed(3)}|${uBot.toFixed(3)}`;
     if (morphSig !== lastIos27MorphSig) {
       lastIos27MorphSig = morphSig;
 
-      const isEdgeFull = sideInset < 0.05 && bottomClip < 0.5;
-      const clipVal = isEdgeFull
-        ? `inset(0px 0px 0px 0px round ${rTop.toFixed(1)}px ${rTop.toFixed(1)}px 0px 0px)`
-        : `inset(0px ${sideInset.toFixed(2)}px ${bottomClip.toFixed(2)}px ${sideInset.toFixed(2)}px round ${rTop.toFixed(2)}px ${rTop.toFixed(2)}px ${rBot.toFixed(2)}px ${rBot.toFixed(2)}px)`;
-
+      if (n.capsuleBg) {
+        n.capsuleBg.style.opacity = capsuleOp.toFixed(3);
+        n.capsuleBg.style.visibility = capsuleOp > 0.002 ? 'visible' : 'hidden';
+        n.capsuleBg.style.transform = `translate3d(0, 0, 0) scaleX(${capsuleSx.toFixed(4)})`;
+      }
       if (n.shellBg) {
-        n.shellBg.style.clipPath = clipVal;
-        n.shellBg.style.webkitClipPath = clipVal;
+        n.shellBg.style.opacity = shellOp.toFixed(3);
+        n.shellBg.style.visibility = shellOp > 0.002 ? 'visible' : 'hidden';
+        n.shellBg.style.transform = `translate3d(0, 0, 0) scaleX(${sheetSx.toFixed(4)})`;
       }
       if (n.fullVeil) {
-        n.fullVeil.style.clipPath = clipVal;
-        n.fullVeil.style.webkitClipPath = clipVal;
         n.fullVeil.style.opacity = uVeil.toFixed(3);
+        n.fullVeil.style.transform = `translate3d(0, 0, 0) scaleX(${sheetSx.toFixed(4)})`;
       }
-      if (n.contentClip) {
-        n.contentClip.style.clipPath = clipVal;
-        n.contentClip.style.webkitClipPath = clipVal;
-      }
-      if (n.glassRim) {
-        const rimX = sideInset < 0.5 ? -1 : sideInset;
-        n.glassRim.style.left = `${rimX.toFixed(2)}px`;
-        n.glassRim.style.right = `${rimX.toFixed(2)}px`;
-        n.glassRim.style.height = uBot >= 0.995
-          ? '100%'
-          : `${Math.max(48, m.sheetTotalH - bottomClip).toFixed(2)}px`;
-        n.glassRim.style.borderRadius = `${rTop.toFixed(1)}px ${rTop.toFixed(1)}px ${rBot.toFixed(1)}px ${rBot.toFixed(1)}px`;
-        n.glassRim.style.opacity = (1 - 0.38 * uVeil).toFixed(3);
+      if (n.scrollBody) {
+        if (scrollOp < 0.998) {
+          n.scrollBody.style.opacity = scrollOp.toFixed(3);
+        } else if (n.scrollBody.style.opacity !== '') {
+          n.scrollBody.style.opacity = '';
+        }
       }
       if (n.shadowPad) {
-        const vw = Math.max(320, cachedViewportW || 390);
-        const basePadW = Math.max(120, vw - 20);
-        const curPadW = Math.max(120, vw - sideInset * 2);
-        const sx = curPadW / basePadW;
         const shadowOp = Math.max(0, 1 - uBot);
         n.shadowPad.style.opacity = shadowOp.toFixed(3);
-        n.shadowPad.style.transform = `translate3d(0, 0, 0) scaleX(${sx.toFixed(4)})`;
+        n.shadowPad.style.transform = `translate3d(0, 0, 0) scaleX(${capsuleSx.toFixed(4)})`;
       }
     }
     return { uDepth, uVeil };
@@ -1485,10 +1483,10 @@ export function createBottomSheetController(deps) {
     if (n.surface) {
       n.surface.classList.remove('is-full-lifted', 'is-full-settled', 'is-actions-tucked');
     }
-    if (n.shellBg) { n.shellBg.style.clipPath = ''; n.shellBg.style.webkitClipPath = ''; }
-    if (n.fullVeil) { n.fullVeil.style.clipPath = ''; n.fullVeil.style.webkitClipPath = ''; n.fullVeil.style.opacity = ''; }
-    if (n.contentClip) { n.contentClip.style.clipPath = ''; n.contentClip.style.webkitClipPath = ''; }
-    if (n.glassRim) { n.glassRim.style.left = ''; n.glassRim.style.right = ''; n.glassRim.style.height = ''; n.glassRim.style.borderRadius = ''; n.glassRim.style.opacity = ''; }
+    if (n.capsuleBg) { n.capsuleBg.style.transform = ''; n.capsuleBg.style.opacity = ''; n.capsuleBg.style.visibility = ''; n.capsuleBg.style.height = ''; }
+    if (n.shellBg) { n.shellBg.style.transform = ''; n.shellBg.style.opacity = ''; n.shellBg.style.visibility = ''; }
+    if (n.fullVeil) { n.fullVeil.style.transform = ''; n.fullVeil.style.opacity = ''; }
+    if (n.scrollBody) { n.scrollBody.style.opacity = ''; }
     if (n.shadowPad) { n.shadowPad.style.transform = ''; n.shadowPad.style.opacity = ''; n.shadowPad.style.height = ''; }
     if (n.handle) n.handle.classList.remove('has-scrolled');
     if (n.stickyTop) n.stickyTop.classList.remove('has-scrolled');

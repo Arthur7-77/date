@@ -403,9 +403,10 @@
         </div>
       </div>
 
-      <!-- 底部抽屜本體（桌機 md:contents 透明無影響／手機 iOS 27 五層光學結構：底影＋低模糊水晶底＋全開柔霧過渡層＋裁切內容層＋contain:strict 鏡面邊框） -->
+      <!-- 底部抽屜本體（桌機 md:contents 透明無影響／手機 iOS 27 零 clip-path 純 GPU transform+opacity 分層結構：底影＋懸浮膠囊琉璃殼＋展開全幅水晶底＋全開純實色過渡層＋內容層） -->
       <div id="mobileSheetSurface" class="md:contents">
         <div id="mobileSheetShadow" class="md:hidden" aria-hidden="true"></div>
+        <div id="mobileSheetCapsuleBg" class="md:hidden" aria-hidden="true"></div>
         <div id="mobileSheetShellBg" class="md:hidden" aria-hidden="true"></div>
         <div id="mobileSheetFullVeil" class="md:hidden" aria-hidden="true"></div>
         <div id="mobileSheetContentClip" class="md:contents">
@@ -616,7 +617,6 @@
         </div><!-- /#mobileSheetScrollBody -->
         </div><!-- /#mobileSheetBodyStage -->
         </div><!-- /#mobileSheetContentClip -->
-        <div id="mobileSheetGlassRim" class="md:hidden" aria-hidden="true"></div>
       </div><!-- /#mobileSheetSurface -->
     </section>
 
