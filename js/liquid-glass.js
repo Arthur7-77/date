@@ -135,7 +135,7 @@ const SHELL_PRESETS = Object.freeze({
     curvature: 0.28,
     bend: 0.88,
     bendWidth: 0.26,
-    dispersion: 0,
+    dispersion: 0.16,
     specular: 1.32,
     sheen: 0.60,
     sheenWidth: 3.5,

@@ -2830,6 +2830,8 @@ html.is-lg-scrubbing #spotModalScrollBody {
     pointer-events: auto;
     transform-origin: center top;
     transform: translate3d(0, 0, 0) scale(1);
+    scale: 1;
+    transition: scale 260ms var(--ease-out);
     will-change: transform;
   }
   .rb-map-desktop-controls,
@@ -3618,14 +3620,15 @@ html.is-lg-scrubbing #spotModalScrollBody {
     transform: translate3d(0, 0, 0) scale(1, 1);
   }
   #shareQuickImportModal.rb-modal-backdrop {
-    align-items: flex-end !important;
-    padding: 0 12px max(14px, env(safe-area-inset-bottom)) !important;
+    align-items: center !important;
+    justify-content: center !important;
+    padding: max(16px, env(safe-area-inset-top)) 16px max(16px, env(safe-area-inset-bottom)) !important;
   }
   #shareQuickImportModal #shareQuickImportPanel.rb-quick-import-panel {
     width: 100% !important;
     max-width: 420px !important;
     border-radius: 26px !important;
-    padding-bottom: 16px !important;
+    padding-bottom: 14px !important;
     transition: none !important;
   }
 }
@@ -3662,24 +3665,32 @@ html.is-lg-scrubbing #spotModalScrollBody {
   display: none !important;
 }
 #shareQuickImportPanel.rb-quick-import-panel {
+  position: relative;
+  pointer-events: auto;
   background: rgba(244, 248, 253, 0.94);
   border: 1px solid var(--lg-shell-outer-hairline);
   border-radius: 26px;
   box-shadow:
     inset 0 1.5px 0 var(--lg-shell-specular-top),
     inset 0 0 0 1px var(--lg-shell-rim-inner),
-    0 24px 54px rgba(15, 23, 42, 0.18),
-    0 6px 18px rgba(15, 23, 42, 0.08);
-  padding: 16px 16px 16px;
+    0 32px 68px -12px rgba(15, 23, 42, 0.26),
+    0 10px 26px -6px rgba(15, 23, 42, 0.14),
+    0 0 0 1px rgba(255, 255, 255, 0.22);
+  padding: 16px 16px 14px;
   display: flex;
   flex-direction: column;
   gap: 12px;
   overflow: hidden;
-  /* JS Snappy Spring 全權驅動進退場 transform / opacity，嚴禁混掛 CSS transition: transform */
+  touch-action: pan-y;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+  transform-origin: 50% 62%;
+  /* JS Snappy Spring 全權驅動進退場與拖曳 transform / opacity，嚴禁混掛 CSS transition: transform */
   transition: none !important;
   will-change: transform, opacity;
   opacity: 0;
-  transform: translate3d(0, 48px, 0) scale(0.95);
+  transform: translate3d(0, 14px, 0) scale(0.92);
 }
 @supports (backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px)) {
   #shareQuickImportPanel.rb-quick-import-panel {
@@ -3885,6 +3896,7 @@ html.is-lg-scrubbing #spotModalScrollBody {
   overflow-x: auto;
   overflow-y: hidden;
   padding: 4px 16px 6px;
+  touch-action: pan-x;
   -webkit-overflow-scrolling: touch;
   overscroll-behavior-x: contain;
 }
@@ -4622,9 +4634,21 @@ body.is-memory-mode #headerPopoverPortal .rb-header-popover {
   padding: 0 12px;
 }
 
-/* 3. 極速匯入琉璃卡開啟期間：底層抽屜與地圖控制鈕純 GPU 退隱，徹底杜絕卡片底部邊緣露字 */
+/* 3. 極速匯入琉璃卡開啟期間：獨立兄弟層 Focus 柔焦聚光 ＋ 底層抽屜與地圖控制鈕純 GPU 退隱（零 Backdrop Root 截斷） */
 #shareQuickImportModal.rb-modal-backdrop {
-  background: linear-gradient(180deg, rgba(15, 23, 42, 0.14) 0%, rgba(15, 23, 42, 0.34) 100%);
+  align-items: center;
+  justify-content: center;
+  padding: max(16px, env(safe-area-inset-top)) 16px max(16px, env(safe-area-inset-bottom));
+  background: transparent !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  opacity: 1 !important;
+  transition: visibility 0s linear 240ms;
+}
+#shareQuickImportModal.rb-modal-backdrop.is-open {
+  visibility: visible;
+  pointer-events: auto;
+  transition: visibility 0s linear 0s;
 }
 @media (max-width: 767px) {
   body.is-quick-import-open #mobileSheetSurface {
@@ -8336,5 +8360,299 @@ html[data-theme="dark"] [data-lg-select-settle="1"] {
   [data-lg-select-panel="1"] [data-lg-select-item="1"] {
     opacity: 1 !important;
     translate: none !important;
+  }
+}
+
+/* ============================================================
+   V110：極速匯入琉璃卡 — 置中 Focus 景深、語意邊緣焦散光暈、卡頂滑動膠囊與無障礙降級
+   ============================================================ */
+#qiFocusBackdrop.rb-qi-focus-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  opacity: 0;
+  background: radial-gradient(
+    ellipse 76% 58% at 50% 48%,
+    rgba(15, 23, 42, 0.14) 0%,
+    rgba(15, 23, 42, 0.44) 100%
+  );
+  transition: opacity 180ms ease-out;
+}
+@supports (backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px)) {
+  #qiFocusBackdrop.rb-qi-focus-backdrop {
+    backdrop-filter: blur(6px) saturate(1.12);
+    -webkit-backdrop-filter: blur(6px) saturate(1.12);
+  }
+}
+html[data-theme="dark"] #qiFocusBackdrop.rb-qi-focus-backdrop {
+  background: radial-gradient(
+    ellipse 76% 58% at 50% 48%,
+    rgba(4, 9, 22, 0.34) 0%,
+    rgba(2, 6, 18, 0.72) 100%
+  );
+}
+body.is-memory-mode #qiFocusBackdrop.rb-qi-focus-backdrop {
+  background: radial-gradient(
+    ellipse 76% 58% at 50% 48%,
+    rgba(58, 40, 22, 0.16) 0%,
+    rgba(42, 28, 14, 0.46) 100%
+  );
+}
+html[data-theme="dark"] body.is-memory-mode #qiFocusBackdrop.rb-qi-focus-backdrop {
+  background: radial-gradient(
+    ellipse 76% 58% at 50% 48%,
+    rgba(22, 14, 6, 0.38) 0%,
+    rgba(12, 7, 3, 0.74) 100%
+  );
+}
+#shareQuickImportModal.is-open #qiFocusBackdrop.rb-qi-focus-backdrop {
+  opacity: 1;
+  transition: opacity 240ms ease-out;
+}
+#shareQuickImportModal.is-swiping-qi #qiFocusBackdrop.rb-qi-focus-backdrop {
+  transition: none !important;
+}
+
+/* 底層世界 Z 軸微縮退遠（行動端用獨立 scale 不衝突 sheet.js inline transform；#appHeader 嚴守 opacity: 1） */
+@media (max-width: 767px) {
+  body.is-quick-import-open #previewSection .rb-map-canvas-stage {
+    scale: 0.965;
+    transition: scale 280ms var(--ease-ios-fluid);
+  }
+  body.is-quick-import-open #appHeader {
+    opacity: 1 !important;
+    transform: scale(0.96);
+  }
+}
+@media (min-width: 768px) {
+  body.is-quick-import-open #mainWorkspace {
+    transform: scale(0.968);
+  }
+  body.is-quick-import-open #appHeader {
+    opacity: 1 !important;
+    transform: scale(0.98);
+  }
+}
+
+/* 置中舞台與深色／回憶焦點層次強化 */
+#qiFocusStage.rb-qi-focus-stage {
+  position: relative;
+  z-index: 2;
+  width: 100%;
+  max-width: 420px;
+  pointer-events: none;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+html[data-theme="dark"] #shareQuickImportPanel.rb-quick-import-panel {
+  box-shadow:
+    inset 0 1.5px 0 rgba(255, 255, 255, 0.36),
+    inset 0 0 0 1px rgba(255, 255, 255, 0.14),
+    0 34px 72px -12px rgba(2, 6, 23, 0.68),
+    0 12px 28px -6px rgba(2, 6, 23, 0.48),
+    0 0 0 1px rgba(148, 163, 184, 0.16);
+}
+body.is-memory-mode #shareQuickImportPanel.rb-quick-import-panel {
+  box-shadow:
+    inset 0 1.5px 0 rgba(255, 248, 236, 0.72),
+    inset 0 0 0 1px rgba(217, 178, 128, 0.24),
+    0 32px 68px -12px rgba(48, 30, 12, 0.28),
+    0 10px 26px -6px rgba(48, 30, 12, 0.14);
+}
+html[data-theme="dark"] body.is-memory-mode #shareQuickImportPanel.rb-quick-import-panel {
+  box-shadow:
+    inset 0 1.5px 0 rgba(255, 236, 200, 0.36),
+    inset 0 0 0 1px rgba(251, 191, 36, 0.18),
+    0 34px 72px -12px rgba(12, 7, 3, 0.72),
+    0 12px 28px -6px rgba(12, 7, 3, 0.50);
+}
+
+/* 卡片左右邊緣語意焦散光暈（純 GPU opacity 由拖曳進度驅動） */
+.rb-qi-edge-glow {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  opacity: 0;
+  z-index: 24;
+}
+.rb-qi-edge-glow.is-confirm {
+  background: radial-gradient(
+    ellipse 68% 90% at 100% 50%,
+    rgba(16, 185, 129, 0.34) 0%,
+    rgba(16, 185, 129, 0.08) 54%,
+    transparent 78%
+  );
+  box-shadow:
+    inset -2px 0 0 rgba(52, 211, 153, 0.86),
+    inset 0 0 22px rgba(16, 185, 129, 0.18);
+}
+.rb-qi-edge-glow.is-cancel {
+  background: radial-gradient(
+    ellipse 68% 90% at 0% 50%,
+    rgba(244, 63, 94, 0.28) 0%,
+    rgba(148, 163, 184, 0.08) 54%,
+    transparent 78%
+  );
+  box-shadow:
+    inset 2px 0 0 rgba(251, 113, 133, 0.80),
+    inset 0 0 22px rgba(244, 63, 94, 0.16);
+}
+html[data-theme="dark"] .rb-qi-edge-glow.is-confirm {
+  background: radial-gradient(
+    ellipse 68% 90% at 100% 50%,
+    rgba(52, 211, 153, 0.36) 0%,
+    rgba(16, 185, 129, 0.10) 56%,
+    transparent 80%
+  );
+  box-shadow:
+    inset -2px 0 0 rgba(110, 231, 183, 0.88),
+    inset 0 0 24px rgba(16, 185, 129, 0.24);
+}
+html[data-theme="dark"] .rb-qi-edge-glow.is-cancel {
+  background: radial-gradient(
+    ellipse 68% 90% at 0% 50%,
+    rgba(251, 113, 133, 0.32) 0%,
+    rgba(244, 63, 94, 0.09) 56%,
+    transparent 80%
+  );
+  box-shadow:
+    inset 2px 0 0 rgba(253, 164, 175, 0.84),
+    inset 0 0 24px rgba(244, 63, 94, 0.20);
+}
+
+/* 卡頂左右側浮動動作膠囊（無 backdrop-filter，避免動態 opacity 觸發 Backdrop Root 閃爍） */
+.rb-qi-swipe-cue {
+  position: absolute;
+  bottom: calc(100% + 14px);
+  z-index: 3;
+  pointer-events: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 34px;
+  padding: 0 13px 0 10px;
+  border-radius: 999px;
+  font-size: 12.5px;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  white-space: nowrap;
+  opacity: 0;
+  transform: translate3d(0, 8px, 0) scale(0.9);
+  background: rgba(248, 250, 252, 0.94);
+  color: #0F172A;
+  border: 1px solid rgba(15, 23, 42, 0.14);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.9),
+    0 10px 24px -6px rgba(15, 23, 42, 0.22);
+  transition:
+    background-color 140ms ease-out,
+    border-color 140ms ease-out,
+    color 140ms ease-out,
+    box-shadow 140ms ease-out;
+}
+.rb-qi-swipe-cue.is-cancel {
+  left: 6px;
+}
+.rb-qi-swipe-cue.is-confirm {
+  right: 6px;
+}
+html[data-theme="dark"] .rb-qi-swipe-cue {
+  background: rgba(15, 23, 42, 0.92);
+  color: #F8FAFC;
+  border-color: rgba(255, 255, 255, 0.22);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.20),
+    0 12px 26px -6px rgba(2, 6, 23, 0.56);
+}
+.rb-qi-swipe-cue.is-confirm.is-armed {
+  background: #059669;
+  color: #FFFFFF;
+  border-color: rgba(167, 243, 208, 0.72);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.42),
+    0 12px 28px -4px rgba(5, 150, 105, 0.48);
+}
+.rb-qi-swipe-cue.is-cancel.is-armed {
+  background: #E11D48;
+  color: #FFFFFF;
+  border-color: rgba(254, 205, 211, 0.72);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.36),
+    0 12px 28px -4px rgba(225, 29, 72, 0.44);
+}
+
+/* 底部極簡左右滑動提示列 */
+.rb-qi-swipe-hint {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  padding-top: 2px;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--ink-l4);
+  letter-spacing: 0.01em;
+  opacity: 0.84;
+  transition: opacity 150ms ease-out;
+}
+#shareQuickImportPanel.is-swiping .rb-qi-swipe-hint {
+  opacity: 0.28;
+}
+.rb-qi-swipe-hint-side {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+}
+.rb-qi-swipe-hint-side.is-disabled {
+  opacity: 0.45;
+}
+.rb-qi-swipe-hint-dot {
+  width: 3px;
+  height: 3px;
+  border-radius: 999px;
+  background: currentColor;
+  opacity: 0.45;
+}
+
+/* 無障礙降級：減少透明度 / 高對比 / 減少動態 */
+@media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
+  #qiFocusBackdrop.rb-qi-focus-backdrop {
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+    background: rgba(15, 23, 42, 0.56) !important;
+  }
+  html[data-theme="dark"] #qiFocusBackdrop.rb-qi-focus-backdrop {
+    background: rgba(2, 6, 18, 0.78) !important;
+  }
+  .rb-qi-edge-glow {
+    display: none !important;
+  }
+  .rb-qi-swipe-cue:not(.is-armed) {
+    background: rgba(248, 250, 252, 0.98) !important;
+    color: #0F172A !important;
+    border-color: rgba(15, 23, 42, 0.36) !important;
+  }
+  html[data-theme="dark"] .rb-qi-swipe-cue:not(.is-armed) {
+    background: #0F172A !important;
+    color: #F8FAFC !important;
+    border-color: rgba(255, 255, 255, 0.40) !important;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  body.is-quick-import-open #previewSection .rb-map-canvas-stage,
+  body.is-quick-import-open #appHeader,
+  body.is-quick-import-open #mainWorkspace {
+    scale: 1 !important;
+    transform: none !important;
+    transition: none !important;
+  }
+  #qiFocusBackdrop.rb-qi-focus-backdrop {
+    transition: opacity 155ms ease !important;
+  }
+  .rb-qi-swipe-hint {
+    transition: opacity 150ms ease !important;
   }
 }
