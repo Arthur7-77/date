@@ -11381,6 +11381,11 @@ function updateMobileSheetSummary() {
       saveState();
       renderSpotList();
       renderPreview();
+      const commentListEl = document.getElementById('commentList');
+      if (commentListEl) commentListEl.scrollTop = commentListEl.scrollHeight;
+      if (sheetController && typeof sheetController.ensureFocusedInputVisible === 'function') {
+        requestAnimationFrame(() => sheetController.ensureFocusedInputVisible());
+      }
     }
 
     function renderTimeline() {

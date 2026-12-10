@@ -27,9 +27,9 @@ import { drawDom } from './vendor-dom-snapshot.js';
 import { prefersReducedMotion } from './physics.js';
 
 const CARD = {
-  tint: 0.6,
-  darkTint: 0.72,
-  dark: [0.05, 0.08, 0.15],
+  tint: 0.54,
+  darkTint: 0.56,
+  dark: [0.04, 0.08, 0.16],
   blur: 10.25,
   frostMix: 0.89,
   frostEdge: 1.15,
@@ -39,9 +39,9 @@ const CARD = {
 };
 
 const LINE = {
-  alpha: 0.10,
-  darkAlpha: 0.38,
-  width: 0.45
+  alpha: 0.24,
+  darkAlpha: 0.64,
+  width: 1.25
 };
 
 const DESIGN_HEIGHT = 120;
@@ -866,6 +866,20 @@ function clearInlineDomStyles(st) {
   st.drawerEl.style.removeProperty('--glass-fade');
 }
 
+function scheduleInlineDetach(st) {
+  if (!st || st.mode === 'header-popover') return;
+  if (st.detachTimer) {
+    clearTimeout(st.detachTimer);
+    st.detachTimer = null;
+  }
+  st.detachTimer = setTimeout(() => {
+    st.detachTimer = null;
+    if (st.drawerEl.dataset.lgMenuState === 'open' && st.goal === 1 && !st.active) {
+      detachEngineView(st);
+    }
+  }, 130);
+}
+
 function finalizeOpen(st) {
   clearInlineDomStyles(st);
   st.open.x = 1;
@@ -904,10 +918,16 @@ function finalizeOpen(st) {
         detachEngineView(st);
       }
     });
+  } else if (st.mode !== 'header-popover' && st.view) {
+    scheduleInlineDetach(st);
   }
 }
 
 function finalizeClose(st) {
+  if (st.detachTimer) {
+    clearTimeout(st.detachTimer);
+    st.detachTimer = null;
+  }
   clearInlineDomStyles(st);
   st.open.x = 0;
   st.open.v = 0;
@@ -1153,6 +1173,7 @@ function stepActivePopups(dtRaw) {
         }
       } else if (st.drawerEl.dataset.lgMenuState === 'opening') {
         st.drawerEl.dataset.lgMenuState = 'open';
+        scheduleInlineDetach(st);
       }
     }
 
@@ -1268,12 +1289,19 @@ export function openDetailGlassPopup(drawerEl, opts = {}) {
       cardTint: CARD.dark,
       cover: CARD.darkTint,
       cardCover: CARD.darkTint,
+      prepareFilter: null,
+      liveFilterValue: '',
+      detachTimer: null,
       onOpened,
       onClosed
     };
     popupStates.set(drawerEl, st);
     allPopups.add(drawerEl);
   } else {
+    if (st.detachTimer) {
+      clearTimeout(st.detachTimer);
+      st.detachTimer = null;
+    }
     st.mode = 'inline';
     st.opening = opening;
     st.stageEl = stageEl;
@@ -1416,6 +1444,10 @@ export function closeDetailGlassPopup(drawerEl, opts = {}) {
     }
   }
 
+  if (st.detachTimer) {
+    clearTimeout(st.detachTimer);
+    st.detachTimer = null;
+  }
   st.goal = 0;
   st.active = true;
   drawerEl.dataset.lgMenuState = 'closing';

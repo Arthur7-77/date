@@ -58,6 +58,7 @@ const smoothstep = (t) => {
 // 水平切頁／垂直拖曳共用的排除目標（輪播區 ＋ 互動控制項 ＋ 頂部回地圖膠囊按鈕）
 const CAROUSEL_ZONE_SELECTOR = '.detail-carousel-stage, .detail-carousel-wrap, .detail-spot-rail';
 const INTERACTIVE_EXCLUDE_SELECTOR = '[data-drag-grip], .rb-drag-handle, #mobileSheetHandleHint, #menuCheckBtn, .rb-route-switch-track, input, textarea, select, .rb-dropdown-panel.is-open';
+const SHEET_KEYBOARD_INPUT_SELECTOR = 'input:not([type="checkbox"]):not([type="radio"]):not([type="hidden"]), textarea';
 
 function resolveTargetSheetDetent(currentY, vy, startDetent, metrics, startY) {
   const m = metrics;
@@ -191,6 +192,12 @@ export function createBottomSheetController(deps) {
   let dockTargetPeek = true;
   let cachedDockLbls = null;
   let hintExitTimer = null;
+  let coldLayersWarmed = false;
+  let activeSheetInput = null;
+  let kbResetTimer = null;
+  let kbScrollTimer1 = null;
+  let kbScrollTimer2 = null;
+  let lastKbInsetPx = 0;
 
   function isMobileViewport() {
     return cachedIsMobile;
@@ -417,10 +424,17 @@ export function createBottomSheetController(deps) {
     const segNav = document.getElementById('mobileExpandedSegmentedNav');
     if (!btn0 || !btn1 || !btn2) return null;
 
-    // 先批次讀取（採用不受 scale() 影響的 clientWidth 與預快取寬度，杜絕強制同步重排與縮放誤差）
-    const rowClientW = actionRow.clientWidth;
-    if (rowClientW > 200) cachedActionRowW = rowClientW;
-    const W = rowClientW > 200 ? rowClientW : (cachedActionRowW > 200 ? cachedActionRowW : Math.max(280, cachedViewportW - 32));
+    // 優先使用預熱快取寬度（零強制同步重排），冷啟未快取時才退回讀取；標籤寬度延後於 onSettle 記帳
+    let W = cachedActionRowW > 200 ? cachedActionRowW : 0;
+    if (!W) {
+      const rowClientW = actionRow.clientWidth;
+      if (rowClientW > 200) {
+        cachedActionRowW = rowClientW;
+        W = rowClientW;
+      } else {
+        W = Math.max(280, cachedViewportW - 32);
+      }
+    }
     const gap = 8;
     const avail = Math.max(120, W - 38 - gap * 2);
     const w0Exp = avail * (1.2 / 2.2);
@@ -433,7 +447,20 @@ export function createBottomSheetController(deps) {
     const lbl0 = btn0.querySelector('.morph-label');
     const lbl1 = btn1.querySelector('.morph-label');
     const lbl2 = btn2.querySelector('.morph-label');
-    const lbls = updateCachedDockLabels(lbl0, lbl1, lbl2);
+    const navText = lbl2 ? lbl2.textContent : '';
+    const lbls = (cachedDockLbls && cachedDockLbls.navText === navText && cachedDockLbls.viewportW === cachedViewportW)
+      ? cachedDockLbls
+      : {
+          navText,
+          viewportW: cachedViewportW,
+          w0: 52,
+          w1: 52,
+          w2: 60,
+          m0: false,
+          m1: false,
+          m2: false
+        };
+    cachedDockLbls = lbls;
 
     actionRow.querySelectorAll(':scope > .rb-dock-shadow-pad').forEach((pad) => pad.remove());
     actionRow.classList.add('is-dock-morphing');
@@ -464,9 +491,9 @@ export function createBottomSheetController(deps) {
       ? 1 + Math.min(0.055, (u - 1) * 0.52)
       : (u < 0 ? Math.max(-0.055, u * 0.52) : u);
 
-    const qHalf = (v) => Math.round(v * 2) / 2;
-    const visH = qHalf(Math.max(34, 54 - 16 * uEff));
-    const topY = qHalf((54 - visH) * 0.5);
+    const qInt = (v) => Math.round(v);
+    const visH = qInt(Math.max(34, 54 - 16 * uEff));
+    const topY = qInt((54 - visH) * 0.5);
     const gap = 8;
 
     // 下方「清單｜詳情」分頁列直接掛載同一進度同步浮升（0.0px 誤差銜接靜態排版）
@@ -478,11 +505,11 @@ export function createBottomSheetController(deps) {
       g.segNav.style.transform = `translate3d(0, ${segTy.toFixed(2)}px, 0) scale3d(${segS.toFixed(4)}, ${segS.toFixed(4)}, 1)`;
     }
 
-    // 三顆按鈕寬度嚴格守恆 w0 + gap + w1 + gap + w2 === g.W（間距恆為 8.0px 絕不碰撞；以 0.5px 量化免除尾段次像素重繪）
-    const w2 = qHalf(Math.max(35, Math.min(g.w2Peek + 8, g.w2Peek + (38 - g.w2Peek) * uEff)));
+    // 三顆按鈕寬度嚴格守恆 w0 + gap + w1 + gap + w2 === g.W（間距恆為 8.0px 絕不碰撞；整數像素量化減少盒尺寸重排）
+    const w2 = qInt(Math.max(35, Math.min(g.w2Peek + 8, g.w2Peek + (38 - g.w2Peek) * uEff)));
     const remW = Math.max(100, g.W - w2 - gap * 2);
     const ratio0 = (54 + (g.w0Exp - 54) * uEff) / Math.max(1, 108 + (g.w0Exp + g.w1Exp - 108) * uEff);
-    const w0 = qHalf(Math.max(46, remW * ratio0));
+    const w0 = qInt(Math.max(46, remW * ratio0));
     const w1 = Math.max(46, g.W - w0 - w2 - gap * 2);
     const x1 = w0 + gap;
     const x2 = g.W - w2;
@@ -1299,9 +1326,13 @@ export function createBottomSheetController(deps) {
     const detentChanged = prevDetent !== nextDetent;
     detent = nextDetent;
     const n = getNodes();
-    // 僅於回到 PEEK 或內容位於頂端時展開操作列；FULL → HALF 若已在中段瀏覽則維持收折，避免重新蓋住畫面
+    // 僅於回到 PEEK 或內容位於頂端時展開操作列；FULL → HALF 若已在中段瀏覽則維持收折；輸入鍵盤開啟時維持收折讓位
     const curScrollTop = n.scrollBody ? Math.max(0, n.scrollBody.scrollTop) : 0;
-    if (nextDetent === 'peek' || curScrollTop <= 14) setActionsTucked(false);
+    if (activeSheetInput && nextDetent === 'full') {
+      setActionsTucked(true);
+    } else if (nextDetent === 'peek' || curScrollTop <= 14) {
+      setActionsTucked(false);
+    }
     if (detentChanged && !opts.immediate) {
       triggerHaptic(nextDetent === 'full' ? 'medium' : 'soft', { syncGesture: Boolean(opts.fromUserGesture) });
     }
@@ -1320,6 +1351,18 @@ export function createBottomSheetController(deps) {
       setMapFrozen(false);
     }
 
+    // 先啟動三鍵單軌交棒（掛上 .is-dock-morphing 鎖定定位），再切換 data-detent 避免第 0 幀靜態 flex 標籤先閃現重排
+    if (n.actionRow) {
+      if (lastBarMode !== nextDetent) {
+        lastBarMode = nextDetent;
+        n.actionRow.setAttribute('data-bar-mode', nextDetent);
+      }
+      const peekSpan = Math.max(120, m.yPeek - m.yHalf);
+      const dockImpulse = (!opts.immediate && typeof vyPxPerMs === 'number' && Math.abs(vyPxPerMs) > 0.08)
+        ? Math.max(-7.5, Math.min(7.5, (-vyPxPerMs * 1000) / peekSpan))
+        : dockMorphVel;
+      startDockBatonPass(nextDetent === 'peek', Boolean(opts.immediate), dockImpulse);
+    }
     if (n.sheet) {
       n.sheet.classList.remove('is-dragging');
       if (nextDetent !== 'full') n.sheet.classList.remove('is-full-zone');
@@ -1339,26 +1382,6 @@ export function createBottomSheetController(deps) {
         n.handle.classList.remove('is-hint-exiting');
       }
     }
-    if (n.actionRow) {
-      if (lastBarMode !== nextDetent) {
-        lastBarMode = nextDetent;
-        n.actionRow.setAttribute('data-bar-mode', nextDetent);
-      }
-      const peekSpan = Math.max(120, m.yPeek - m.yHalf);
-      const dockImpulse = (!opts.immediate && typeof vyPxPerMs === 'number' && Math.abs(vyPxPerMs) > 0.08)
-        ? Math.max(-7.5, Math.min(7.5, (-vyPxPerMs * 1000) / peekSpan))
-        : dockMorphVel;
-      startDockBatonPass(nextDetent === 'peek', Boolean(opts.immediate), dockImpulse);
-    }
-    if (nextDetent !== lastBodyDetent) {
-      lastBodyDetent = nextDetent;
-      document.body.setAttribute('data-sheet-detent', nextDetent);
-    }
-    const nextExpanded = nextDetent !== 'peek';
-    if (nextExpanded !== lastBodyExpanded) {
-      lastBodyExpanded = nextExpanded;
-      document.body.classList.toggle('mobile-sheet-expanded', nextExpanded);
-    }
     updateHintLabel(nextDetent, Boolean(opts.immediate));
 
     applyScrollPad(n.scrollBody, nextDetent === 'half', m);
@@ -1376,6 +1399,15 @@ export function createBottomSheetController(deps) {
 
     const onSettle = () => {
       if (n.sheet) n.sheet.setAttribute('data-detent', nextDetent);
+      if (nextDetent !== lastBodyDetent) {
+        lastBodyDetent = nextDetent;
+        document.body.setAttribute('data-sheet-detent', nextDetent);
+      }
+      const nextExpanded = nextDetent !== 'peek';
+      if (nextExpanded !== lastBodyExpanded) {
+        lastBodyExpanded = nextExpanded;
+        document.body.classList.toggle('mobile-sheet-expanded', nextExpanded);
+      }
       if (n.actionRow) {
         lastBarMode = nextDetent;
         n.actionRow.setAttribute('data-bar-mode', nextDetent);
@@ -2080,11 +2112,111 @@ export function createBottomSheetController(deps) {
     }, { passive: true });
   }
 
+  function applyKeyboardInset(insetPx) {
+    const next = Math.max(0, Math.round(Number(insetPx) || 0));
+    if (next === lastKbInsetPx) return;
+    lastKbInsetPx = next;
+    const n = getNodes();
+    if (!n.scrollBody) return;
+    if (next > 0) {
+      n.scrollBody.style.setProperty('--kb-inset-bottom', `${next}px`);
+    } else {
+      n.scrollBody.style.removeProperty('--kb-inset-bottom');
+    }
+  }
+
+  function syncKeyboardAvoidance(targetInput) {
+    const inputEl = targetInput || activeSheetInput;
+    if (!inputEl || !inputEl.isConnected || !isMobileViewport()) {
+      applyKeyboardInset(0);
+      return;
+    }
+    const n = getNodes();
+    if (!n.scrollBody) return;
+
+    const vv = window.visualViewport;
+    const layoutH = window.innerHeight || cachedViewportH || 812;
+    const visTop = vv ? vv.offsetTop : 0;
+    const visBottom = vv ? (vv.offsetTop + vv.height) : layoutH;
+    const kbInset = vv ? Math.max(0, Math.round(layoutH - vv.height - vv.offsetTop)) : 0;
+    applyKeyboardInset(kbInset);
+
+    const anchorEl = (typeof inputEl.closest === 'function' && inputEl.closest('.rb-comment-form')) || inputEl;
+    const bodyRect = n.scrollBody.getBoundingClientRect();
+    const anchorRect = anchorEl.getBoundingClientRect();
+    const safeBottom = Math.min(bodyRect.bottom, visBottom) - 18;
+    const safeTop = Math.max(bodyRect.top, visTop) + 56;
+    if (anchorRect.bottom > safeBottom) {
+      n.scrollBody.scrollTop += Math.ceil(anchorRect.bottom - safeBottom);
+      syncScrollHairline();
+    } else if (anchorRect.top < safeTop) {
+      n.scrollBody.scrollTop = Math.max(0, n.scrollBody.scrollTop - Math.ceil(safeTop - anchorRect.top));
+      syncScrollHairline();
+    }
+  }
+
+  function bindSheetKeyboardAvoidance() {
+    const n = getNodes();
+    if (!n.sheet || n.sheet.dataset.kbAvoidBound === '1') return;
+    n.sheet.dataset.kbAvoidBound = '1';
+
+    n.sheet.addEventListener('focusin', (e) => {
+      const inputEl = e.target && typeof e.target.closest === 'function'
+        ? e.target.closest(SHEET_KEYBOARD_INPUT_SELECTOR)
+        : null;
+      if (!inputEl) return;
+      if (kbResetTimer) { clearTimeout(kbResetTimer); kbResetTimer = null; }
+      if (kbScrollTimer1) { clearTimeout(kbScrollTimer1); kbScrollTimer1 = null; }
+      if (kbScrollTimer2) { clearTimeout(kbScrollTimer2); kbScrollTimer2 = null; }
+      activeSheetInput = inputEl;
+      if (!isMobileViewport()) return;
+
+      cancelScrollToTop();
+      if (detent !== 'full') {
+        snapToDetent('full', 0, { recenterMap: false });
+      }
+      setActionsTucked(true);
+      requestAnimationFrame(() => syncKeyboardAvoidance(inputEl));
+      kbScrollTimer1 = setTimeout(() => syncKeyboardAvoidance(inputEl), 140);
+      kbScrollTimer2 = setTimeout(() => syncKeyboardAvoidance(inputEl), 340);
+    });
+
+    n.sheet.addEventListener('focusout', () => {
+      if (kbScrollTimer1) { clearTimeout(kbScrollTimer1); kbScrollTimer1 = null; }
+      if (kbScrollTimer2) { clearTimeout(kbScrollTimer2); kbScrollTimer2 = null; }
+      if (kbResetTimer) clearTimeout(kbResetTimer);
+      kbResetTimer = setTimeout(() => {
+        kbResetTimer = null;
+        const curNodes = getNodes();
+        const ae = document.activeElement;
+        const stillInside = Boolean(
+          ae && curNodes.sheet && curNodes.sheet.contains(ae)
+          && typeof ae.matches === 'function' && ae.matches(SHEET_KEYBOARD_INPUT_SELECTOR)
+        );
+        if (!stillInside) {
+          activeSheetInput = null;
+          applyKeyboardInset(0);
+        }
+      }, 140);
+    });
+
+    if (window.visualViewport) {
+      const handleVvChange = () => {
+        if (!activeSheetInput || !isMobileViewport()) return;
+        setActionsTucked(true);
+        requestAnimationFrame(() => syncKeyboardAvoidance(activeSheetInput));
+      };
+      window.visualViewport.addEventListener('resize', handleVvChange, { passive: true });
+      window.visualViewport.addEventListener('scroll', handleVvChange, { passive: true });
+    }
+  }
+
   function handleViewportResize(force) {
     syncCachedViewport();
     const curW = cachedViewportW;
     const curH = cachedViewportH;
-    if (!force && isMobileViewport() && lastResizeW === curW && Math.abs(curH - lastResizeH) <= 120) {
+    const hasFocusedInput = Boolean(activeSheetInput && activeSheetInput.isConnected && isMobileViewport());
+    if (!force && !hasFocusedInput && isMobileViewport() && lastResizeW === curW && Math.abs(curH - lastResizeH) <= 120) {
       return;
     }
     lastResizeW = curW;
@@ -2096,6 +2228,10 @@ export function createBottomSheetController(deps) {
     }
     refreshMetrics();
     snapToDetent(detent, 0, { immediate: true, recenterMap: false });
+    if (hasFocusedInput) {
+      setActionsTucked(true);
+      requestAnimationFrame(() => syncKeyboardAvoidance(activeSheetInput));
+    }
   }
 
   // 三段循環：peek -> half -> full -> half
@@ -2105,7 +2241,7 @@ export function createBottomSheetController(deps) {
     else snapToDetent('half', 0, { fromUserGesture: true });
   }
 
-  // 冷啟動／彈窗收合後幾何與圖層預熱：快取操作列寬度、三鍵文字寬度（m0/m1/m2）與分頁軌道尺寸，消滅首次展開抽屜時的重排
+  // 冷啟動／彈窗收合後幾何與圖層預熱：快取操作列寬度、三鍵文字寬度與抽屜玻璃圖層，消滅首次展開抽屜時的卡頓
   function warmColdGeometry() {
     if (!isMobileViewport()) return;
     const n = getNodes();
@@ -2138,6 +2274,28 @@ export function createBottomSheetController(deps) {
       cachedSwipeStepPx = Math.max(240, viewport.clientWidth) + SHEET_PHYSICS.paneGutterPx;
     }
     measureSegmentedTravelPx();
+
+    if (!coldLayersWarmed && detent === 'peek' && !spring.isActive() && !n.sheet?.classList.contains('is-dragging')) {
+      coldLayersWarmed = true;
+      if (n.shellBg) {
+        n.shellBg.style.visibility = 'visible';
+        n.shellBg.style.opacity = '0.001';
+      }
+      if (n.fullVeil) n.fullVeil.style.opacity = '0.001';
+      if (n.scrollBody) n.scrollBody.style.opacity = '0.001';
+      requestAnimationFrame(() => {
+        requestAnimationFrame(() => {
+          if (detent === 'peek' && !spring.isActive() && !n.sheet?.classList.contains('is-dragging')) {
+            if (n.shellBg) {
+              n.shellBg.style.visibility = 'hidden';
+              n.shellBg.style.opacity = '0';
+            }
+            if (n.fullVeil) n.fullVeil.style.opacity = '0';
+            if (n.scrollBody) n.scrollBody.style.opacity = '0';
+          }
+        });
+      });
+    }
   }
 
   function init() {
@@ -2147,6 +2305,7 @@ export function createBottomSheetController(deps) {
     syncDetailPortal();
     bindHorizontalPaneSwipe();
     bindHandleTapToTop();
+    bindSheetKeyboardAvoidance();
     const n = getNodes();
     bindVerticalDrag(n.stickyTop || n.handle, null);
     bindVerticalDrag(n.floatHeader, null);
@@ -2185,6 +2344,9 @@ export function createBottomSheetController(deps) {
     isMobileViewport,
     refreshMetrics,
     warmColdGeometry,
+    ensureFocusedInputVisible() {
+      syncKeyboardAvoidance(activeSheetInput);
+    },
     getDetentMetrics,
     getDetent: () => detent,
     getExpandedPane: () => expandedPane,
