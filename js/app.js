@@ -14693,9 +14693,17 @@ function updateMobileSheetSummary() {
       item.protected = tag === 'undo-delete' || tag === 'undo-optimize' || tag === 'pwa-update';
 
       item.el.setAttribute('data-tone', tone);
+      const shouldReignite = prevIcon !== iconKind || prevTone !== tone || tone === 'success';
+      const causticEl = item.el.querySelector('.lg-island-caustic');
+      if (causticEl && shouldReignite) {
+        const freshCaustic = causticEl.cloneNode(false);
+        causticEl.replaceWith(freshCaustic);
+      }
       const iconEl = item.el.querySelector('.lg-island-icon');
-      if (iconEl && (prevIcon !== iconKind || prevTone !== tone || tone === 'success')) {
-        iconEl.innerHTML = buildIslandIconSvg(iconKind);
+      if (iconEl && shouldReignite) {
+        const freshIcon = iconEl.cloneNode(false);
+        freshIcon.innerHTML = buildIslandIconSvg(iconKind);
+        iconEl.replaceWith(freshIcon);
       }
       const textEl = item.el.querySelector('.lg-island-text');
       if (textEl) textEl.textContent = message;
@@ -14742,6 +14750,10 @@ function updateMobileSheetSummary() {
       card.setAttribute('data-tone', opts.tone);
       card.setAttribute('role', 'status');
 
+      const causticEl = document.createElement('span');
+      causticEl.className = 'lg-island-caustic';
+      causticEl.setAttribute('aria-hidden', 'true');
+
       const iconEl = document.createElement('span');
       iconEl.className = 'lg-island-icon';
       iconEl.setAttribute('aria-hidden', 'true');
@@ -14763,6 +14775,7 @@ function updateMobileSheetSummary() {
       progressEl.className = 'lg-island-progress';
       progressEl.setAttribute('aria-hidden', 'true');
 
+      card.appendChild(causticEl);
       card.appendChild(iconEl);
       card.appendChild(textEl);
       card.appendChild(stackBadge);

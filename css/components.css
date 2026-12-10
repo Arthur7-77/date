@@ -1500,7 +1500,6 @@ html[data-theme="dark"] .rb-detail-edit-btn[aria-expanded="true"] {
   gap: 9px;
   background:
     radial-gradient(110% 70% at 50% 0%, rgba(255, 255, 255, 0.22) 0%, rgba(255, 255, 255, 0) 56%),
-    radial-gradient(62% 140% at 22px 50%, var(--island-caustic) 0%, rgba(0, 0, 0, 0) 68%),
     linear-gradient(180deg, rgba(24, 31, 46, 0.88) 0%, rgba(12, 16, 26, 0.93) 56%, rgba(16, 22, 34, 0.91) 100%);
   backdrop-filter: blur(12px) saturate(180%);
   -webkit-backdrop-filter: blur(12px) saturate(180%);
@@ -1529,7 +1528,6 @@ html[data-theme="dark"] .rb-detail-edit-btn[aria-expanded="true"] {
 body.is-memory-mode .lg-island-card {
   background:
     radial-gradient(110% 70% at 50% 0%, rgba(255, 244, 224, 0.22) 0%, rgba(255, 244, 224, 0) 56%),
-    radial-gradient(62% 140% at 22px 50%, var(--island-caustic) 0%, rgba(0, 0, 0, 0) 68%),
     linear-gradient(180deg, rgba(36, 26, 18, 0.89) 0%, rgba(20, 14, 10, 0.94) 56%, rgba(26, 18, 12, 0.92) 100%);
   border-color: rgba(245, 206, 148, 0.26);
 }
@@ -1557,6 +1555,48 @@ body.is-memory-mode .lg-island-card {
   --island-caustic: rgba(148, 163, 184, 0.16);
   --island-rim-bottom: rgba(148, 163, 184, 0.12);
   --island-accent: #CBD5E1;
+}
+/* 由狀態圓徽／綠勾勾筆劃驅動的左端光學焦散層（loading 中保持冷調，完成勾選才順筆點亮左緣） */
+.lg-island-caustic {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  z-index: 0;
+  transform-origin: 20px 50%;
+  background: radial-gradient(68% 155% at 20px 50%, var(--island-caustic) 0%, rgba(0, 0, 0, 0) 70%);
+  will-change: transform, opacity;
+}
+.lg-island-card[data-tone="success"] .lg-island-caustic {
+  box-shadow: inset 1.25px 0 1px rgba(110, 231, 183, 0.28);
+  animation: lgIslandCheckCausticIgnite 460ms cubic-bezier(0.22, 1, 0.36, 1) 70ms both;
+}
+.lg-island-card[data-tone="error"] .lg-island-caustic {
+  box-shadow: inset 1.25px 0 1px rgba(251, 113, 133, 0.24);
+  animation: lgIslandErrorCausticFlash 320ms cubic-bezier(0.22, 1, 0.36, 1) 40ms both;
+}
+.lg-island-card[data-tone="warning"] .lg-island-caustic {
+  animation: lgIslandToneCausticFade 280ms ease-out 40ms both;
+}
+.lg-island-card[data-tone="loading"] .lg-island-caustic,
+.lg-island-card[data-tone="neutral"] .lg-island-caustic {
+  opacity: 0.65;
+  animation: none;
+}
+@keyframes lgIslandCheckCausticIgnite {
+  0%   { opacity: 0; transform: scale3d(0.46, 0.68, 1); }
+  28%  { opacity: 0.24; transform: scale3d(0.66, 0.82, 1); }
+  72%  { opacity: 1; transform: scale3d(1.12, 1.04, 1); }
+  100% { opacity: 0.86; transform: scale3d(1, 1, 1); }
+}
+@keyframes lgIslandErrorCausticFlash {
+  0%   { opacity: 0; transform: scale3d(0.65, 0.82, 1); }
+  45%  { opacity: 1; transform: scale3d(1.08, 1.03, 1); }
+  100% { opacity: 0.84; transform: scale3d(1, 1, 1); }
+}
+@keyframes lgIslandToneCausticFade {
+  0%   { opacity: 0; transform: scale3d(0.72, 0.85, 1); }
+  100% { opacity: 0.88; transform: scale3d(1, 1, 1); }
 }
 .lg-island-card.is-swiping {
   cursor: grabbing;
@@ -4758,6 +4798,11 @@ html.is-lg-scrubbing #spotModalScrollBody {
     animation: none !important;
     stroke-dashoffset: 0 !important;
   }
+  .lg-island-caustic {
+    animation: none !important;
+    opacity: 0.85 !important;
+    transform: none !important;
+  }
   .lg-island-card,
   .lg-island-card.is-entering,
   .lg-island-card.is-exiting {
@@ -4801,6 +4846,9 @@ html.is-lg-scrubbing #spotModalScrollBody {
     -webkit-backdrop-filter: none !important;
     filter: none !important;
     -webkit-filter: none !important;
+  }
+  #statusMicroPill .lg-island-caustic {
+    display: none !important;
   }
   #mobileSheetShadow {
     display: none !important;
