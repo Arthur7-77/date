@@ -126,6 +126,41 @@ function ensurePopupCanvas(st) {
   return canvas;
 }
 
+function ensureHeaderGlassEl(st) {
+  if (st.headerGlassEl && st.headerGlassEl.isConnected) return st.headerGlassEl;
+  const el = document.createElement('div');
+  el.className = 'rb-header-popup-glass';
+  el.setAttribute('aria-hidden', 'true');
+  el.style.display = 'none';
+  const portal = st.drawerEl.parentElement || document.getElementById('headerPopoverPortal');
+  if (portal) portal.insertBefore(el, st.drawerEl);
+  st.headerGlassEl = el;
+  return el;
+}
+
+function syncHeaderGlassBackdrop(st, filterValue) {
+  const el = st.headerGlassEl;
+  if (!el) return;
+  if (!solidMode && filterValue) {
+    el.style.backdropFilter = filterValue;
+    el.style.setProperty('-webkit-backdrop-filter', filterValue);
+  } else {
+    el.style.removeProperty('backdrop-filter');
+    el.style.removeProperty('-webkit-backdrop-filter');
+  }
+}
+
+function hideHeaderGlassEl(st) {
+  const el = st.headerGlassEl;
+  if (!el) return;
+  el.style.display = 'none';
+  el.style.transform = '';
+  el.style.opacity = '';
+  el.style.zIndex = '';
+  el.style.removeProperty('backdrop-filter');
+  el.style.removeProperty('-webkit-backdrop-filter');
+}
+
 function ensurePageBuffer(st) {
   if (!st.page) {
     st.page = {
@@ -724,11 +759,30 @@ function writePopupDomFrame(st) {
       : '';
 
     if (isHeaderMode) {
-      drawerEl.style.transform = Math.abs(s.rideY) > 0.02
+      if (st.headerGlassEl) {
+        const state = drawerEl.dataset.lgSelectState;
+        if (state === 'opening' || state === 'closing') {
+          const cCx = s.c.left + s.c.width / 2;
+          const cCy = s.c.top + s.c.height / 2;
+          const dx = s.panel.cx - cCx;
+          const dy = s.panel.cy - cCy;
+          const sx = Math.max(0.08, (s.panel.hx * 2) / Math.max(s.c.width, 1));
+          const sy = Math.max(0.08, (s.panel.hy * 2) / Math.max(s.c.height, 1));
+          const alpha = smooth(0, 0.08, t);
+          st.headerGlassEl.style.left = `${s.c.left.toFixed(2)}px`;
+          st.headerGlassEl.style.top = `${s.c.top.toFixed(2)}px`;
+          st.headerGlassEl.style.width = `${s.c.width.toFixed(2)}px`;
+          st.headerGlassEl.style.height = `${s.c.height.toFixed(2)}px`;
+          st.headerGlassEl.style.transform = `translate3d(${dx.toFixed(2)}px, ${dy.toFixed(2)}px, 0) scale(${sx.toFixed(4)}, ${sy.toFixed(4)})`;
+          st.headerGlassEl.style.opacity = alpha.toFixed(3);
+        }
+      }
+      const settledOpen = drawerEl.dataset.lgSelectState === 'open';
+      drawerEl.style.transform = (!settledOpen && Math.abs(s.rideY) > 0.02)
         ? `translate3d(-50%, ${s.rideY.toFixed(2)}px, 0)`
         : 'translate3d(-50%, 0px, 0)';
-      drawerEl.style.opacity = st.out.toFixed(3);
-      drawerEl.style.clipPath = clipExpr;
+      drawerEl.style.opacity = settledOpen ? '' : st.out.toFixed(3);
+      drawerEl.style.clipPath = settledOpen ? '' : clipExpr;
     } else if (listEl) {
       listEl.style.transform = Math.abs(s.rideY) > 0.02 ? `translate3d(0, ${s.rideY.toFixed(2)}px, 0)` : '';
       listEl.style.opacity = st.out.toFixed(3);
@@ -825,6 +879,7 @@ function finalizeOpen(st) {
   const finFade = st.mode === 'header-popover' ? HEADER_ITEMS.fade : GOOEY.itemsFade;
   st.reveal = (st.maxIndex + 1) * finGap + finFade + 0.05;
   if (st.mode === 'header-popover') {
+    hideHeaderGlassEl(st);
     st.drawerEl.dataset.lgSelectState = 'open';
   } else {
     st.drawerEl.style.height = 'auto';
@@ -843,7 +898,7 @@ function finalizeOpen(st) {
     st.onOpened = null;
     fn();
   }
-  if (st.mode === 'header-popover') {
+  if (st.mode === 'header-popover' && st.view) {
     requestAnimationFrame(() => {
       if (st.drawerEl.dataset.lgSelectState === 'open' && !st.active) {
         detachEngineView(st);
@@ -871,6 +926,7 @@ function finalizeClose(st) {
   st.shape = null;
   st.active = false;
   if (st.mode === 'header-popover') {
+    hideHeaderGlassEl(st);
     st.drawerEl.dataset.lgSelectState = 'closed';
     st.drawerEl.style.zIndex = '';
     if (st.canvas) st.canvas.style.zIndex = '';
@@ -1077,17 +1133,23 @@ function stepActivePopups(dtRaw) {
     if (status === 'settled-open') {
       if (st.mode === 'header-popover') {
         if (st.drawerEl.dataset.lgSelectState === 'opening') {
+          hideHeaderGlassEl(st);
+          st.drawerEl.style.clipPath = '';
+          st.drawerEl.style.opacity = '';
+          st.drawerEl.style.transform = '';
           st.drawerEl.dataset.lgSelectState = 'open';
           if (typeof st.onOpened === 'function') {
             const fn = st.onOpened;
             st.onOpened = null;
             fn();
           }
-          requestAnimationFrame(() => {
-            if (st.drawerEl.dataset.lgSelectState === 'open' && st.goal === 1) {
-              detachEngineView(st);
-            }
-          });
+          if (st.view) {
+            requestAnimationFrame(() => {
+              if (st.drawerEl.dataset.lgSelectState === 'open' && st.goal === 1) {
+                detachEngineView(st);
+              }
+            });
+          }
         }
       } else if (st.drawerEl.dataset.lgMenuState === 'opening') {
         st.drawerEl.dataset.lgMenuState = 'open';
@@ -1105,7 +1167,8 @@ function stepActivePopups(dtRaw) {
 
 function startPopupLoop() {
   if (activePopups.size === 0) return;
-  const engine = !solidMode ? getGlassEngine() : null;
+  const needsWebgl = Array.from(activePopups).some((el) => Boolean(popupStates.get(el)?.view));
+  const engine = needsWebgl && !solidMode ? getGlassEngine() : null;
   if (engine && typeof engine.drive === 'function') {
     if (popupRafId) {
       cancelAnimationFrame(popupRafId);
@@ -1370,6 +1433,7 @@ export function openHeaderGlassPopup(menuEl, opts = {}) {
     items = [],
     instant = false,
     baseRadius = 22,
+    prepareFilter = null,
     onOpened = null,
     onClosed = null
   } = opts;
@@ -1382,6 +1446,7 @@ export function openHeaderGlassPopup(menuEl, opts = {}) {
       opening: 'stretch',
       stageEl: null,
       glassEl: null,
+      headerGlassEl: null,
       listEl: null,
       originEl,
       swayEl,
@@ -1418,6 +1483,8 @@ export function openHeaderGlassPopup(menuEl, opts = {}) {
       cardTint: [14 / 255, 22 / 255, 38 / 255],
       cover: 0.82,
       cardCover: 0.88,
+      prepareFilter,
+      liveFilterValue: '',
       onOpened,
       onClosed
     };
@@ -1431,6 +1498,7 @@ export function openHeaderGlassPopup(menuEl, opts = {}) {
     st.lastSwayY = 0;
     st.baseRadius = baseRadius;
     st.openMarginTop = 0;
+    if (prepareFilter) st.prepareFilter = prepareFilter;
     st.onOpened = onOpened;
     if (onClosed) st.onClosed = onClosed;
   }
@@ -1457,21 +1525,23 @@ export function openHeaderGlassPopup(menuEl, opts = {}) {
 
   const sameReversing = st.goal === 0 && st.rewind !== null && st.open.x > 0.004 && st.originEl === originEl;
 
+  if (st.view) detachEngineView(st);
   menuEl.dataset.lgSelectPanel = '1';
   menuEl.dataset.lgDropdownStretch = '1';
+  menuEl.dataset.lgWebglPopup = '0';
+  menuEl.dataset.lgLiveGlassPopup = '1';
   menuEl.dataset.lgSelectState = 'opening';
   document.getElementById('appHeader')?.setAttribute('data-lg-popover-active', '1');
   measurePopupPair(st);
   st.snapEpoch++;
   if (st.page) st.page.stale = true;
   st.colorsDirty = true;
-
-  const engineReady = attachEngineView(st);
-  menuEl.dataset.lgWebglPopup = engineReady ? '1' : '0';
-  if (st.canvas) st.canvas.style.zIndex = '2';
-  menuEl.style.zIndex = '3';
+  st.liveFilterValue = (!solidMode && typeof st.prepareFilter === 'function')
+    ? st.prepareFilter(menuEl)
+    : '';
 
   if (instant || prefersReducedMotion()) {
+    hideHeaderGlassEl(st);
     st.goal = 1;
     st.open.x = 1;
     measurePopupPair(st);
@@ -1480,6 +1550,16 @@ export function openHeaderGlassPopup(menuEl, opts = {}) {
     activePopups.delete(menuEl);
     return;
   }
+
+  const glassEl = ensureHeaderGlassEl(st);
+  glassEl.style.left = `${st.c.left.toFixed(2)}px`;
+  glassEl.style.top = `${st.c.top.toFixed(2)}px`;
+  glassEl.style.width = `${st.c.width.toFixed(2)}px`;
+  glassEl.style.height = `${st.c.height.toFixed(2)}px`;
+  glassEl.style.zIndex = '2';
+  glassEl.style.display = 'block';
+  syncHeaderGlassBackdrop(st, st.liveFilterValue);
+  menuEl.style.zIndex = '3';
 
   if (sameReversing) {
     const at = st.rewind;
@@ -1559,15 +1639,31 @@ export function closeHeaderGlassPopup(menuEl, opts = {}) {
     st.rewind = st.rec[Math.min(i + 1, st.rec.length - 1)].t;
   }
 
+  if (st.view) detachEngineView(st);
+  const activeFilterValue = menuEl.style.backdropFilter
+    || st.liveFilterValue
+    || ((!solidMode && typeof st.prepareFilter === 'function') ? st.prepareFilter(menuEl) : '');
+  st.liveFilterValue = activeFilterValue;
+
+  const glassEl = ensureHeaderGlassEl(st);
+  glassEl.style.left = `${st.c.left.toFixed(2)}px`;
+  glassEl.style.top = `${st.c.top.toFixed(2)}px`;
+  glassEl.style.width = `${st.c.width.toFixed(2)}px`;
+  glassEl.style.height = `${st.c.height.toFixed(2)}px`;
+  glassEl.style.transform = 'translate3d(0px, 0px, 0) scale(1, 1)';
+  glassEl.style.opacity = '1';
+  glassEl.style.zIndex = '0';
+  glassEl.style.display = 'block';
+  syncHeaderGlassBackdrop(st, activeFilterValue);
+
   st.goal = 0;
   st.active = true;
+  menuEl.dataset.lgLiveGlassPopup = '1';
+  menuEl.dataset.lgWebglPopup = '0';
   menuEl.dataset.lgSelectState = 'closing';
-  const engineReady = attachEngineView(st);
-  menuEl.dataset.lgWebglPopup = engineReady ? '1' : '0';
   st.shape = computeStretchShape(st);
-  if (st.view) st.view.dirty = true;
-  if (st.canvas) st.canvas.style.zIndex = '0';
   menuEl.style.zIndex = '1';
+  writePopupDomFrame(st);
   activePopups.add(menuEl);
   startPopupLoop();
 }
@@ -1581,6 +1677,13 @@ export function setDetailGlassPopupSolidMode(isSolid) {
     }
     const st = popupStates.get(el);
     if (!st) return;
+    if (st.mode === 'header-popover') {
+      el.dataset.lgWebglPopup = '0';
+      if (solidMode) {
+        syncHeaderGlassBackdrop(st, '');
+      }
+      return;
+    }
     el.dataset.lgWebglPopup = solidMode || !getGlassEngine() ? '0' : '1';
     if (solidMode) {
       detachEngineView(st);

@@ -96,6 +96,11 @@
   --ink-primary: var(--ink-l1);
   --ink-secondary: var(--ink-l3);
   --ink-muted: var(--ink-l4);
+  --status-ok: #FCD34D;
+  --status-ok-dot: #F59E0B;
+  --status-ok-bg: rgba(245, 158, 11, 0.22);
+  --status-warn: #FDBA74;
+  --status-warn-dot: #FB923C;
 
   /* 寶石級濃色與語意染色琉璃（統一對齊 css/tokens.css） */
   --gem-coral-bg: var(--lg-gem-bg);
@@ -349,9 +354,20 @@ html[data-theme="dark"] {
   --ink-primary: var(--ink-l1);
   --ink-secondary: var(--ink-l3);
   --ink-muted: var(--ink-l4);
+  --status-ok: #FCD34D;
+  --status-ok-dot: #F59E0B;
+  --status-ok-bg: rgba(245, 158, 11, 0.22);
+  --status-warn: #FDBA74;
+  --status-warn-dot: #FB923C;
   --text-primary: var(--ink-l1);
   --text-secondary: var(--ink-l3);
   --text-muted: var(--ink-l4);
+  --status-ok: #6EE7B7;
+  --status-ok-dot: #34D399;
+  --status-ok-bg: rgba(52, 211, 153, 0.20);
+  --status-warn: #FCD34D;
+  --status-warn-dot: #FBBF24;
+  --status-warn-bg: rgba(251, 191, 36, 0.22);
 
   --border-hairline: rgba(255, 255, 255, 0.12);
   --border-subtle: rgba(255, 255, 255, 0.12);
@@ -523,6 +539,11 @@ html[data-theme="dark"] body.is-memory-mode {
   --ink-primary: var(--ink-l1);
   --ink-secondary: var(--ink-l3);
   --ink-muted: var(--ink-l4);
+  --status-ok: #FCD34D;
+  --status-ok-dot: #F59E0B;
+  --status-ok-bg: rgba(245, 158, 11, 0.22);
+  --status-warn: #FDBA74;
+  --status-warn-dot: #FB923C;
   --lg-gem-bg:
     radial-gradient(120% 70% at 50% 0%, rgba(255, 248, 235, 0.42) 0%, rgba(255, 248, 235, 0) 56%),
     radial-gradient(90% 55% at 50% 100%, rgba(255, 216, 156, 0.42) 0%, rgba(255, 216, 156, 0) 66%),

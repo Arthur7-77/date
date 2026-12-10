@@ -7428,6 +7428,7 @@ body.is-memory-mode #lgScrubPickerPopover #lgScrubHighlightPill.lg-scrub-pill {
 #appHeader::before,
 #mobileMapFloatingTools .rb-map-float-capsule::before,
 #headerPopoverPortal .rb-header-popover::before,
+#headerPopoverPortal .rb-header-popup-glass::before,
 #spotActionMenuGlass::before,
 #lgScrubPickerPopover::before,
 .rb-modal-panel::before,
@@ -7463,6 +7464,7 @@ body.is-memory-mode #lgScrubPickerPopover #lgScrubHighlightPill.lg-scrub-pill {
   #appHeader::before,
   #mobileMapFloatingTools .rb-map-float-capsule::before,
   #headerPopoverPortal .rb-header-popover::before,
+#headerPopoverPortal .rb-header-popup-glass::before,
   #spotActionMenuGlass::before,
   #lgScrubPickerPopover::before,
   .rb-modal-panel::before,
@@ -7829,6 +7831,7 @@ html[data-theme="dark"] .rb-map-view-group {
 html[data-theme="dark"] #appHeader::before,
 html[data-theme="dark"] #mobileMapFloatingTools .rb-map-float-capsule::before,
 html[data-theme="dark"] #headerPopoverPortal .rb-header-popover::before,
+#headerPopoverPortal .rb-header-popup-glass::before,
 html[data-theme="dark"] #spotActionMenuGlass::before,
 html[data-theme="dark"] #lgScrubPickerPopover::before,
 html[data-theme="dark"] .rb-modal-panel::before,
@@ -8924,8 +8927,22 @@ html[data-theme="dark"] .rb-spot-action-sep {
   max-width: none;
   pointer-events: none;
 }
+#headerPopoverPortal .rb-header-popup-glass {
+  position: fixed;
+  display: none;
+  margin: 0;
+  padding: 0;
+  box-sizing: border-box;
+  border-radius: 28px;
+  pointer-events: none;
+  transform-origin: 50% 50%;
+  will-change: transform, opacity;
+  isolation: isolate;
+}
 #headerPopoverPortal .rb-header-popover[data-lg-webgl-popup="1"][data-lg-select-state="opening"],
-#headerPopoverPortal .rb-header-popover[data-lg-webgl-popup="1"][data-lg-select-state="closing"] {
+#headerPopoverPortal .rb-header-popover[data-lg-webgl-popup="1"][data-lg-select-state="closing"],
+#headerPopoverPortal .rb-header-popover[data-lg-live-glass-popup="1"][data-lg-select-state="opening"],
+#headerPopoverPortal .rb-header-popover[data-lg-live-glass-popup="1"][data-lg-select-state="closing"] {
   background: transparent !important;
   border-color: transparent !important;
   backdrop-filter: none !important;
@@ -8933,7 +8950,9 @@ html[data-theme="dark"] .rb-spot-action-sep {
   box-shadow: none !important;
 }
 #headerPopoverPortal .rb-header-popover[data-lg-webgl-popup="1"][data-lg-select-state="opening"]::before,
-#headerPopoverPortal .rb-header-popover[data-lg-webgl-popup="1"][data-lg-select-state="closing"]::before {
+#headerPopoverPortal .rb-header-popover[data-lg-webgl-popup="1"][data-lg-select-state="closing"]::before,
+#headerPopoverPortal .rb-header-popover[data-lg-live-glass-popup="1"][data-lg-select-state="opening"]::before,
+#headerPopoverPortal .rb-header-popover[data-lg-live-glass-popup="1"][data-lg-select-state="closing"]::before {
   display: none !important;
 }
 #headerPopoverPortal .rb-header-popover[data-lg-select-panel="1"][data-lg-select-state="opening"] {
@@ -9861,9 +9880,10 @@ html[data-theme="dark"] .rb-qi-swipe-cue {
    內控：嚴禁第二層 backdrop-filter，改以厚凸透鏡光影＋深度內凹槽＋立體投影塑形
    ============================================================ */
 
-/* 1. 靜止開啟態外殼（保留 Chromium inline blur saturate url(#lg-shell-...) 優先權，Safari/Firefox 吃低霧化備援） */
+/* 1. 靜止開啟態外殼＋動畫同步玻璃層（保留 Chromium inline blur saturate url(#lg-shell-...) 優先權，Safari/Firefox 吃低霧化備援） */
 #headerPopoverPortal .rb-header-popover[data-lg-select-state="open"],
-#headerPopoverPortal .rb-header-popover.is-open:not([data-lg-select-state="opening"]):not([data-lg-select-state="closing"]) {
+#headerPopoverPortal .rb-header-popover.is-open:not([data-lg-select-state="opening"]):not([data-lg-select-state="closing"]),
+#headerPopoverPortal .rb-header-popup-glass {
   border-radius: 28px !important;
   background:
     radial-gradient(115% 58% at 14% 0%, rgba(255, 255, 255, 0.82) 0%, rgba(255, 255, 255, 0) 50%),
@@ -9885,7 +9905,8 @@ html[data-theme="dark"] .rb-qi-swipe-cue {
     0 0 0 0.75px rgba(255, 255, 255, 0.44) !important;
 }
 #headerPopoverPortal .rb-header-popover[data-lg-select-state="open"]::before,
-#headerPopoverPortal .rb-header-popover.is-open:not([data-lg-select-state="opening"]):not([data-lg-select-state="closing"])::before {
+#headerPopoverPortal .rb-header-popover.is-open:not([data-lg-select-state="opening"]):not([data-lg-select-state="closing"])::before,
+#headerPopoverPortal .rb-header-popup-glass::before {
   display: block !important;
   padding: 1.75px;
   background: linear-gradient(
@@ -9898,7 +9919,8 @@ html[data-theme="dark"] .rb-qi-swipe-cue {
   ) !important;
 }
 html[data-theme="dark"] #headerPopoverPortal .rb-header-popover[data-lg-select-state="open"],
-html[data-theme="dark"] #headerPopoverPortal .rb-header-popover.is-open:not([data-lg-select-state="opening"]):not([data-lg-select-state="closing"]) {
+html[data-theme="dark"] #headerPopoverPortal .rb-header-popover.is-open:not([data-lg-select-state="opening"]):not([data-lg-select-state="closing"]),
+html[data-theme="dark"] #headerPopoverPortal .rb-header-popup-glass {
   background:
     radial-gradient(115% 58% at 14% 0%, rgba(255, 255, 255, 0.18) 0%, rgba(255, 255, 255, 0) 48%),
     radial-gradient(90% 62% at 82% 100%, rgba(125, 211, 252, 0.18) 0%, rgba(56, 189, 248, 0.03) 44%, transparent 68%),
@@ -9919,7 +9941,8 @@ html[data-theme="dark"] #headerPopoverPortal .rb-header-popover.is-open:not([dat
     0 0 0 0.75px rgba(186, 230, 253, 0.16) !important;
 }
 html[data-theme="dark"] #headerPopoverPortal .rb-header-popover[data-lg-select-state="open"]::before,
-html[data-theme="dark"] #headerPopoverPortal .rb-header-popover.is-open:not([data-lg-select-state="opening"]):not([data-lg-select-state="closing"])::before {
+html[data-theme="dark"] #headerPopoverPortal .rb-header-popover.is-open:not([data-lg-select-state="opening"]):not([data-lg-select-state="closing"])::before,
+html[data-theme="dark"] #headerPopoverPortal .rb-header-popup-glass::before {
   display: block !important;
   padding: 1.75px;
   background: linear-gradient(
@@ -9932,7 +9955,8 @@ html[data-theme="dark"] #headerPopoverPortal .rb-header-popover.is-open:not([dat
   ) !important;
 }
 body.is-memory-mode #headerPopoverPortal .rb-header-popover[data-lg-select-state="open"],
-body.is-memory-mode #headerPopoverPortal .rb-header-popover.is-open:not([data-lg-select-state="opening"]):not([data-lg-select-state="closing"]) {
+body.is-memory-mode #headerPopoverPortal .rb-header-popover.is-open:not([data-lg-select-state="opening"]):not([data-lg-select-state="closing"]),
+body.is-memory-mode #headerPopoverPortal .rb-header-popup-glass {
   background:
     radial-gradient(120% 62% at 14% 0%, rgba(255, 252, 245, 0.88) 0%, rgba(255, 252, 245, 0) 52%),
     radial-gradient(95% 65% at 84% 100%, rgba(253, 224, 178, 0.34) 0%, rgba(253, 224, 178, 0) 64%),
@@ -9951,7 +9975,8 @@ body.is-memory-mode #headerPopoverPortal .rb-header-popover.is-open:not([data-lg
     0 0 0 0.75px rgba(255, 248, 236, 0.48) !important;
 }
 html[data-theme="dark"] body.is-memory-mode #headerPopoverPortal .rb-header-popover[data-lg-select-state="open"],
-html[data-theme="dark"] body.is-memory-mode #headerPopoverPortal .rb-header-popover.is-open:not([data-lg-select-state="opening"]):not([data-lg-select-state="closing"]) {
+html[data-theme="dark"] body.is-memory-mode #headerPopoverPortal .rb-header-popover.is-open:not([data-lg-select-state="opening"]):not([data-lg-select-state="closing"]),
+html[data-theme="dark"] body.is-memory-mode #headerPopoverPortal .rb-header-popup-glass {
   background:
     radial-gradient(120% 62% at 14% 0%, rgba(255, 236, 200, 0.24) 0%, rgba(255, 236, 200, 0) 50%),
     radial-gradient(95% 65% at 82% 100%, rgba(245, 196, 120, 0.22) 0%, rgba(245, 196, 120, 0.04) 46%, transparent 70%),
@@ -9970,7 +9995,8 @@ html[data-theme="dark"] body.is-memory-mode #headerPopoverPortal .rb-header-popo
     0 0 0 0.75px rgba(253, 224, 178, 0.20) !important;
 }
 html[data-theme="dark"] body.is-memory-mode #headerPopoverPortal .rb-header-popover[data-lg-select-state="open"]::before,
-html[data-theme="dark"] body.is-memory-mode #headerPopoverPortal .rb-header-popover.is-open:not([data-lg-select-state="opening"]):not([data-lg-select-state="closing"])::before {
+html[data-theme="dark"] body.is-memory-mode #headerPopoverPortal .rb-header-popover.is-open:not([data-lg-select-state="opening"]):not([data-lg-select-state="closing"])::before,
+html[data-theme="dark"] body.is-memory-mode #headerPopoverPortal .rb-header-popup-glass::before {
   background: linear-gradient(
     135deg,
     rgba(255, 246, 230, 0.90) 0%,
@@ -10179,6 +10205,26 @@ html[data-theme="dark"] #headerPopoverPortal #dateHoursPopoverList .bg-red-50 {
     inset 0 -1.5px 3px rgba(253, 164, 175, 0.26),
     0 4px 10px -2px rgba(225, 29, 72, 0.36) !important;
 }
+html[data-theme="dark"] #headerPopoverPortal #dateHoursPopoverList .text-\[var\(--status-ok\)\] {
+  color: #6EE7B7 !important;
+  text-shadow:
+    0 1px 2px rgba(2, 6, 23, 0.94),
+    0 0 10px rgba(16, 185, 129, 0.28);
+}
+html[data-theme="dark"] body.is-memory-mode #headerPopoverPortal #dateHoursPopoverList .text-\[var\(--status-ok\)\] {
+  color: #FDE68A !important;
+  text-shadow: 0 1px 2px rgba(12, 7, 3, 0.94);
+}
+html[data-theme="dark"] #headerPopoverPortal #dateHoursPopoverList .text-amber-700 {
+  color: #FDE68A !important;
+  text-shadow: 0 1px 2px rgba(2, 6, 23, 0.92);
+}
+html[data-theme="dark"] #headerPopoverPortal #dateHoursPopoverList .bg-amber-50 {
+  background: linear-gradient(180deg, rgba(245, 158, 11, 0.40) 0%, rgba(217, 119, 6, 0.28) 100%) !important;
+  border: 1px solid rgba(253, 224, 71, 0.56) !important;
+  color: #FEF3C7 !important;
+  box-shadow: inset 0 1px 1px rgba(255, 255, 255, 0.36) !important;
+}
 
 /* 5. 卡 3（#datePickerDropdownMenu）：厚凸鏡面圓鍵 × 雕琢水晶膠囊 × 海洋光澤水滴日格 */
 #headerPopoverPortal #datePickerDropdownMenu .rb-ghost-icon-btn {
@@ -10280,26 +10326,30 @@ html[data-theme="dark"] #headerPopoverPortal #calendarDaysGrid .bg-\[var\(--acce
 /* 6. 無障礙降級保護：降低透明度、高對比與強制配色模式均同步退回實色面板 */
 @media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
   #headerPopoverPortal .rb-header-popover[data-lg-select-state="open"],
-  #headerPopoverPortal .rb-header-popover.is-open:not([data-lg-select-state="opening"]):not([data-lg-select-state="closing"]) {
+  #headerPopoverPortal .rb-header-popover.is-open:not([data-lg-select-state="opening"]):not([data-lg-select-state="closing"]),
+  #headerPopoverPortal .rb-header-popup-glass {
     background: rgba(248, 250, 252, 0.98) !important;
     border-color: rgba(15, 23, 42, 0.32) !important;
     backdrop-filter: none !important;
     -webkit-backdrop-filter: none !important;
   }
   html[data-theme="dark"] #headerPopoverPortal .rb-header-popover[data-lg-select-state="open"],
-  html[data-theme="dark"] #headerPopoverPortal .rb-header-popover.is-open:not([data-lg-select-state="opening"]):not([data-lg-select-state="closing"]) {
+  html[data-theme="dark"] #headerPopoverPortal .rb-header-popover.is-open:not([data-lg-select-state="opening"]):not([data-lg-select-state="closing"]),
+  html[data-theme="dark"] #headerPopoverPortal .rb-header-popup-glass {
     background: #0F172A !important;
     border-color: rgba(255, 255, 255, 0.42) !important;
     backdrop-filter: none !important;
     -webkit-backdrop-filter: none !important;
   }
-  #headerPopoverPortal .rb-header-popover::before {
+  #headerPopoverPortal .rb-header-popover::before,
+  #headerPopoverPortal .rb-header-popup-glass::before {
     display: none !important;
   }
 }
 @media (forced-colors: active) {
   #headerPopoverPortal .rb-header-popover[data-lg-select-state="open"],
-  #headerPopoverPortal .rb-header-popover.is-open:not([data-lg-select-state="opening"]):not([data-lg-select-state="closing"]) {
+  #headerPopoverPortal .rb-header-popover.is-open:not([data-lg-select-state="opening"]):not([data-lg-select-state="closing"]),
+  #headerPopoverPortal .rb-header-popup-glass {
     background: Canvas !important;
     color: CanvasText !important;
     border: 1px solid ButtonText !important;
@@ -10307,7 +10357,8 @@ html[data-theme="dark"] #headerPopoverPortal #calendarDaysGrid .bg-\[var\(--acce
     backdrop-filter: none !important;
     -webkit-backdrop-filter: none !important;
   }
-  #headerPopoverPortal .rb-header-popover::before {
+  #headerPopoverPortal .rb-header-popover::before,
+  #headerPopoverPortal .rb-header-popup-glass::before {
     display: none !important;
   }
   #headerPopoverPortal .rb-header-popover {

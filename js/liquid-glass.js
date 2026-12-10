@@ -675,7 +675,10 @@ function isElementVisibleForGlass(el) {
   if (!el || !el.isConnected) return false;
   if (el.classList.contains('hidden')) return false;
   if (el.getAttribute('aria-hidden') === 'true') return false;
-  if (el.classList.contains('rb-header-popover') && (!el.classList.contains('is-open') || (el.dataset.lgWebglPopup === '1' && el.dataset.lgSelectState !== 'open'))) return false;
+  if (
+    el.classList.contains('rb-header-popover')
+    && (!el.classList.contains('is-open') || ((el.dataset.lgWebglPopup === '1' || el.dataset.lgLiveGlassPopup === '1') && el.dataset.lgSelectState !== 'open'))
+  ) return false;
   if (el.id === 'spotActionMenuGlass') {
     const pop = document.getElementById('spotActionMenuPopover');
     if (!pop || pop.dataset.lgMenuState !== 'open') return false;
@@ -712,13 +715,20 @@ function updateSingleShell(entry) {
   if (cs.display === 'none' || cs.visibility === 'hidden') return;
   const r = parseFloat(cs.borderTopLeftRadius) || 18;
 
-  // 若尺寸未變且已掛載則跳過重建（避免拖曳／重繪震盪）
-  if (entry.lastW === w && entry.lastH === h && entry.lastR === Math.round(r) && el.classList.contains('is-refracting')) {
-    return;
+  const qr = Math.round(r);
+  // 若尺寸未變且已掛載則跳過重建（避免拖曳／重繪震盪）；若由預熱層交棒且尚未掛 is-refracting，直接重用同一 filterId
+  if (entry.lastW === w && entry.lastH === h && entry.lastR === qr) {
+    if (el.classList.contains('is-refracting')) return;
+    if (entry.lastFilterValue) {
+      el.style.backdropFilter = entry.lastFilterValue;
+      el.style.setProperty('-webkit-backdrop-filter', entry.lastFilterValue);
+      el.classList.add('is-refracting');
+      return;
+    }
   }
   entry.lastW = w;
   entry.lastH = h;
-  entry.lastR = Math.round(r);
+  entry.lastR = qr;
 
   const preset = SHELL_PRESETS[presetName] || SHELL_PRESETS.header;
   const mapUrl = getCachedOpticalMap(presetName, w, h, r);
@@ -750,6 +760,7 @@ function updateSingleShell(entry) {
 
   // 嚴守濾鏡順序：blur() saturate() 在前，url(#...) 在後，確保高光與液唇銳利清晰
   const filterValue = `blur(${preset.frost}px) saturate(${preset.saturate}) url(#${filterId})`;
+  entry.lastFilterValue = filterValue;
   el.style.backdropFilter = filterValue;
   el.style.setProperty('-webkit-backdrop-filter', filterValue);
   el.classList.add('is-refracting');
@@ -771,6 +782,7 @@ export function registerOuterShell(el, presetName = 'header') {
     lastW: 0,
     lastH: 0,
     lastR: -1,
+    lastFilterValue: '',
     debounceTimer: null,
     ro: null
   };
@@ -799,15 +811,73 @@ export function refreshShellGlass(target) {
   if (!el) return;
   const entry = registeredShells.get(el);
   if (entry) {
-    entry.lastW = 0; // 允許重新評估開關狀態
+    if (el.classList.contains('is-refracting') || !entry.lastFilterValue) {
+      entry.lastW = 0; // 允許重新評估開關狀態
+      entry.lastFilterValue = '';
+    }
     updateSingleShell(entry);
   }
+}
+
+export function prepareShellOpticalFilter(target) {
+  if (!supportsBackdropUrl || Boolean(solidMediaQuery?.matches)) return '';
+  const el = typeof target === 'string' ? document.querySelector(target) : target;
+  if (!el) return '';
+  const entry = registeredShells.get(el);
+  if (!entry) return '';
+
+  const w = Math.round(el.offsetWidth);
+  const h = Math.round(el.offsetHeight);
+  if (w < 16 || h < 16) return '';
+
+  const cs = getComputedStyle(el);
+  const rawRadius = parseFloat(cs.borderTopLeftRadius);
+  const r = Number.isFinite(rawRadius) && rawRadius > 0 ? Math.round(rawRadius) : 28;
+  if (entry.lastW === w && entry.lastH === h && entry.lastR === r && entry.lastFilterValue) {
+    return entry.lastFilterValue;
+  }
+
+  const preset = SHELL_PRESETS[entry.presetName] || SHELL_PRESETS.header;
+  const mapUrl = getCachedOpticalMap(entry.presetName, w, h, r);
+  if (!mapUrl) return '';
+
+  const norm = Math.sqrt((w * w + h * h) / 2);
+  const rawDispScale = preset.strength * norm;
+  const dispCap = preset.maxDispScale || (entry.presetName === 'sheet' ? 40 : 68);
+  const dispScale = Math.min(dispCap, rawDispScale);
+  const filterId = `lg-shell-${entry.uid}-v${++filterVersionCounter}`;
+
+  populateFilterElement(entry.filterEl, {
+    id: filterId,
+    boxW: w,
+    boxH: h,
+    feX: 0,
+    feY: 0,
+    feW: w,
+    feH: h,
+    dispScale,
+    dispersion: preset.dispersion,
+    specular: preset.specular,
+    sheenDark: preset.sheenDark,
+    specularFromRawMap: false,
+    useObjectBBox: true,
+    maxBBoxDisp: preset.maxBBoxDisp || 0.14,
+    mapUrl
+  });
+
+  const filterValue = `blur(${preset.frost}px) saturate(${preset.saturate}) url(#${filterId})`;
+  entry.lastW = w;
+  entry.lastH = h;
+  entry.lastR = r;
+  entry.lastFilterValue = filterValue;
+  return filterValue;
 }
 
 export function syncGlassTheme() {
   opticalMapCache.clear();
   registeredShells.forEach((entry) => {
     entry.lastW = 0;
+    entry.lastFilterValue = '';
     updateSingleShell(entry);
   });
   glassTabControllers.forEach((ctrl) => ctrl.refreshTheme());
@@ -2031,7 +2101,7 @@ function startGlassSelectLoop() {
 export function openGlassSelect(panelEl, opts = {}) {
   if (!panelEl) return;
   if (panelEl.classList.contains('rb-header-popover') || opts.mode === 'popover') {
-    openHeaderGlassPopup(panelEl, opts);
+    openHeaderGlassPopup(panelEl, { ...opts, prepareFilter: prepareShellOpticalFilter });
     return;
   }
   const {
