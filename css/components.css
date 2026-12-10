@@ -3285,6 +3285,19 @@ html.is-lg-scrubbing #spotModalScrollBody {
     opacity: 1;
     transform: scaleX(1);
   }
+  html[data-theme="dark"] #mobileSheetTuckedRim {
+    background: linear-gradient(
+      90deg,
+      rgba(244, 63, 94, 0.34) 0%,
+      rgba(244, 63, 94, 0.12) 22%,
+      rgba(148, 163, 184, 0.24) 50%,
+      rgba(56, 189, 248, 0.12) 78%,
+      rgba(56, 189, 248, 0.32) 100%
+    );
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 0.22),
+      0 4px 12px -2px rgba(2, 6, 23, 0.56);
+  }
   #mobileSheetFloatHeader::before {
     content: '';
     position: absolute;
@@ -4745,17 +4758,17 @@ html.is-lg-scrubbing #spotModalScrollBody {
   max-height: calc(100dvh - 110px - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px));
   overflow-y: auto;
   overscroll-behavior: contain;
-  background: var(--lg-shell-tint-popover) !important;
+  background: var(--lg-header-popover-bg, var(--lg-shell-tint-popover)) !important;
   backdrop-filter: var(--lg-shell-blur-popover);
   -webkit-backdrop-filter: var(--lg-shell-blur-popover);
   border: 1px solid var(--lg-shell-outer-hairline) !important;
   box-shadow:
     inset 0 1px 0 var(--lg-shell-specular-top),
     inset 0 0 0 1px var(--lg-shell-rim-inner),
-    0 18px 40px -8px rgba(15, 23, 42, 0.18) !important;
+    0 18px 40px -8px rgba(15, 23, 42, 0.22) !important;
 }
 body.is-memory-mode #headerPopoverPortal .rb-header-popover {
-  background: var(--lg-shell-tint-popover) !important;
+  background: var(--lg-header-popover-bg, var(--lg-shell-tint-popover)) !important;
 }
 #headerPopoverPortal .rb-dropdown-panel.is-swiping {
   transition: none !important;
@@ -5031,9 +5044,6 @@ body.is-memory-mode #headerPopoverPortal .rb-header-popover {
 #microCardAddressText,
 #previewNote {
   text-wrap: pretty;
-}
-#previewWeeklyHoursDrawer.lg-accordion-body.is-open {
-  margin-top: 8px;
 }
 @media (hover: hover) and (pointer: fine) {
   .rb-spot-action-item:hover {
@@ -5495,6 +5505,19 @@ body.is-memory-mode #mobileSheetTuckedRim {
     rgba(154, 95, 33, 0.24) 100%
   ) !important;
 }
+html[data-theme="dark"] body.is-memory-mode #mobileSheetTuckedRim {
+  background: linear-gradient(
+    90deg,
+    rgba(217, 155, 72, 0.30) 0%,
+    rgba(217, 155, 72, 0.12) 24%,
+    rgba(251, 191, 36, 0.20) 50%,
+    rgba(180, 120, 48, 0.12) 76%,
+    rgba(180, 120, 48, 0.28) 100%
+  ) !important;
+  box-shadow:
+    inset 0 1px 0 rgba(254, 243, 199, 0.24),
+    0 4px 12px -2px rgba(2, 6, 23, 0.52) !important;
+}
 
 /* 5. 彈窗與文字細節淨化（健康時藏「後端正常」、水晶感角色未選中卡片、店名防孤字換行） */
 .is-backend-healthy {
@@ -5933,11 +5956,12 @@ body.is-memory-mode #appHeader #dateHoursStatusBtn[aria-expanded="true"] {
   }
   #spotListSection[data-detent] #mobileSheetActionRow.is-dock-morphing > button.rb-action-pill {
     position: absolute !important;
-    top: 0 !important;
-    left: 0 !important;
+    top: 0;
+    left: 0;
     right: auto !important;
     min-width: 0 !important;
     min-height: 0 !important;
+    border-radius: 19px;
     padding: 0 !important;
     gap: 0 !important;
     flex: none !important;
@@ -5946,7 +5970,11 @@ body.is-memory-mode #appHeader #dateHoursStatusBtn[aria-expanded="true"] {
     transition: none !important;
     overflow: hidden !important;
     contain: layout style;
-    will-change: transform;
+    will-change: auto;
+  }
+  #spotListSection[data-detent] #mobileSheetActionRow.is-dock-morphing > button.rb-action-pill::before,
+  #spotListSection[data-detent] #mobileSheetActionRow.is-dock-morphing > button.rb-action-pill::after {
+    display: none !important;
   }
   #spotListSection[data-detent] #mobileSheetActionRow.is-dock-morphing #mobilePrimaryAddSpotBtn {
     font-size: 13px !important;
@@ -5969,12 +5997,12 @@ body.is-memory-mode #appHeader #dateHoursStatusBtn[aria-expanded="true"] {
     max-width: none !important;
     white-space: nowrap !important;
     transition: none !important;
-    will-change: transform, opacity;
+    will-change: auto;
   }
   #spotListSection[data-detent] #mobileSheetActionRow.is-dock-morphing > button svg {
     flex-shrink: 0;
     transition: none !important;
-    will-change: transform;
+    will-change: auto;
   }
 }
 
@@ -5987,30 +6015,47 @@ body.is-memory-mode #appHeader #dateHoursStatusBtn[aria-expanded="true"] {
   padding: 14px 14px 12px;
 }
 #roleCardsGrid .rb-role-card {
-  background: var(--lg-light-subtle-bg) !important;
-  border: 0.75px solid rgba(15, 23, 42, 0.11) !important;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.88) 0%, rgba(244, 248, 254, 0.78) 100%) !important;
+  border: 0.75px solid rgba(15, 23, 42, 0.14) !important;
   box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.92),
-    inset 0 -1px 1px rgba(255, 255, 255, 0.62),
-    0 2px 8px -2px rgba(15, 23, 42, 0.07) !important;
+    inset 0 1px 0 rgba(255, 255, 255, 0.96),
+    inset 0 -1px 1px rgba(255, 255, 255, 0.72),
+    0 3px 10px -2px rgba(15, 23, 42, 0.10) !important;
   backdrop-filter: none !important;
   -webkit-backdrop-filter: none !important;
 }
 #roleCardsGrid .rb-role-card.is-selected[data-role-id="p1"] {
-  background: linear-gradient(180deg, rgba(255, 242, 244, 0.76) 0%, rgba(254, 226, 231, 0.56) 100%) !important;
-  border: 1px solid rgba(224, 72, 88, 0.44) !important;
+  background: linear-gradient(180deg, rgba(255, 240, 243, 0.94) 0%, rgba(254, 224, 230, 0.86) 100%) !important;
+  border: 1px solid rgba(224, 72, 88, 0.52) !important;
   box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.94),
-    inset 0 -1px 1px rgba(255, 200, 210, 0.36),
-    0 4px 12px -3px rgba(224, 72, 88, 0.16) !important;
+    inset 0 1px 0 rgba(255, 255, 255, 0.96),
+    inset 0 -1px 1px rgba(255, 200, 210, 0.44),
+    0 4px 12px -3px rgba(224, 72, 88, 0.18) !important;
 }
 #roleCardsGrid .rb-role-card.is-selected[data-role-id="p2"] {
-  background: linear-gradient(180deg, rgba(240, 247, 255, 0.76) 0%, rgba(224, 238, 254, 0.56) 100%) !important;
-  border: 1px solid rgba(59, 130, 246, 0.44) !important;
+  background: linear-gradient(180deg, rgba(238, 246, 255, 0.94) 0%, rgba(220, 236, 254, 0.86) 100%) !important;
+  border: 1px solid rgba(59, 130, 246, 0.52) !important;
   box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.94),
-    inset 0 -1px 1px rgba(190, 220, 255, 0.36),
-    0 4px 12px -3px rgba(59, 130, 246, 0.16) !important;
+    inset 0 1px 0 rgba(255, 255, 255, 0.96),
+    inset 0 -1px 1px rgba(190, 220, 255, 0.44),
+    0 4px 12px -3px rgba(59, 130, 246, 0.18) !important;
+}
+#headerPopoverPortal .rb-header-popover .lg-trough {
+  background: rgba(15, 23, 42, 0.095);
+  border-color: rgba(15, 23, 42, 0.09);
+}
+#headerPopoverPortal .rb-header-popover .rb-btn-secondary,
+#headerPopoverPortal #shareRoomLinkBtn,
+#headerPopoverPortal #backendHealthBtn {
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.90) 0%, rgba(242, 247, 254, 0.80) 100%) !important;
+  border-color: rgba(15, 23, 42, 0.14) !important;
+}
+#headerPopoverPortal .rb-header-popover .rb-cabinet-row,
+#headerPopoverPortal #datePickerDropdownMenu .quick-date-btn:not(.bg-\[var\(--accent-primary\)\]),
+#headerPopoverPortal #dateHoursPopoverList > *,
+#headerPopoverPortal #joinRoomInput {
+  background-color: rgba(255, 255, 255, 0.78);
+  border-color: rgba(15, 23, 42, 0.12);
 }
 body.is-memory-mode #roleCardsGrid .rb-role-card:not(.is-selected) {
   border-color: rgba(102, 66, 26, 0.14) !important;
@@ -7094,8 +7139,18 @@ body.is-memory-mode #lgScrubPickerPopover #lgScrubHighlightPill.lg-scrub-pill {
   .rb-role-nav-thumb > .rb-lens-glass::before {
     opacity: 1 !important;
   }
-  canvas.lg-glass-lens-canvas {
+  canvas.lg-glass-lens-canvas,
+  canvas.rb-glass-switch-canvas {
     display: none !important;
+  }
+  .rb-push-switch-track.is-glass-switch-ready {
+    background: #c6c5c9 !important;
+  }
+  #rolePushToggleBtn[aria-checked="true"] .rb-push-switch-track.is-glass-switch-ready {
+    background: #3291FF !important;
+  }
+  .rb-push-switch-track.is-glass-switch-ready .rb-push-switch-knob {
+    opacity: 1 !important;
   }
   [data-glass-host][data-glass-moving] > [data-glass-highlight] {
     opacity: 1 !important;
@@ -7117,8 +7172,18 @@ body.is-memory-mode #lgScrubPickerPopover #lgScrubHighlightPill.lg-scrub-pill {
 
 /* 無障礙：減少動態效果時改以柔和短淡入淡出並停用 WebGL2 透鏡畫布 */
 @media (prefers-reduced-motion: reduce) {
-  canvas.lg-glass-lens-canvas {
+  canvas.lg-glass-lens-canvas,
+  canvas.rb-glass-switch-canvas {
     display: none !important;
+  }
+  .rb-push-switch-track.is-glass-switch-ready {
+    background: #c6c5c9 !important;
+  }
+  #rolePushToggleBtn[aria-checked="true"] .rb-push-switch-track.is-glass-switch-ready {
+    background: #3291FF !important;
+  }
+  .rb-push-switch-track.is-glass-switch-ready .rb-push-switch-knob {
+    opacity: 1 !important;
   }
   #mobileExpandedSegmented #mobileExpandedTabIndicator > .rb-lens-glass::before,
   .rb-ios-thumb > .rb-lens-glass::before,
@@ -7265,23 +7330,25 @@ body.is-quick-import-open #shareQuickImportPanel.rb-quick-import-panel,
   }
 }
 
-/* 角色氣泡底部工具托盤：對方更新通知開關（僅 Standalone PWA 顯示，>= 44px 觸控行高） */
+/* 角色氣泡底部工具托盤：對方更新通知開關（對齊 liquidglass.onemorethink.dev/docs/switch 雙態寬膠囊＋1.55× WebGL2 液化透鏡） */
 .rb-role-push-tray {
   margin-top: 10px;
   padding-top: 10px;
   border-top: 1px solid var(--border-hairline);
+  overflow: visible;
 }
 .rb-role-push-row {
   width: 100%;
   min-height: 46px;
-  padding: 6px 8px;
+  padding: 6px 10px;
   border-radius: 12px;
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 10px;
+  gap: 12px;
   background: transparent;
   cursor: pointer;
+  overflow: visible;
   touch-action: manipulation;
   user-select: none;
   -webkit-touch-callout: none;
@@ -7292,52 +7359,50 @@ body.is-quick-import-open #shareQuickImportPanel.rb-quick-import-panel,
 }
 .rb-push-switch-track {
   position: relative;
-  width: 38px;
-  height: 22px;
+  width: 64px;
+  height: 28px;
   border-radius: 9999px;
-  background: rgba(15, 23, 42, 0.16);
+  background: #c6c5c9;
+  --glass-surface: #edf2f8;
   flex-shrink: 0;
+  overflow: visible;
+  touch-action: none;
   transition: background-color 180ms var(--ease-out);
+}
+body.is-memory-mode .rb-push-switch-track {
+  --glass-surface: #f4ece0;
+}
+.rb-glass-switch-canvas {
+  position: absolute;
+  display: block;
+  pointer-events: none;
+  z-index: 2;
+}
+.rb-push-switch-track.is-glass-switch-ready {
+  background: transparent !important;
 }
 .rb-push-switch-knob {
   position: absolute;
   top: 2px;
   left: 2px;
-  width: 18px;
-  height: 18px;
+  width: 38px;
+  height: 24px;
   border-radius: 9999px;
-  background: rgba(255, 255, 255, 0.96);
+  background: linear-gradient(180deg, #ffffff 0%, #e9ebef 100%);
   border: none;
   box-shadow: 0 1px 3px rgba(15, 23, 42, 0.22);
   transform: translate3d(0, 0, 0) scale(1);
-  transition: transform 200ms var(--ease-ios-fluid), background-color 140ms ease;
+  transition: transform 200ms var(--ease-ios-fluid), opacity 120ms ease;
 }
-.rb-push-switch-knob::after {
-  content: '';
-  position: absolute;
-  inset: -1px;
-  border-radius: inherit;
-  border: 1px solid rgba(255, 255, 255, 0.94);
-  box-shadow: inset 0 1px 1px rgba(255, 255, 255, 0.98), 0 5px 12px rgba(15, 23, 42, 0.18);
+.rb-push-switch-track.is-glass-switch-ready .rb-push-switch-knob {
   opacity: 0;
   pointer-events: none;
-  transition: opacity 120ms ease;
 }
-.rb-push-switch-knob.is-liquefying {
-  background: rgba(255, 255, 255, 0.14);
-  transform: translate3d(0, 0, 0) scale(1.38);
-}
-.rb-push-switch-knob.is-liquefying::after {
-  opacity: 1;
-}
-#rolePushToggleBtn[aria-checked="true"] .rb-push-switch-track {
-  background: var(--accent-primary);
+#rolePushToggleBtn[aria-checked="true"] .rb-push-switch-track:not(.is-glass-switch-ready) {
+  background: #3291FF;
 }
 #rolePushToggleBtn[aria-checked="true"] .rb-push-switch-knob {
-  transform: translate3d(16px, 0, 0) scale(1);
-}
-#rolePushToggleBtn[aria-checked="true"] .rb-push-switch-knob.is-liquefying {
-  transform: translate3d(16px, 0, 0) scale(1.38);
+  transform: translate3d(22px, 0, 0) scale(1);
 }
 @media (hover: hover) and (pointer: fine) {
   .rb-role-push-row:hover {
@@ -7348,6 +7413,18 @@ body.is-quick-import-open #shareQuickImportPanel.rb-quick-import-panel,
   .rb-push-switch-track,
   .rb-push-switch-knob {
     transition-duration: 150ms;
+  }
+}
+@media (forced-colors: active) {
+  canvas.rb-glass-switch-canvas {
+    display: none !important;
+  }
+  .rb-push-switch-track.is-glass-switch-ready {
+    background: CanvasText !important;
+  }
+  .rb-push-switch-track.is-glass-switch-ready .rb-push-switch-knob {
+    opacity: 1 !important;
+    background: Canvas !important;
   }
 }
 
@@ -7618,7 +7695,39 @@ html[data-theme="dark"] .rb-role-nav-tray {
   border-top-color: rgba(255, 255, 255, 0.10) !important;
 }
 html[data-theme="dark"] .rb-push-switch-track {
-  background: rgba(255, 255, 255, 0.22);
+  background: #34353b;
+  --glass-surface: #111a2d;
+}
+html[data-theme="dark"] body.is-memory-mode .rb-push-switch-track {
+  --glass-surface: #1e160f;
+}
+html[data-theme="dark"] #headerPopoverPortal .rb-header-popover .lg-trough {
+  background: rgba(6, 11, 22, 0.64);
+  border-color: rgba(255, 255, 255, 0.14);
+}
+html[data-theme="dark"] #headerPopoverPortal .rb-header-popover .rb-btn-secondary,
+html[data-theme="dark"] #headerPopoverPortal #shareRoomLinkBtn,
+html[data-theme="dark"] #headerPopoverPortal #backendHealthBtn {
+  background: linear-gradient(180deg, rgba(36, 50, 76, 0.84) 0%, rgba(24, 35, 56, 0.78) 100%) !important;
+  border-color: rgba(255, 255, 255, 0.18) !important;
+}
+html[data-theme="dark"] #headerPopoverPortal .rb-header-popover .rb-cabinet-row,
+html[data-theme="dark"] #headerPopoverPortal #datePickerDropdownMenu .quick-date-btn:not(.bg-\[var\(--accent-primary\)\]),
+html[data-theme="dark"] #headerPopoverPortal #dateHoursPopoverList > *,
+html[data-theme="dark"] #headerPopoverPortal #joinRoomInput {
+  background-color: rgba(28, 40, 62, 0.78);
+  border-color: rgba(255, 255, 255, 0.16);
+}
+html[data-theme="dark"] #headerPopoverPortal #roleCardsGrid .rb-role-card.is-selected[data-role-id="p1"] {
+  background: linear-gradient(180deg, rgba(78, 28, 46, 0.86) 0%, rgba(52, 20, 36, 0.78) 100%) !important;
+  border: 1px solid rgba(251, 113, 133, 0.58) !important;
+}
+html[data-theme="dark"] #headerPopoverPortal #roleCardsGrid .rb-role-card.is-selected[data-role-id="p2"] {
+  background: linear-gradient(180deg, rgba(26, 50, 86, 0.86) 0%, rgba(18, 36, 64, 0.78) 100%) !important;
+  border: 1px solid rgba(96, 165, 250, 0.58) !important;
+}
+html[data-theme="dark"] .rb-push-switch-track.is-glass-switch-ready {
+  background: transparent !important;
 }
 html[data-theme="dark"] #roleNavTrack:not(:has([aria-pressed="true"]))::after {
   background: rgba(255, 255, 255, 0.18);
@@ -7801,11 +7910,11 @@ html[data-theme="dark"] #roleSwitcherPillBtn[data-lg-bleed-self="blue"] {
 }
 html[data-theme="dark"] #roleCardsGrid .rb-role-card {
   background:
-    radial-gradient(110% 65% at 50% 0%, rgba(255, 255, 255, 0.18) 0%, rgba(255, 255, 255, 0) 58%),
-    rgba(255, 255, 255, 0.10) !important;
+    radial-gradient(110% 65% at 50% 0%, rgba(255, 255, 255, 0.14) 0%, rgba(255, 255, 255, 0) 58%),
+    rgba(28, 40, 62, 0.78) !important;
   border: 0.75px solid rgba(255, 255, 255, 0.24) !important;
   box-shadow:
-    inset 0 1.5px 1px rgba(255, 255, 255, 0.36),
+    inset 0 1.5px 1px rgba(255, 255, 255, 0.34),
     inset 0 -1px 1.5px rgba(255, 255, 255, 0.12),
     0 10px 24px -5px rgba(2, 6, 23, 0.62),
     0 2px 6px -1px rgba(2, 6, 23, 0.42) !important;
@@ -8454,46 +8563,371 @@ html[data-theme="dark"] .rb-spot-action-sep {
   translate: 0 0;
 }
 
-/* 3. 詳情頁一週營業時間抽屜（嚴守零 nested backdrop-filter，純高度與外殼伸縮） */
-#previewWeeklyHoursDrawer[data-lg-select-panel="1"] {
-  display: block !important;
-  overflow: hidden;
-  transition: none !important;
-}
-#previewWeeklyHoursDrawer[data-lg-select-panel="1"][data-lg-select-state="opening"],
-#previewWeeklyHoursDrawer[data-lg-select-panel="1"][data-lg-select-state="open"],
-#previewWeeklyHoursDrawer[data-lg-select-panel="1"][data-lg-select-state="closing"] {
-  opacity: 1 !important;
-  visibility: visible !important;
-}
-#previewWeeklyHoursDrawer[data-lg-select-panel="1"][data-lg-select-state="opening"],
-#previewWeeklyHoursDrawer[data-lg-select-panel="1"][data-lg-select-state="closing"] {
-  will-change: height, opacity;
-}
-#previewWeeklyHoursDrawer[data-lg-select-panel="1"][data-lg-select-state="open"] {
-  overflow: visible;
-  pointer-events: auto;
-  margin-top: 8px;
-  will-change: auto;
-}
-#previewWeeklyHoursDrawer[data-lg-select-panel="1"][data-lg-select-state="closing"] {
-  pointer-events: none;
-}
-#previewWeeklyHoursDrawer[data-lg-select-panel="1"][data-lg-select-state="closed"] {
+/* 3. 詳情頁行內 Liquid Glass 展開抽屜（#previewWeeklyHoursDrawer & #detailActionMenuDrawer 共用：GlassMenu Grow ＋ 同步下方避讓，零 nested backdrop-filter） */
+.rb-detail-inline-drawer {
+  position: relative;
+  z-index: 4;
+  width: 100%;
   height: 0;
-  opacity: 0 !important;
-  visibility: hidden !important;
-  pointer-events: none;
   margin-top: 0;
-  will-change: auto;
-}
-#previewWeeklyHoursDrawer[data-lg-select-panel="1"] #previewWeeklyHoursInner {
-  transform-origin: 50% 0% !important;
+  overflow: hidden;
+  visibility: hidden;
+  pointer-events: none;
   transition: none !important;
-  opacity: 1;
-  transform: none;
+}
+.rb-detail-inline-drawer[data-lg-menu-state="opening"],
+.rb-detail-inline-drawer[data-lg-menu-state="closing"] {
+  overflow: visible;
+  visibility: visible;
+}
+.rb-detail-inline-drawer[data-lg-menu-state="open"] {
+  height: auto;
+  margin-top: 8px;
+  overflow: visible;
+  visibility: visible;
+  pointer-events: auto;
+}
+.rb-detail-inline-drawer[data-lg-menu-state="closing"] {
+  pointer-events: none;
+}
+.rb-detail-inline-drawer[data-lg-menu-state="closed"] {
+  height: 0;
+  margin-top: 0;
+  overflow: hidden;
+  visibility: hidden;
+  pointer-events: none;
+}
+.rb-detail-inline-stage {
+  position: relative;
+  width: 100%;
+  box-sizing: border-box;
+}
+.rb-detail-inline-drawer.is-align-end .rb-detail-action-stage {
+  width: 196px;
+  max-width: 100%;
+  margin-left: auto;
+}
+.rb-detail-inline-glass {
+  position: absolute;
+  inset: 0;
+  border-radius: 18px;
+  pointer-events: none;
+  z-index: 0;
+  transform-origin: 50% 50%;
   backdrop-filter: none !important;
   -webkit-backdrop-filter: none !important;
+  background:
+    radial-gradient(110% 42% at 50% 0%, rgba(255, 255, 255, 0.86) 0%, rgba(255, 255, 255, 0) 60%),
+    linear-gradient(180deg, rgba(255, 255, 255, 0.80) 0%, rgba(244, 248, 255, 0.64) 100%);
+  border: 0.75px solid rgba(255, 255, 255, 0.90);
+  box-shadow:
+    inset 0 1.5px 1px rgba(255, 255, 255, 0.96),
+    inset 0 -1px 1.5px rgba(255, 255, 255, 0.65),
+    0 10px 24px -6px rgba(15, 23, 42, 0.12),
+    0 2px 6px rgba(15, 23, 42, 0.06);
+  transition: none !important;
+}
+.rb-detail-inline-glass::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  padding: 1px;
+  pointer-events: none;
+  z-index: 3;
+  background: linear-gradient(
+    135deg,
+    rgba(255, 255, 255, 0.92) 0%,
+    rgba(255, 255, 255, 0.28) 28%,
+    rgba(255, 255, 255, 0.04) 56%,
+    rgba(255, 255, 255, 0.52) 100%
+  );
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask-composite: exclude;
+}
+html[data-theme="dark"] .rb-detail-inline-glass {
+  background:
+    radial-gradient(110% 42% at 50% 0%, rgba(255, 255, 255, 0.12) 0%, rgba(255, 255, 255, 0) 62%),
+    linear-gradient(180deg, rgba(24, 36, 60, 0.84) 0%, rgba(14, 22, 38, 0.78) 100%);
+  border-color: rgba(255, 255, 255, 0.20);
+  box-shadow:
+    inset 0 1.5px 1px rgba(255, 255, 255, 0.26),
+    inset 0 -1px 1.5px rgba(255, 255, 255, 0.08),
+    0 14px 30px -6px rgba(2, 6, 23, 0.58),
+    0 3px 8px -1px rgba(2, 6, 23, 0.38);
+}
+html[data-theme="dark"] .rb-detail-inline-glass::after {
+  background: linear-gradient(
+    135deg,
+    rgba(255, 255, 255, 0.36) 0%,
+    rgba(255, 255, 255, 0.11) 28%,
+    rgba(255, 255, 255, 0.02) 56%,
+    rgba(255, 255, 255, 0.20) 100%
+  );
+}
+body.is-memory-mode .rb-detail-inline-glass {
+  background:
+    radial-gradient(110% 42% at 50% 0%, rgba(255, 253, 249, 0.88) 0%, rgba(255, 253, 249, 0) 60%),
+    linear-gradient(180deg, rgba(255, 252, 245, 0.82) 0%, rgba(248, 239, 224, 0.64) 100%);
+  border-color: rgba(255, 251, 244, 0.90);
+  box-shadow:
+    inset 0 1.5px 1px rgba(255, 253, 249, 0.96),
+    inset 0 -1px 1.5px rgba(255, 249, 238, 0.65),
+    0 10px 24px -6px rgba(96, 62, 24, 0.12),
+    0 2px 6px rgba(96, 62, 24, 0.06);
+}
+body.is-memory-mode .rb-detail-inline-glass::after {
+  background: linear-gradient(
+    135deg,
+    rgba(255, 253, 249, 0.92) 0%,
+    rgba(255, 248, 236, 0.30) 28%,
+    rgba(255, 248, 236, 0.04) 56%,
+    rgba(255, 251, 244, 0.56) 100%
+  );
+}
+html[data-theme="dark"] body.is-memory-mode .rb-detail-inline-glass {
+  background:
+    radial-gradient(110% 42% at 50% 0%, rgba(255, 240, 214, 0.12) 0%, rgba(255, 240, 214, 0) 62%),
+    linear-gradient(180deg, rgba(42, 30, 20, 0.86) 0%, rgba(28, 20, 13, 0.80) 100%);
+  border-color: rgba(253, 224, 178, 0.22);
+  box-shadow:
+    inset 0 1.5px 1px rgba(255, 244, 224, 0.26),
+    inset 0 -1px 1.5px rgba(255, 236, 200, 0.09),
+    0 14px 30px -6px rgba(12, 8, 4, 0.58),
+    0 3px 8px -1px rgba(12, 8, 4, 0.38);
+}
+.rb-detail-inline-content {
+  position: relative;
+  z-index: 1;
+  width: 100%;
+  box-sizing: border-box;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+.rb-detail-inline-drawer[data-lg-menu-state="opening"] .rb-detail-inline-glass,
+.rb-detail-inline-drawer[data-lg-menu-state="closing"] .rb-detail-inline-glass {
+  will-change: transform, opacity;
+}
+.rb-detail-inline-drawer[data-lg-menu-state="opening"] .rb-detail-inline-content,
+.rb-detail-inline-drawer[data-lg-menu-state="closing"] .rb-detail-inline-content {
+  will-change: opacity, clip-path, filter;
+}
+
+/* 一週營業時間液態玻璃卡內部結構（對齊詳情卡光學質感與焦散高亮列） */
+.rb-weekly-hours-card {
+  padding: 12px 14px 13px;
+}
+.rb-weekly-hours-head {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding-bottom: 9px;
+  margin-bottom: 8px;
+}
+.rb-weekly-hours-head::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 1px;
+  pointer-events: none;
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    rgba(15, 23, 42, 0.09) 14%,
+    rgba(15, 23, 42, 0.09) 86%,
+    transparent 100%
+  );
+}
+html[data-theme="dark"] .rb-weekly-hours-head::after {
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    rgba(255, 255, 255, 0.14) 14%,
+    rgba(255, 255, 255, 0.14) 86%,
+    transparent 100%
+  );
+}
+body.is-memory-mode .rb-weekly-hours-head::after {
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    rgba(120, 82, 36, 0.12) 14%,
+    rgba(120, 82, 36, 0.12) 86%,
+    transparent 100%
+  );
+}
+html[data-theme="dark"] body.is-memory-mode .rb-weekly-hours-head::after {
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    rgba(253, 224, 178, 0.16) 14%,
+    rgba(253, 224, 178, 0.16) 86%,
+    transparent 100%
+  );
+}
+.rb-weekly-hours-title {
+  font-size: 11.5px;
+  font-weight: 700;
+  letter-spacing: 0.01em;
+  color: var(--ink-secondary);
+}
+.rb-weekly-hours-collapse {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 3px 9px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--ink-secondary);
+  background: rgba(15, 23, 42, 0.05);
+  border: 1px solid rgba(15, 23, 42, 0.08);
+  cursor: pointer;
+  transition: background-color 140ms ease, color 140ms ease, transform 140ms var(--ease-out);
+}
+.rb-weekly-hours-collapse:active {
+  transform: scale(0.96);
+}
+html[data-theme="dark"] .rb-weekly-hours-collapse {
+  color: #E2E8F0;
+  background: rgba(255, 255, 255, 0.09);
+  border-color: rgba(255, 255, 255, 0.16);
+}
+@media (hover: hover) and (pointer: fine) {
+  .rb-weekly-hours-collapse:hover {
+    background: rgba(15, 23, 42, 0.09);
+    color: var(--ink-primary);
+  }
+  html[data-theme="dark"] .rb-weekly-hours-collapse:hover {
+    background: rgba(255, 255, 255, 0.16);
+    color: #FFFFFF;
+  }
+}
+.rb-weekly-hours-grid {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 3px;
+}
+@media (min-width: 640px) {
+  .rb-weekly-hours-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    column-gap: 12px;
+  }
+}
+.rb-weekly-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 5px 10px;
+  border-radius: 11px;
+  font-size: 12px;
+  line-height: 1.35;
+  font-variant-numeric: tabular-nums;
+  color: var(--ink-primary);
+}
+.rb-weekly-day {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-weight: 500;
+  color: var(--ink-secondary);
+}
+.rb-weekly-time {
+  font-weight: 600;
+  color: var(--ink-primary);
+}
+.rb-weekly-time.is-closed-day {
+  color: #DC2626;
+  font-weight: 700;
+}
+html[data-theme="dark"] .rb-weekly-time.is-closed-day {
+  color: #FDA4AF;
+}
+.rb-weekly-row.is-active-day {
+  background:
+    linear-gradient(180deg, rgba(244, 63, 94, 0.14) 0%, rgba(244, 63, 94, 0.08) 100%);
+  border: 1px solid rgba(244, 63, 94, 0.24);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.65);
+}
+.rb-weekly-row.is-active-day .rb-weekly-day,
+.rb-weekly-row.is-active-day .rb-weekly-time:not(.is-closed-day) {
+  color: #BE123C;
+  font-weight: 700;
+}
+html[data-theme="dark"] .rb-weekly-row.is-active-day {
+  background:
+    linear-gradient(180deg, rgba(251, 113, 133, 0.22) 0%, rgba(244, 63, 94, 0.13) 100%);
+  border-color: rgba(251, 113, 133, 0.34);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.16);
+}
+html[data-theme="dark"] .rb-weekly-row.is-active-day .rb-weekly-day,
+html[data-theme="dark"] .rb-weekly-row.is-active-day .rb-weekly-time:not(.is-closed-day) {
+  color: #FECDD3;
+  font-weight: 700;
+}
+body.is-memory-mode .rb-weekly-row.is-active-day {
+  background:
+    linear-gradient(180deg, rgba(196, 127, 53, 0.16) 0%, rgba(196, 127, 53, 0.09) 100%);
+  border-color: rgba(184, 115, 36, 0.28);
+}
+body.is-memory-mode .rb-weekly-row.is-active-day .rb-weekly-day,
+body.is-memory-mode .rb-weekly-row.is-active-day .rb-weekly-time:not(.is-closed-day) {
+  color: #8C5514;
+}
+html[data-theme="dark"] body.is-memory-mode .rb-weekly-row.is-active-day {
+  background:
+    linear-gradient(180deg, rgba(251, 191, 36, 0.22) 0%, rgba(217, 149, 59, 0.12) 100%);
+  border-color: rgba(251, 191, 36, 0.34);
+}
+html[data-theme="dark"] body.is-memory-mode .rb-weekly-row.is-active-day .rb-weekly-day,
+html[data-theme="dark"] body.is-memory-mode .rb-weekly-row.is-active-day .rb-weekly-time:not(.is-closed-day) {
+  color: #FDE68A;
+}
+.rb-weekly-day-tag {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 6px;
+  border-radius: 999px;
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 1.4;
+  background: rgba(244, 63, 94, 0.14);
+  color: #BE123C;
+}
+html[data-theme="dark"] .rb-weekly-day-tag {
+  background: rgba(251, 113, 133, 0.22);
+  color: #FECDD3;
+}
+body.is-memory-mode .rb-weekly-day-tag {
+  background: rgba(196, 127, 53, 0.16);
+  color: #8C5514;
+}
+html[data-theme="dark"] body.is-memory-mode .rb-weekly-day-tag {
+  background: rgba(251, 191, 36, 0.24);
+  color: #FDE68A;
+}
+
+@media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
+  .rb-detail-inline-glass {
+    background: #FFFFFF !important;
+    border: 1.5px solid rgba(15, 23, 42, 0.36) !important;
+    box-shadow: none !important;
+  }
+  .rb-detail-inline-glass::after {
+    display: none !important;
+  }
+  html[data-theme="dark"] .rb-detail-inline-glass {
+    background: #141E33 !important;
+    border-color: rgba(255, 255, 255, 0.36) !important;
+    color: #F8FAFC !important;
+  }
 }
 
 /* 4. 觸發鈕物理伸縮保護、箭頭旋轉與收合 SETTLE 高光承接 */
@@ -8522,6 +8956,15 @@ html[data-theme="dark"] [data-lg-select-settle="1"] {
     translate: none !important;
     scale: none !important;
     filter: none !important;
+  }
+  .rb-detail-inline-glass,
+  .rb-detail-inline-content {
+    transform: none !important;
+    clip-path: none !important;
+    filter: none !important;
+  }
+  .rb-detail-inline-drawer {
+    transition: opacity 155ms ease !important;
   }
   [data-lg-select-panel="1"],
   [data-lg-select-panel="1"] #previewWeeklyHoursInner {
@@ -8625,6 +9068,105 @@ html[data-theme="dark"] body.is-memory-mode #qiFocusBackdrop.rb-qi-focus-backdro
   display: flex;
   flex-direction: column;
   align-items: center;
+}
+.rb-qi-card-deck {
+  position: relative;
+  width: 100%;
+  pointer-events: none;
+}
+#shareQuickImportPanel.rb-quick-import-panel {
+  position: relative;
+  z-index: 3;
+}
+.rb-qi-deck-back {
+  position: absolute;
+  inset: 0;
+  border-radius: 26px;
+  pointer-events: none;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  padding: 0 18px 6px;
+  transform-origin: center bottom;
+  will-change: transform, opacity;
+  background: linear-gradient(165deg, rgba(244, 248, 255, 0.88) 0%, rgba(232, 240, 252, 0.84) 100%);
+  border: 1px solid rgba(255, 255, 255, 0.72);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.82),
+    0 14px 32px -10px rgba(15, 23, 42, 0.24);
+}
+.rb-qi-deck-back.is-back-1 {
+  z-index: 2;
+  opacity: 0.94;
+  transform: translate3d(0, 28px, 0) scale(0.945);
+}
+.rb-qi-deck-back.is-back-2 {
+  z-index: 1;
+  opacity: 0.76;
+  transform: translate3d(0, 40px, 0) scale(0.89);
+}
+.rb-qi-deck-back-bar {
+  height: 22px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-width: 0;
+  font-size: 11px;
+  line-height: 1;
+}
+.rb-qi-deck-back-main {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  flex: 1 1 auto;
+}
+.rb-qi-deck-back-eyebrow {
+  flex-shrink: 0;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  color: var(--accent-primary);
+}
+.rb-qi-deck-next-title {
+  font-weight: 700;
+  color: var(--ink-l2);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.rb-qi-deck-next-cat {
+  flex-shrink: 0;
+  font-size: 10.5px;
+  font-weight: 600;
+  color: var(--ink-l4);
+  white-space: nowrap;
+}
+html[data-theme="dark"] .rb-qi-deck-back {
+  background: linear-gradient(165deg, rgba(22, 33, 54, 0.90) 0%, rgba(13, 21, 38, 0.88) 100%);
+  border-color: rgba(255, 255, 255, 0.22);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.24),
+    0 18px 36px -10px rgba(2, 6, 23, 0.64);
+}
+html[data-theme="dark"] .rb-qi-deck-next-title {
+  color: #F1F5F9;
+}
+html[data-theme="dark"] .rb-qi-deck-next-cat {
+  color: #CBD5E1;
+}
+body.is-memory-mode .rb-qi-deck-back {
+  background: linear-gradient(165deg, rgba(253, 248, 240, 0.90) 0%, rgba(244, 233, 218, 0.86) 100%);
+  border-color: rgba(217, 178, 128, 0.34);
+}
+html[data-theme="dark"] body.is-memory-mode .rb-qi-deck-back {
+  background: linear-gradient(165deg, rgba(36, 26, 18, 0.92) 0%, rgba(22, 16, 11, 0.90) 100%);
+  border-color: rgba(251, 191, 36, 0.24);
+}
+@media (prefers-reduced-motion: reduce) {
+  .rb-qi-deck-back {
+    transition: opacity 150ms ease !important;
+  }
 }
 html[data-theme="dark"] #shareQuickImportPanel.rb-quick-import-panel {
   box-shadow:

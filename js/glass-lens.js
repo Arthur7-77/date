@@ -636,10 +636,10 @@ export function attachGlassTabsLens(containerEl, thumbEl, options = {}) {
     placeThumb(btn.offsetLeft, btn.offsetWidth);
 
     const immediate = Boolean(opts.immediate);
-    const keepColor = selectedColor;
     const old = target;
     const next = measure(btn);
     if (!next) return;
+    selectedColor = getComputedStyle(btn).color;
 
     if (apart) {
       apart = false;
@@ -670,7 +670,6 @@ export function attachGlassTabsLens(containerEl, thumbEl, options = {}) {
     }
 
     view.visible = true;
-    selectedColor = keepColor;
     start();
     target = next;
     engine.wake();
@@ -932,9 +931,12 @@ export function attachGlassTabsLens(containerEl, thumbEl, options = {}) {
     refreshTheme() {
       view.dirty = true;
       const activeBtn = getOptionButtons().find(isBtnSelected);
-      if (activeBtn && !active) {
-        const refreshed = measure(activeBtn);
-        if (refreshed) target = refreshed;
+      if (activeBtn) {
+        selectedColor = getComputedStyle(activeBtn).color;
+        if (!active) {
+          const refreshed = measure(activeBtn);
+          if (refreshed) target = refreshed;
+        }
       }
       if (active) engine.wake();
     },

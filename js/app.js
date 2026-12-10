@@ -2287,9 +2287,16 @@ function updateMobileSheetSummary() {
       return /maps\.apple\/p\/[^\s/?#]+|[?&](?:place-id|auid)=[^&#]+/i.test(u);
     }
 
-    // 清洗店名供 Apple 地圖 POI 搜尋：剝除 Google 常見 SEO 後綴（保留合法分店名），排除無意義標題與純座標
+    // 清洗店名供 Apple 地圖 POI 搜尋：底線轉空白、剝除 SEO 後綴（保留合法分店名）與營業狀態括號，排除無意義標題與純座標
     function cleanNameForAppleSearch(rawName) {
-      const s = String(rawName || '').trim();
+      let s = String(rawName || '').trim();
+      if (!s || s === '約會地點' || isAppleMeaninglessTitle(s) || parseCoordPair(s)) return '';
+      s = s
+        .replace(/_/g, ' ')
+        .replace(/^【[^】]{1,18}】\s*/, '')
+        .replace(/\s*[（(](?:預約制|公休|暫停營業|已歇業|需預約|寵物友善|訂位)[^)）]{0,16}[)）]\s*$/i, '')
+        .replace(/\s{2,}/g, ' ')
+        .trim();
       if (!s || s === '約會地點' || isAppleMeaninglessTitle(s) || parseCoordPair(s)) return '';
       const parts = s.split(/\s*[｜]\s*|\s+\|\s+/).map(p => p.trim()).filter(Boolean);
       if (parts.length > 1 && parts[0].length >= 2) {
@@ -2390,14 +2397,22 @@ function updateMobileSheetSummary() {
       return '';
     }
 
-    // Apple 地圖路線停靠點格式化（優先精準經緯度 lat,lng 確保定位零飄移，無座標再退回純地址，最後退回店名；絕不把店名與路名拼成字串以免地名數字污染門牌）
+    // Apple 地圖路線停靠點格式化（方案 B+：清洗後店名 ＋ 縣市行政區，不帶門牌號以顯示 POI 店名與店家資訊卡；無店名時退回精準經緯度／地址）
     function formatAppleStopParam(spot) {
       if (!spot) return '';
+      const cleanName = cleanNameForAppleSearch(spot.name);
+      if (cleanName) {
+        const district = extractTaiwanDistrict(spot.address || '');
+        if (district && !normalizeCityToken(cleanName).includes(district)) {
+          return `${cleanName} ${district}`;
+        }
+        return cleanName;
+      }
       const pair = parseCoordPair(spot.coords);
       if (pair) return formatCoordPair(pair[0], pair[1]);
       const cleanAddr = cleanTaiwanAddressForApple(spot.address);
       if (cleanAddr) return cleanAddr;
-      return cleanNameForAppleSearch(spot.name) || String(spot.name || '').trim();
+      return String(spot.name || '').trim();
     }
 
     // Apple 地圖多點／單點路線 URL 產生器（3 站以上在 Unified 模式下固定使用 Apple 地圖唯一支援多停靠點的 driving 模式）
@@ -5238,13 +5253,22 @@ function updateMobileSheetSummary() {
       return null;
     }
 
-    function buildWeeklyHoursRowsHtml(weeklyHours) {
+    function buildWeeklyHoursRowsHtml(weeklyHours, opts = {}) {
       const activeDay = getPlannedDateInfo(state.plannedDate).dayOfWeek;
       const displayOrder = [1, 2, 3, 4, 5, 6, 0];
+      const isDetail = opts.variant === 'detail';
       return displayOrder.map(d => {
         const val = readWeeklyDayValue(weeklyHours, d) || '—';
         const isCurrent = d === activeDay;
         const isClosed = /^(公休|休息|店休|休館)$/.test(val);
+        if (isDetail) {
+          return `
+            <div class="rb-weekly-row ${isCurrent ? 'is-active-day' : ''}">
+              <span class="rb-weekly-day">${WEEKDAY_SHORT[d]}${isCurrent ? '<span class="rb-weekly-day-tag">約會日</span>' : ''}</span>
+              <span class="rb-weekly-time ${isClosed ? 'is-closed-day' : ''}">${escapeHtml(val)}</span>
+            </div>
+          `;
+        }
         return `
           <div class="flex items-center justify-between gap-2 px-2 py-0.5 rounded-lg ${isCurrent ? 'bg-roseTea/20 font-bold text-roseDeep' : ''}">
             <span>${WEEKDAY_SHORT[d]}${isCurrent ? '（約會日）' : ''}</span>
@@ -5271,10 +5295,14 @@ function updateMobileSheetSummary() {
       const spot = state.spots.find(s => s.id === state.selectedId);
       const hasWeekly = spot && spot.weeklyHours && hasWeeklyHoursData(spot.weeklyHours);
       if (!hasWeekly) {
-        showStatusPill('此站點目前僅有單日營業時間，點擊右側重新整理鍵可重新抓取完整一週時段');
+        showStatusPill('此站點目前僅有單日營業時間，點擊更多操作內的更新店家資訊可重新抓取');
         return;
       }
-      previewWeeklyDrawerOpen = !previewWeeklyDrawerOpen;
+      const nextOpen = !previewWeeklyDrawerOpen;
+      if (nextOpen && spotActionMenuSourceKind === 'detail') {
+        closeSpotActionMenu();
+      }
+      previewWeeklyDrawerOpen = nextOpen;
       triggerHaptic('selection');
       renderPreviewWeeklyDrawer(spot, { animate: true });
     }
@@ -5338,6 +5366,8 @@ function updateMobileSheetSummary() {
     function renderPreviewWeeklyDrawer(spot, opts = {}) {
       const animate = Boolean(opts.animate);
       const drawer = document.getElementById('previewWeeklyHoursDrawer');
+      const stage = document.getElementById('previewWeeklyHoursStage');
+      const glass = document.getElementById('previewWeeklyHoursGlass');
       const inner = document.getElementById('previewWeeklyHoursInner') || drawer;
       const hoursBtn = document.getElementById('previewOpeningHours');
       if (!drawer || !inner) return;
@@ -5347,32 +5377,49 @@ function updateMobileSheetSummary() {
         hoursBtn.setAttribute('aria-expanded', isOpen ? 'true' : 'false');
         hoursBtn.setAttribute('aria-controls', 'previewWeeklyHoursDrawer');
       }
+      const curState = drawer.dataset.lgMenuState || 'closed';
       if (!isOpen) {
-        drawer.classList.remove('is-open');
-        closeGlassSelect(drawer, {
-          instant: !animate || lastInputWasKey,
-          onClosed: () => drawer.setAttribute('aria-hidden', 'true')
+        if (curState === 'closed' && !drawer.classList.contains('is-open')) {
+          drawer.setAttribute('aria-hidden', 'true');
+          return;
+        }
+        drawer.setAttribute('aria-hidden', 'true');
+        const instant = !animate || lastInputWasKey;
+        if (instant) {
+          drawer.classList.remove('is-open');
+        }
+        closeGlassMenu(drawer, {
+          instant,
+          onClosed: () => {
+            drawer.classList.remove('is-open');
+            drawer.setAttribute('aria-hidden', 'true');
+          }
         });
         return;
       }
       inner.innerHTML = `
-        <div class="flex items-center justify-between mb-1.5">
-          <span class="text-[11px] font-semibold text-[var(--ink-secondary)]">一週完整營業時間</span>
-          <button type="button" onclick="togglePreviewWeeklyHours()" class="text-[11px] text-[var(--accent-primary)] font-semibold cursor-pointer inline-flex items-center gap-0.5">
+        <div class="rb-weekly-hours-head">
+          <span class="rb-weekly-hours-title">一週完整營業時間</span>
+          <button type="button" onclick="togglePreviewWeeklyHours()" class="rb-btn rb-weekly-hours-collapse">
             <span>收合</span>${lucideIcon('chevron-up', 'w-3 h-3 shrink-0')}
           </button>
         </div>
-        <div class="grid grid-cols-1 sm:grid-cols-2 gap-x-3 gap-y-0.5">${buildWeeklyHoursRowsHtml(spot.weeklyHours)}</div>
+        <div class="rb-weekly-hours-grid">${buildWeeklyHoursRowsHtml(spot.weeklyHours, { variant: 'detail' })}</div>
       `;
       drawer.setAttribute('aria-hidden', 'false');
       drawer.classList.add('is-open');
-      openGlassSelect(drawer, {
+      if (!animate && (curState === 'open' || curState === 'opening')) {
+        return;
+      }
+      openGlassMenu(drawer, {
+        mode: 'inline',
+        stageEl: stage,
+        glassEl: glass,
+        listEl: inner,
         originEl: hoursBtn || drawer,
-        swayEl: hoursBtn || drawer,
-        surfaceEl: inner,
-        mode: 'drawer',
-        baseRadius: 12,
-        items: collectGlassSelectItems('weeklyHours', inner),
+        baseRadius: 18,
+        openMarginTop: 8,
+        isFramelessTrigger: false,
         instant: !animate || lastInputWasKey
       });
     }
@@ -9205,6 +9252,9 @@ function updateMobileSheetSummary() {
       const dateInfo = getPlannedDateInfo(state.plannedDate);
       const spotChanged = lastRenderedDetailSpotId !== null && lastRenderedDetailSpotId !== spot.id;
       lastRenderedDetailSpotId = spot.id;
+      if (spotChanged && spotActionMenuSourceKind === 'detail' && spotActionMenuTargetId !== spot.id) {
+        closeSpotActionMenu({ instant: true });
+      }
 
       if (!opts.skipCarouselSync && detailCarousel) detailCarousel.sync(getOrderedSpots(), spot.id, Boolean(opts.smoothRail || spotChanged));
 
@@ -10975,11 +11025,12 @@ function updateMobileSheetSummary() {
       const instant = Boolean(opts.instant);
       const backdrop = document.getElementById('spotActionMenuBackdrop');
       const popover = document.getElementById('spotActionMenuPopover');
-      const curMenuState = popover ? (popover.dataset.lgMenuState || 'closed') : 'closed';
-      const wasActiveMenu = Boolean(
-        spotActionMenuTriggerEl
-        || (popover && (curMenuState === 'open' || curMenuState === 'opening' || popover.classList.contains('is-open')))
-      );
+      const detailDrawer = document.getElementById('detailActionMenuDrawer');
+      const popState = popover ? (popover.dataset.lgMenuState || 'closed') : 'closed';
+      const detailState = detailDrawer ? (detailDrawer.dataset.lgMenuState || 'closed') : 'closed';
+      const isPopActive = Boolean(popover && (popState === 'open' || popState === 'opening' || popover.classList.contains('is-open')));
+      const isDetailActive = Boolean(detailDrawer && (detailState === 'open' || detailState === 'opening' || detailDrawer.classList.contains('is-open')));
+      const wasActiveMenu = Boolean(spotActionMenuTriggerEl || isPopActive || isDetailActive);
       if (opts.userDismiss && wasActiveMenu) {
         triggerHaptic('selection', { syncGesture: true });
       }
@@ -11008,15 +11059,38 @@ function updateMobileSheetSummary() {
           spotActionMenuLastOriginEl = null;
           popover.classList.remove('is-open');
         }
-        closeGlassMenu(popover, {
-          instant,
-          onClosed() {
-            spotActionMenuLastOriginEl = null;
-            popover.classList.remove('is-open');
-            popover.setAttribute('aria-hidden', 'true');
-          }
-        });
-      } else {
+        if (isPopActive || popState === 'closing' || instant) {
+          closeGlassMenu(popover, {
+            instant,
+            onClosed() {
+              spotActionMenuLastOriginEl = null;
+              popover.classList.remove('is-open');
+              popover.setAttribute('aria-hidden', 'true');
+            }
+          });
+        }
+      }
+      if (detailDrawer) {
+        if (document.activeElement && detailDrawer.contains(document.activeElement) && typeof document.activeElement.blur === 'function') {
+          document.activeElement.blur();
+        }
+        detailDrawer.setAttribute('aria-hidden', 'true');
+        if (instant) {
+          spotActionMenuLastOriginEl = null;
+          detailDrawer.classList.remove('is-open');
+        }
+        if (isDetailActive || detailState === 'closing' || instant) {
+          closeGlassMenu(detailDrawer, {
+            instant,
+            onClosed() {
+              spotActionMenuLastOriginEl = null;
+              detailDrawer.classList.remove('is-open');
+              detailDrawer.setAttribute('aria-hidden', 'true');
+            }
+          });
+        }
+      }
+      if (!popover && !detailDrawer) {
         spotActionMenuLastOriginEl = null;
       }
     }
@@ -11031,16 +11105,19 @@ function updateMobileSheetSummary() {
       if (!resolvedId || !state.spots.some((s) => s && s.id === resolvedId)) return;
       const triggerEl = (e && e.currentTarget) || (e && e.target && typeof e.target.closest === 'function' ? e.target.closest('button') : null);
       const popover = document.getElementById('spotActionMenuPopover');
+      const detailDrawer = document.getElementById('detailActionMenuDrawer');
       const backdrop = document.getElementById('spotActionMenuBackdrop');
-      if (!popover || !triggerEl) return;
+      const isDetailSource = sourceKind === 'detail';
+      const resolvedSourceKind = isDetailSource ? 'detail' : 'card';
+      const activeContainer = isDetailSource ? detailDrawer : popover;
+      if (!activeContainer || !triggerEl) return;
 
-      const menuState = popover.dataset.lgMenuState || 'closed';
-      const resolvedSourceKind = sourceKind === 'detail' ? 'detail' : 'card';
+      const menuState = activeContainer.dataset.lgMenuState || 'closed';
       // 再次點擊同一顆「⋯」直接收合（支援清單重繪重建節點與展開中途平滑反轉收回）
       if (
         spotActionMenuTargetId === resolvedId
         && spotActionMenuSourceKind === resolvedSourceKind
-        && (menuState === 'open' || menuState === 'opening' || popover.classList.contains('is-open'))
+        && (menuState === 'open' || menuState === 'opening' || activeContainer.classList.contains('is-open'))
       ) {
         closeSpotActionMenu({ userDismiss: true });
         return;
@@ -11059,18 +11136,42 @@ function updateMobileSheetSummary() {
       triggerEl.setAttribute('aria-expanded', 'true');
       triggerHaptic('light');
 
+      if (isDetailSource) {
+        if (previewWeeklyDrawerOpen) {
+          previewWeeklyDrawerOpen = false;
+          const curSpot = state.spots.find((s) => s && s.id === resolvedId) || null;
+          renderPreviewWeeklyDrawer(curSpot, { animate: true });
+        }
+        const altMapBtn = document.getElementById('detailActionMenuAltMapBtn');
+        const altMapLabel = document.getElementById('detailActionMenuAltMapLabel');
+        if (altMapBtn) altMapBtn.classList.toggle('hidden', !hasChosenNavProvider());
+        if (altMapLabel) altMapLabel.textContent = getNavProvider() === 'apple' ? '改用 Google 地圖開啟' : '改用 Apple 地圖開啟';
+        detailDrawer.setAttribute('aria-hidden', 'false');
+        detailDrawer.classList.add('is-open');
+        openGlassMenu(detailDrawer, {
+          mode: 'inline',
+          stageEl: document.getElementById('detailActionMenuStage'),
+          glassEl: document.getElementById('detailActionMenuGlass'),
+          listEl: document.getElementById('detailActionMenuList'),
+          originEl: triggerEl,
+          baseRadius: 18,
+          openMarginTop: 8,
+          isFramelessTrigger: false
+        });
+        return;
+      }
+
       const vw = window.innerWidth || 390;
       const vh = window.innerHeight || 844;
-      const isDetailSource = sourceKind === 'detail';
       const altMapBtn = document.getElementById('spotActionMenuAltMapBtn');
       const altMapLabel = document.getElementById('spotActionMenuAltMapLabel');
-      if (altMapBtn) altMapBtn.classList.toggle('hidden', !isDetailSource || !hasChosenNavProvider());
+      if (altMapBtn) altMapBtn.classList.add('hidden');
       if (altMapLabel) altMapLabel.textContent = getNavProvider() === 'apple' ? '改用 Google 地圖開啟' : '改用 Apple 地圖開啟';
 
-      popover.setAttribute('data-menu-source', sourceKind || 'card');
+      popover.setAttribute('data-menu-source', 'card');
       const rect = triggerEl.getBoundingClientRect();
-      const menuW = popover.offsetWidth || (isDetailSource ? 176 : 148);
-      const menuH = popover.offsetHeight || (isDetailSource ? (hasChosenNavProvider() ? 172 : 132) : 92);
+      const menuW = popover.offsetWidth || 148;
+      const menuH = popover.offsetHeight || 92;
       const gap = 6;
       const left = Math.max(12, Math.min(vw - menuW - 12, Math.round(rect.right - menuW)));
       const openAbove = (vh - rect.bottom) < (menuH + 24) && rect.top > (menuH + 24);
@@ -11093,7 +11194,7 @@ function updateMobileSheetSummary() {
         listEl: document.getElementById('spotActionMenuList'),
         originEl: triggerEl,
         baseRadius: 16,
-        isFramelessTrigger: !isDetailSource
+        isFramelessTrigger: true
       });
     }
 
@@ -12395,6 +12496,7 @@ function updateMobileSheetSummary() {
       pendingQuickImportQueue = [];
       dismissedPendingImportIds.clear();
       preferredPendingQuickImportId = '';
+      quickImportBatchAddedIds = [];
       if (pendingQuickImportNextTimer) {
         clearTimeout(pendingQuickImportNextTimer);
         pendingQuickImportNextTimer = 0;
@@ -14399,6 +14501,7 @@ function updateMobileSheetSummary() {
     const dismissedPendingImportIds = new Set();
     let preferredPendingQuickImportId = '';
     let pendingQuickImportNextTimer = 0;
+    let quickImportBatchAddedIds = [];
     const quickImportSwipe = {
       pointerId: null,
       tracking: false,
@@ -14423,6 +14526,8 @@ function updateMobileSheetSummary() {
         modal: document.getElementById('shareQuickImportModal'),
         backdrop: document.getElementById('qiFocusBackdrop'),
         panel: document.getElementById('shareQuickImportPanel'),
+        back1: document.getElementById('qiDeckCardBack1'),
+        back2: document.getElementById('qiDeckCardBack2'),
         glowConfirm: document.getElementById('qiSwipeEdgeGlowConfirm'),
         glowCancel: document.getElementById('qiSwipeEdgeGlowCancel'),
         cueLeft: document.getElementById('qiSwipeCueLeft'),
@@ -14430,8 +14535,55 @@ function updateMobileSheetSummary() {
       };
     }
 
+    function getRemainingQuickImportItems() {
+      const curId = quickImportState.pendingImportId || '';
+      return pendingQuickImportQueue.filter((item) => item && item.id && item.id !== curId);
+    }
+
+    function hasNextDeckCard() {
+      return Boolean(quickImportState.pendingImportId && getRemainingQuickImportItems().length > 0);
+    }
+
+    function renderQuickImportDeckPreview() {
+      const { back1, back2 } = getQuickImportSwipeEls();
+      const rest = quickImportState.pendingImportId ? getRemainingQuickImportItems() : [];
+      if (back1) {
+        if (rest.length >= 1) {
+          const nextItem = rest[0];
+          const nextTitleEl = document.getElementById('qiDeckNextTitle');
+          const nextCatEl = document.getElementById('qiDeckNextCat');
+          if (nextTitleEl) nextTitleEl.textContent = smartShortSpotName(nextItem.name) || '新分享地點';
+          if (nextCatEl) {
+            const catHint = nextItem.categoryHint || nextItem.category || '';
+            const cat = QUICK_IMPORT_CATEGORIES.includes(nextItem.category)
+              ? nextItem.category
+              : mapInferredCategoryToQuickChip(nextItem.name, catHint);
+            nextCatEl.textContent = cat;
+          }
+          back1.style.transform = '';
+          back1.style.opacity = '';
+          back1.classList.remove('hidden');
+        } else {
+          back1.classList.add('hidden');
+          back1.style.transform = '';
+          back1.style.opacity = '';
+        }
+      }
+      if (back2) {
+        if (rest.length >= 2) {
+          back2.style.transform = '';
+          back2.style.opacity = '';
+          back2.classList.remove('hidden');
+        } else {
+          back2.classList.add('hidden');
+          back2.style.transform = '';
+          back2.style.opacity = '';
+        }
+      }
+    }
+
     function resetQuickImportSwipeVisuals() {
-      const { modal, backdrop, panel, glowConfirm, glowCancel, cueLeft, cueRight } = getQuickImportSwipeEls();
+      const { modal, backdrop, panel, back1, back2, glowConfirm, glowCancel, cueLeft, cueRight } = getQuickImportSwipeEls();
       if (glowConfirm) glowConfirm.style.opacity = '0';
       if (glowCancel) glowCancel.style.opacity = '0';
       [cueLeft, cueRight].forEach((cue) => {
@@ -14440,6 +14592,14 @@ function updateMobileSheetSummary() {
         cue.style.transform = '';
         cue.classList.remove('is-armed');
       });
+      if (back1) {
+        back1.style.transform = '';
+        back1.style.opacity = '';
+      }
+      if (back2) {
+        back2.style.transform = '';
+        back2.style.opacity = '';
+      }
       if (panel) panel.classList.remove('is-swiping');
       if (modal) modal.classList.remove('is-swiping-qi');
       if (backdrop) backdrop.style.opacity = '';
@@ -14450,7 +14610,7 @@ function updateMobileSheetSummary() {
     }
 
     function applyQuickImportSwipeVisuals(tx) {
-      const { backdrop, panel, glowConfirm, glowCancel, cueLeft, cueRight } = getQuickImportSwipeEls();
+      const { backdrop, panel, back1, back2, glowConfirm, glowCancel, cueLeft, cueRight } = getQuickImportSwipeEls();
       if (!panel) return;
       const reduced = prefersReducedMotion();
       const rot = reduced ? 0 : Math.max(-8.5, Math.min(8.5, tx / 32));
@@ -14504,7 +14664,24 @@ function updateMobileSheetSummary() {
         }
       }
 
-      if (backdrop) {
+      const hasNext = hasNextDeckCard();
+      if (hasNext) {
+        if (backdrop) backdrop.style.opacity = '1';
+        if (back1 && !back1.classList.contains('hidden')) {
+          const b1Ty = reduced ? 28 : 28 * (1 - progress);
+          const b1Sc = reduced ? 0.945 : 0.945 + 0.055 * progress;
+          const b1Op = 0.94 + 0.06 * progress;
+          back1.style.transform = `translate3d(0, ${b1Ty.toFixed(2)}px, 0) scale(${b1Sc.toFixed(4)})`;
+          back1.style.opacity = b1Op.toFixed(3);
+        }
+        if (back2 && !back2.classList.contains('hidden')) {
+          const b2Ty = reduced ? 40 : 40 - 12 * progress;
+          const b2Sc = reduced ? 0.89 : 0.89 + 0.055 * progress;
+          const b2Op = 0.76 + 0.18 * progress;
+          back2.style.transform = `translate3d(0, ${b2Ty.toFixed(2)}px, 0) scale(${b2Sc.toFixed(4)})`;
+          back2.style.opacity = b2Op.toFixed(3);
+        }
+      } else if (backdrop) {
         backdrop.style.opacity = tx === 0 ? '' : Math.max(0.68, 1 - progress * 0.28).toFixed(3);
       }
     }
@@ -14876,9 +15053,9 @@ function updateMobileSheetSummary() {
     function updateQuickImportQueueBadge() {
       const badge = document.getElementById('qiQueueBadge');
       if (!badge) return;
-      const total = pendingQuickImportQueue.length;
-      if (quickImportState.pendingImportId && total > 1) {
-        badge.textContent = `1 / ${total}`;
+      const restCount = quickImportState.pendingImportId ? getRemainingQuickImportItems().length : 0;
+      if (quickImportState.pendingImportId && restCount > 0) {
+        badge.textContent = `還有 ${restCount} 張`;
         badge.classList.remove('hidden');
       } else {
         badge.textContent = '';
@@ -14904,6 +15081,7 @@ function updateMobileSheetSummary() {
       if (!rawMap || typeof rawMap !== 'object') {
         pendingQuickImportQueue = [];
         updateQuickImportQueueBadge();
+        renderQuickImportDeckPreview();
         return;
       }
       const now = Date.now();
@@ -14937,6 +15115,7 @@ function updateMobileSheetSummary() {
 
       pendingQuickImportQueue = nextList;
       updateQuickImportQueueBadge();
+      renderQuickImportDeckPreview();
       maybeOpenNextPendingQuickImport();
     }
 
@@ -14947,8 +15126,10 @@ function updateMobileSheetSummary() {
       openPendingQuickImportCard(pendingQuickImportQueue[0]);
     }
 
-    function openPendingQuickImportCard(item) {
+    function openPendingQuickImportCard(item, options) {
       if (!item || !item.id || !item.name) return;
+      const opts = options || {};
+      const fromDeckAdvance = Boolean(opts.fromDeckAdvance);
       const modal = document.getElementById('shareQuickImportModal');
       const panel = document.getElementById('shareQuickImportPanel');
       const skel = document.getElementById('qiSkeletonView');
@@ -14959,7 +15140,9 @@ function updateMobileSheetSummary() {
         clearTimeout(pendingQuickImportNextTimer);
         pendingQuickImportNextTimer = 0;
       }
-      closeAllCustomDropdowns();
+      if (!fromDeckAdvance) {
+        closeAllCustomDropdowns();
+      }
       quickImportState.requestId++;
       quickImportState.active = true;
       quickImportState.resolving = false;
@@ -15006,14 +15189,90 @@ function updateMobileSheetSummary() {
 
       if (skel) skel.classList.add('hidden');
       if (content) content.classList.remove('hidden');
-      panel.classList.remove('is-content-revealed');
       updateQuickImportQueueBadge();
+      renderQuickImportDeckPreview();
 
       document.body.classList.add('is-quick-import-open');
-      openUnifiedModal(modal);
+      if (!modal.classList.contains('is-open')) {
+        openUnifiedModal(modal);
+      }
       renderQuickImportResolvedView(candidate, '');
-      animateQuickImportPanelEnter();
+      if (fromDeckAdvance) {
+        quickImportSpring.stop();
+        quickImportSwipe.exiting = false;
+        resetQuickImportSwipeVisuals();
+        modal.style.visibility = '';
+        panel.classList.add('is-content-revealed');
+        if (prefersReducedMotion()) {
+          panel.style.transform = 'translate3d(0, 0, 0) scale(1)';
+          panel.style.opacity = '1';
+        } else {
+          panel.style.transform = 'translate3d(0, 6px, 0) scale(0.975)';
+          panel.style.opacity = '1';
+          quickImportSpring.start({
+            stiffness: 420,
+            damping: 32,
+            from: 0,
+            to: 1,
+            velocity: 2.2,
+            onHighFreq(p) {
+              const ty = 6 * (1 - p);
+              const sc = 0.975 + 0.025 * p;
+              panel.style.transform = `translate3d(0, ${ty.toFixed(2)}px, 0) scale(${sc.toFixed(4)})`;
+              panel.style.opacity = '1';
+            },
+            onSettle() {
+              panel.style.transform = 'translate3d(0, 0, 0) scale(1)';
+              panel.style.opacity = '1';
+            }
+          });
+        }
+      } else {
+        animateQuickImportPanelEnter();
+      }
       triggerHaptic('soft');
+    }
+
+    function flushQuickImportBatchEffects() {
+      if (!Array.isArray(quickImportBatchAddedIds) || quickImportBatchAddedIds.length === 0) return;
+      const batchIds = quickImportBatchAddedIds
+        .filter((id) => state.spots.some((s) => s && s.id === id));
+      quickImportBatchAddedIds = [];
+      if (batchIds.length === 0) return;
+
+      const runPostImportPolish = () => {
+        if (isMotionBusy()) {
+          setTimeout(runPostImportPolish, 120);
+          return;
+        }
+        deferMapPanForModalClose = true;
+        try { renderPreview(); } catch (_) {}
+        deferMapPanForModalClose = false;
+
+        const lastSpot = state.spots.find((s) => s && s.id === batchIds[batchIds.length - 1]);
+        if (lastSpot && getMobileSheetDetent() !== 'full') {
+          focusSpotPairOnActiveMap(lastSpot, isMobileSheetViewport() ? 'half' : undefined);
+          requestAnimationFrame(() => {
+            animateNewMapPinsEntrance(batchIds, { quickImport: true });
+          });
+        }
+
+        const runSecondaryIdle = () => {
+          if (isMotionBusy()) {
+            setTimeout(runSecondaryIdle, 160);
+            return;
+          }
+          try { renderTimeline(); } catch (_) {}
+          try { upsertCabinetRecord(); } catch (_) {}
+          try { updateModeButtons(); } catch (_) {}
+        };
+        if (typeof window.requestIdleCallback === 'function') {
+          window.requestIdleCallback(runSecondaryIdle, { timeout: 360 });
+        } else {
+          setTimeout(runSecondaryIdle, 120);
+        }
+      };
+      requestAnimationFrame(runPostImportPolish);
     }
 
     function closeShareQuickImport(options) {
@@ -15021,11 +15280,15 @@ function updateMobileSheetSummary() {
       const modal = document.getElementById('shareQuickImportModal');
       const panel = document.getElementById('shareQuickImportPanel');
       const backdrop = document.getElementById('qiFocusBackdrop');
+      const { back1, back2 } = getQuickImportSwipeEls();
       const closedPendingId = quickImportState.pendingImportId;
       if (pendingQuickImportNextTimer) {
         clearTimeout(pendingQuickImportNextTimer);
         pendingQuickImportNextTimer = 0;
       }
+      const closeWholeDeckPreserve = Boolean(opts.closeDeck && pendingQuickImportQueue.length > 1);
+      const shouldPreservePending = Boolean(opts.preservePendingQueue || closeWholeDeckPreserve);
+
       // 必須在 consumePendingQuickImport 之前設 exiting = true，避免 RTDB .remove() 同步觸發 maybeOpenNextPendingQuickImport 重入誤開後被外層關掉
       quickImportSwipe.exiting = true;
       quickImportSwipe.snappingBack = false;
@@ -15037,13 +15300,81 @@ function updateMobileSheetSummary() {
       quickImportState.pendingImportId = '';
       quickImportState.autoVotedSpotId = null;
       quickImportState.autoVoteStatus = 'none';
-      if (closedPendingId && !opts.preservePendingQueue) {
+      if (closedPendingId && !shouldPreservePending) {
         consumePendingQuickImport(closedPendingId);
       } else {
         updateQuickImportQueueBadge();
       }
+
+      const nextDeckItem = (!shouldPreservePending && !opts.skipNextPendingQueue && !opts.closeDeck && pendingQuickImportQueue.length > 0)
+        ? pendingQuickImportQueue[0]
+        : null;
+
+      if (nextDeckItem && modal && modal.classList.contains('is-open') && panel) {
+        if (opts.immediate || prefersReducedMotion()) {
+          quickImportSpring.stop();
+          resetQuickImportSwipeVisuals();
+          openPendingQuickImportCard(nextDeckItem, { fromDeckAdvance: true });
+          return;
+        }
+        const isSwipeExit = opts.exitDirection === 'left' || opts.exitDirection === 'right';
+        const dir = opts.exitDirection === 'right' ? 1 : -1;
+        const startTx = isSwipeExit ? (Number(opts.startTx) || 0) : 0;
+        const targetTx = dir * Math.max(360, (window.innerWidth || 412) * 1.08);
+        const travel = Math.max(120, Math.abs(targetTx - startTx));
+        const rawVel = Number(opts.velocityPxPerSec) || 0;
+        const launchVel = dir * Math.max(isSwipeExit ? 1250 : 1450, Math.abs(rawVel));
+        const { cueLeft, cueRight, glowConfirm, glowCancel } = getQuickImportSwipeEls();
+        const cueStartOp = dir > 0
+          ? (cueRight && cueRight.style.opacity !== '' ? Number(cueRight.style.opacity) || 0 : 0)
+          : (cueLeft && cueLeft.style.opacity !== '' ? Number(cueLeft.style.opacity) || 0 : 0);
+
+        quickImportSpring.stop();
+        quickImportSpring.start({
+          stiffness: 340,
+          damping: 28,
+          from: startTx,
+          to: targetTx,
+          velocity: launchVel,
+          settlePosEps: 8,
+          settleVelEps: 48,
+          onHighFreq(x) {
+            const p = Math.min(1, Math.abs(x - startTx) / travel);
+            const rot = Math.max(-14, Math.min(14, x / 28));
+            const ty = Math.min(26, Math.abs(x) * 0.05);
+            const op = Math.max(0, 1 - p * 1.15);
+            panel.style.transform = `translate3d(${x.toFixed(2)}px, ${ty.toFixed(2)}px, 0) rotate(${rot.toFixed(2)}deg)`;
+            panel.style.opacity = op.toFixed(3);
+            const cueEl = dir > 0 ? cueRight : cueLeft;
+            if (cueEl) cueEl.style.opacity = Math.max(0, cueStartOp * (1 - p * 1.4)).toFixed(3);
+            const glowEl = dir > 0 ? glowConfirm : glowCancel;
+            if (glowEl) glowEl.style.opacity = Math.max(0, 1 - p * 1.35).toFixed(3);
+            if (backdrop) backdrop.style.opacity = '1';
+            if (back1 && !back1.classList.contains('hidden')) {
+              const b1Ty = 28 * (1 - p);
+              const b1Sc = 0.945 + 0.055 * p;
+              const b1Op = 0.94 + 0.06 * p;
+              back1.style.transform = `translate3d(0, ${b1Ty.toFixed(2)}px, 0) scale(${b1Sc.toFixed(4)})`;
+              back1.style.opacity = b1Op.toFixed(3);
+            }
+            if (back2 && !back2.classList.contains('hidden')) {
+              const b2Ty = 40 - 12 * p;
+              const b2Sc = 0.89 + 0.055 * p;
+              const b2Op = 0.76 + 0.18 * p;
+              back2.style.transform = `translate3d(0, ${b2Ty.toFixed(2)}px, 0) scale(${b2Sc.toFixed(4)})`;
+              back2.style.opacity = b2Op.toFixed(3);
+            }
+          },
+          onSettle() {
+            resetQuickImportSwipeVisuals();
+            openPendingQuickImportCard(nextDeckItem, { fromDeckAdvance: true });
+          }
+        });
+        return;
+      }
+
       const scheduleNextPending = () => {
-        if (opts.preservePendingQueue || opts.skipNextPendingQueue) return;
+        if (shouldPreservePending || opts.skipNextPendingQueue || opts.closeDeck) return;
         if (!closedPendingId && pendingQuickImportQueue.length === 0) return;
         if (pendingQuickImportNextTimer) clearTimeout(pendingQuickImportNextTimer);
         pendingQuickImportNextTimer = setTimeout(() => {
@@ -15091,7 +15422,9 @@ function updateMobileSheetSummary() {
       if (!modal || !modal.classList.contains('is-open')) {
         quickImportSwipe.exiting = false;
         resetQuickImportSwipeVisuals();
+        renderQuickImportDeckPreview();
         postCloseWarm();
+        flushQuickImportBatchEffects();
         scheduleNextPending();
         if (typeof opts.onClosed === 'function') opts.onClosed();
         return;
@@ -15100,10 +15433,12 @@ function updateMobileSheetSummary() {
       const finishClose = () => {
         quickImportSwipe.exiting = false;
         resetQuickImportSwipeVisuals();
+        renderQuickImportDeckPreview();
         if (modal) modal.style.visibility = '';
         closeUnifiedModal(modal);
         if (panel) panel.classList.remove('is-content-revealed');
         postCloseWarm();
+        flushQuickImportBatchEffects();
         scheduleNextPending();
         if (typeof opts.onClosed === 'function') opts.onClosed();
       };
@@ -15162,12 +15497,14 @@ function updateMobileSheetSummary() {
           onSettle() {
             quickImportSwipe.exiting = false;
             resetQuickImportSwipeVisuals();
+            renderQuickImportDeckPreview();
             panel.style.transform = 'translate3d(0, 14px, 0) scale(0.92)';
             panel.style.opacity = '0';
             panel.classList.remove('is-content-revealed');
             modal.style.visibility = '';
             refreshShellGlass(panel);
             postCloseWarm();
+            flushQuickImportBatchEffects();
             scheduleNextPending();
             if (typeof opts.onClosed === 'function') opts.onClosed();
           }
@@ -15186,16 +15523,20 @@ function updateMobileSheetSummary() {
             const op = Math.max(0, 1 - p * 1.25);
             panel.style.transform = `translate3d(0, ${ty.toFixed(2)}px, 0) scale(${sc.toFixed(4)})`;
             panel.style.opacity = op.toFixed(3);
+            if (back1 && !back1.classList.contains('hidden')) back1.style.opacity = Math.max(0, 0.94 * (1 - p * 1.4)).toFixed(3);
+            if (back2 && !back2.classList.contains('hidden')) back2.style.opacity = Math.max(0, 0.76 * (1 - p * 1.4)).toFixed(3);
           },
           onSettle() {
             quickImportSwipe.exiting = false;
             resetQuickImportSwipeVisuals();
+            renderQuickImportDeckPreview();
             panel.style.transform = 'translate3d(0, 14px, 0) scale(0.92)';
             panel.style.opacity = '0';
             panel.classList.remove('is-content-revealed');
             modal.style.visibility = '';
             refreshShellGlass(panel);
             postCloseWarm();
+            flushQuickImportBatchEffects();
             scheduleNextPending();
             if (typeof opts.onClosed === 'function') opts.onClosed();
           }
@@ -15304,6 +15645,7 @@ function updateMobileSheetSummary() {
       quickImportState.autoVoteStatus = 'none';
       quickImportState.selectedCategory = DEFAULT_QUICK_IMPORT_CATEGORY;
       updateQuickImportQueueBadge();
+      renderQuickImportDeckPreview();
 
       if (skel) skel.classList.remove('hidden');
       if (content) content.classList.add('hidden');
@@ -15350,7 +15692,7 @@ function updateMobileSheetSummary() {
             }
           }
           if (parsedStops.length > 0) {
-            closeShareQuickImport({ immediate: true });
+            closeShareQuickImport({ immediate: true, skipNextPendingQueue: true });
             openSpotModal();
             const smartInp = document.getElementById('inputSmartLocation');
             if (smartInp) smartInp.value = intent.extractedUrl || intent.rawQuery;
@@ -15519,48 +15861,12 @@ function updateMobileSheetSummary() {
 
       state.spots.push(newSpot);
       state.selectedId = newSpot.id;
+      quickImportBatchAddedIds.push(newSpot.id);
       if (lastOrderBeforeOptimize) clearUndoOptimizeState(true);
       recordLocalActor('add-spot', newSpot);
 
-      // 第 2 拍（0ms 優先啟動琉璃卡退場與抽屜浮現，絕不於點擊當幀同步跑整包 renderAll 造成 100ms+ 長任務）
-      closeShareQuickImport(Object.assign({}, exitOpts, {
-        onClosed() {
-          // 第 3 拍：若使用者已搶先拖曳／展開抽屜（isMotionBusy），自動讓位至抽屜定格後再補齊次要區塊與地圖運鏡
-          const runPostImportPolish = () => {
-            if (isMotionBusy()) {
-              setTimeout(runPostImportPolish, 120);
-              return;
-            }
-            deferMapPanForModalClose = true;
-            try { renderPreview(); } catch (_) {}
-            deferMapPanForModalClose = false;
-
-            const liveSpot = state.spots.find((s) => s && s.id === newSpot.id);
-            if (liveSpot && getMobileSheetDetent() !== 'full') {
-              focusSpotPairOnActiveMap(liveSpot, isMobileSheetViewport() ? 'half' : undefined);
-              requestAnimationFrame(() => {
-                animateNewMapPinsEntrance([liveSpot.id], { quickImport: true });
-              });
-            }
-
-            const runSecondaryIdle = () => {
-              if (isMotionBusy()) {
-                setTimeout(runSecondaryIdle, 160);
-                return;
-              }
-              try { renderTimeline(); } catch (_) {}
-              try { upsertCabinetRecord(); } catch (_) {}
-              try { updateModeButtons(); } catch (_) {}
-            };
-            if (typeof window.requestIdleCallback === 'function') {
-              window.requestIdleCallback(runSecondaryIdle, { timeout: 360 });
-            } else {
-              setTimeout(runSecondaryIdle, 120);
-            }
-          };
-          requestAnimationFrame(runPostImportPolish);
-        }
-      }));
+      // 第 2 拍（若卡組仍有下一張則原地接棒不離場，否則退場並於收尾統一執行地圖對焦與圖釘進場）
+      closeShareQuickImport(Object.assign({}, exitOpts));
 
       // 下一幀先完成輕量清單與寫檔，與退場動畫錯峰零阻塞
       requestAnimationFrame(() => {
@@ -16171,7 +16477,11 @@ function updateMobileSheetSummary() {
       initLgScrubPickers();
       const scrollBodyEl = document.getElementById('mobileSheetScrollBody');
       if (scrollBodyEl) {
-        scrollBodyEl.addEventListener('scroll', () => closeSpotActionMenu({ instant: true }), { passive: true });
+        scrollBodyEl.addEventListener('scroll', () => {
+          if (spotActionMenuSourceKind === 'card') {
+            closeSpotActionMenu({ instant: true });
+          }
+        }, { passive: true });
       }
       const spotActionBackdropEl = document.getElementById('spotActionMenuBackdrop');
       if (spotActionBackdropEl) {
@@ -16189,7 +16499,7 @@ function updateMobileSheetSummary() {
       }, { passive: true, capture: true });
       window.addEventListener('resize', () => closeSpotActionMenu({ instant: true }), { passive: true });
 
-      // 5. 點擊外部（包含霧幕與地圖空白處）立即收合所有頂部氣泡（使用 composedPath 避免氣泡內原地重繪時誤關）
+      // 5. 點擊外部（包含霧幕與地圖空白處）立即收合所有頂部氣泡與詳情行內選單（使用 composedPath 避免氣泡內原地重繪時誤關）
       document.addEventListener('click', (e) => {
         const target = e.target;
         const path = typeof e.composedPath === 'function' ? e.composedPath() : null;
@@ -16202,6 +16512,17 @@ function updateMobileSheetSummary() {
           return (btn && target && btn.contains(target)) || (menu && target && menu.contains(target));
         });
         if (!insideAny) closeAllCustomDropdowns();
+
+        if (spotActionMenuSourceKind === 'detail') {
+          const detailDrawerEl = document.getElementById('detailActionMenuDrawer');
+          const detailEditBtn = document.querySelector('.rb-detail-edit-btn');
+          const insideDetailMenu = path
+            ? ((detailDrawerEl && path.includes(detailDrawerEl)) || (detailEditBtn && path.includes(detailEditBtn)))
+            : ((detailDrawerEl && target && detailDrawerEl.contains(target)) || (detailEditBtn && target && detailEditBtn.contains(target)));
+          if (!insideDetailMenu) {
+            closeSpotActionMenu({ userDismiss: true });
+          }
+        }
       });
 
       // 4. Esc 快捷鍵關閉氣泡／彈窗／抽屜
@@ -16218,7 +16539,7 @@ function updateMobileSheetSummary() {
           closeAllCustomDropdowns();
           closeSpotActionMenu();
           closeNavProviderPrompt();
-          closeShareQuickImport();
+          closeShareQuickImport({ closeDeck: true });
           closeSpotModal();
           const curDetent = getMobileSheetDetent();
           if (curDetent === 'full') setMobileSheetDetent('half');
@@ -16234,7 +16555,7 @@ function updateMobileSheetSummary() {
               if (modalId === 'spotModal') closeSpotModal();
               if (modalId === 'shareQuickImportModal') {
                 if (performance.now() < quickImportSwipe.suppressBackdropClickUntil) return;
-                closeShareQuickImport();
+                closeShareQuickImport({ closeDeck: true });
               }
               if (modalId === 'navProviderPromptModal') closeNavProviderPrompt();
             }
@@ -16317,6 +16638,7 @@ function updateMobileSheetSummary() {
       shiftCalendarMonth,
       startInlineRoleRename,
       switchToRoom,
+      syncPendingQuickImportsFromRemote,
       toggleDatePickerPopover,
       toggleJoinRoomInlineBox,
       toggleMemoryEditUnlock,

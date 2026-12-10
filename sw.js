@@ -1,6 +1,6 @@
 // 極簡放行型 Service Worker（Zero-API-Overhead Pass-Through Shell SW）
 // 導覽頁採 Network-First（弱網 2.2s 快取保底），同源靜態殼層採 Stale-While-Revalidate，所有外部 API 100% 原生直通不干預
-const CACHE_NAME = 'date-map-shell-v121';
+const CACHE_NAME = 'date-map-shell-v122';
 const NAV_NETWORK_TIMEOUT_MS = 2200;
 
 const SHELL_ASSETS = [
@@ -14,7 +14,9 @@ const SHELL_ASSETS = [
   './js/physics.js',
   './js/vendor-glass-engine.js',
   './js/vendor-dom-snapshot.js',
+  './js/vendor-glass-controls.js',
   './js/glass-lens.js',
+  './js/glass-switch.js',
   './js/liquid-glass.js',
   './js/pwa.js',
   './js/sheet.js',

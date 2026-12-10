@@ -193,6 +193,7 @@ body.is-memory-mode {
   --lg-shell-tint-capsule: linear-gradient(155deg, rgba(255, 251, 243, 0.44) 0%, rgba(247, 237, 221, 0.24) 55%, rgba(255, 251, 243, 0.38) 100%);
   --lg-shell-tint-sheet: var(--lg-bg-sheet);
   --lg-shell-tint-popover: linear-gradient(155deg, rgba(255, 251, 244, 0.46) 0%, rgba(248, 238, 224, 0.32) 55%, rgba(255, 251, 244, 0.42) 100%);
+  --lg-header-popover-bg: linear-gradient(155deg, rgba(254, 250, 243, 0.88) 0%, rgba(247, 239, 227, 0.82) 54%, rgba(253, 248, 240, 0.86) 100%);
   --lg-shell-tint-modal: linear-gradient(155deg, rgba(255, 251, 244, 0.56) 0%, rgba(248, 238, 224, 0.42) 100%);
   --lg-shell-specular-top: rgba(255, 253, 248, 0.96);
   --lg-shell-rim-inner: rgba(255, 251, 244, 0.44);
@@ -316,11 +317,12 @@ html[data-theme="dark"] {
   --lg-bg-sheet: linear-gradient(180deg, rgba(255, 255, 255, 0.14) 0%, rgba(15, 23, 42, 0.16) 44%, rgba(12, 18, 34, 0.24) 100%);
   --lg-bg-sheet-iso: transparent;
   --lg-shell-blur-tier1: blur(5px) saturate(195%);
-  --lg-shell-blur-popover: blur(7px) saturate(195%);
+  --lg-shell-blur-popover: blur(10px) saturate(180%);
   --lg-shell-tint-header: linear-gradient(160deg, rgba(18, 27, 44, 0.46) 0%, rgba(10, 16, 30, 0.32) 54%, rgba(16, 24, 40, 0.42) 100%);
   --lg-shell-tint-capsule: linear-gradient(155deg, rgba(22, 32, 54, 0.52) 0%, rgba(12, 19, 34, 0.36) 55%, rgba(18, 28, 48, 0.48) 100%);
   --lg-shell-tint-sheet: var(--lg-bg-sheet);
   --lg-shell-tint-popover: linear-gradient(155deg, rgba(18, 28, 46, 0.62) 0%, rgba(11, 18, 32, 0.50) 55%, rgba(16, 25, 42, 0.58) 100%);
+  --lg-header-popover-bg: linear-gradient(155deg, rgba(16, 25, 42, 0.86) 0%, rgba(11, 18, 32, 0.80) 54%, rgba(15, 24, 40, 0.84) 100%);
   --lg-shell-tint-modal: linear-gradient(155deg, rgba(18, 27, 46, 0.78) 0%, rgba(11, 18, 32, 0.68) 100%);
   --lg-shell-specular-top: rgba(255, 255, 255, 0.52);
   --lg-shell-rim-inner: rgba(255, 255, 255, 0.16);
@@ -502,6 +504,7 @@ html[data-theme="dark"] body.is-memory-mode {
   --lg-shell-tint-header: linear-gradient(160deg, rgba(40, 29, 20, 0.52) 0%, rgba(24, 17, 12, 0.36) 54%, rgba(34, 24, 17, 0.46) 100%);
   --lg-shell-tint-capsule: linear-gradient(155deg, rgba(44, 32, 22, 0.56) 0%, rgba(26, 19, 13, 0.40) 55%, rgba(36, 26, 18, 0.50) 100%);
   --lg-shell-tint-popover: linear-gradient(155deg, rgba(38, 28, 19, 0.68) 0%, rgba(24, 17, 12, 0.54) 55%, rgba(32, 23, 16, 0.64) 100%);
+  --lg-header-popover-bg: linear-gradient(155deg, rgba(34, 25, 17, 0.88) 0%, rgba(22, 16, 11, 0.82) 54%, rgba(30, 22, 15, 0.86) 100%);
   --lg-shell-tint-modal: linear-gradient(155deg, rgba(36, 26, 18, 0.84) 0%, rgba(24, 17, 12, 0.76) 100%);
   --lg-shell-specular-top: rgba(255, 240, 214, 0.46);
   --lg-shell-rim-inner: rgba(255, 232, 198, 0.14);

@@ -18,6 +18,7 @@ import {
   triggerHaptic
 } from './physics.js';
 import { attachGlassTabsLens } from './glass-lens.js';
+import { attachGlassSwitch } from './glass-switch.js';
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
 const DISPERSION_SPREAD = 0.22;
@@ -108,8 +109,8 @@ const SHELL_PRESETS = Object.freeze({
     mapSize: 96
   }),
   popover: Object.freeze({
-    frost: 1.8,
-    saturate: 1.92,
+    frost: 5.5,
+    saturate: 1.78,
     strength: 0.115,
     depth: 0.34,
     curvature: 0.24,
@@ -792,13 +793,15 @@ export function syncGlassTheme() {
     updateSingleShell(entry);
   });
   glassTabControllers.forEach((ctrl) => ctrl.refreshTheme());
+  glassSwitchControllers.forEach((ctrl) => ctrl.refreshTheme());
 }
 
 // ------------------------------------------------------------
-// 軌 B：全平台含 iOS Safari 自包含開關原地透鏡 ＋ GlassTabs 真 WebGL2 滑塊透鏡
+// 軌 B：全平台含 iOS Safari 自包含開關原地透鏡 ＋ GlassTabs / GlassSwitch 真 WebGL2 引擎
 // ------------------------------------------------------------
 const trackBLenses = new Map();
 const glassTabControllers = new Map();
+const glassSwitchControllers = new Map();
 const PILL_TAB_IDS = new Set([
   'mobileExpandedSegmented',
   'mobileTravelModeSegmented',
@@ -2263,14 +2266,24 @@ function clearGlassMenuSurfaceStyles(st) {
 }
 
 function measureGlassMenuLayout(st) {
-  const { popoverEl, originEl } = st;
-  const cLeft = parseFloat(popoverEl.style.left);
-  const cTop = parseFloat(popoverEl.style.top);
-  const cW = Math.max(popoverEl.offsetWidth || 148, 1);
-  const cH = Math.max(popoverEl.offsetHeight || 92, 1);
-  const resolvedLeft = Number.isFinite(cLeft) ? cLeft : 12;
-  const resolvedTop = Number.isFinite(cTop) ? cTop : 12;
-  st.c = { left: resolvedLeft, top: resolvedTop, width: cW, height: cH };
+  const { popoverEl, originEl, mode, stageEl, openMarginTop } = st;
+  if (mode === 'inline' && stageEl) {
+    const pRect = popoverEl.getBoundingClientRect();
+    const sRect = stageEl.getBoundingClientRect();
+    const curMt = parseFloat(getComputedStyle(popoverEl).marginTop) || 0;
+    const targetTop = pRect.top - curMt + openMarginTop;
+    const cW = Math.max(stageEl.offsetWidth || sRect.width || 180, 1);
+    const cH = Math.max(stageEl.offsetHeight || sRect.height || 92, 1);
+    st.c = { left: sRect.left, top: targetTop, width: cW, height: cH };
+  } else {
+    const cLeft = parseFloat(popoverEl.style.left);
+    const cTop = parseFloat(popoverEl.style.top);
+    const cW = Math.max(popoverEl.offsetWidth || 148, 1);
+    const cH = Math.max(popoverEl.offsetHeight || 92, 1);
+    const resolvedLeft = Number.isFinite(cLeft) ? cLeft : 12;
+    const resolvedTop = Number.isFinite(cTop) ? cTop : 12;
+    st.c = { left: resolvedLeft, top: resolvedTop, width: cW, height: cH };
+  }
 
   if (originEl && originEl.isConnected) {
     const r = originEl.getBoundingClientRect();
@@ -2280,31 +2293,36 @@ function measureGlassMenuLayout(st) {
     }
   }
   st.a = {
-    left: resolvedLeft + cW - 32,
-    top: Math.max(8, resolvedTop - 34),
+    left: st.c.left + st.c.width - 32,
+    top: Math.max(8, st.c.top - 34),
     width: 28,
     height: 28
   };
 }
 
 function applyGlassMenuFrame(st) {
-  const { glassEl, listEl, originEl, originSvg, isFramelessTrigger, a, c, baseRadius } = st;
+  const { popoverEl, glassEl, listEl, isFramelessTrigger, a, c, baseRadius, mode, openMarginTop } = st;
   if (!glassEl || !listEl) return;
 
+  const isInline = mode === 'inline';
   const aCx = a.left + a.width / 2;
   const aCy = a.top + a.height / 2;
   const aHx = Math.max(a.width / 2, 1);
   const aHy = Math.max(a.height / 2, 1);
   const cCx = c.left + c.width / 2;
-  const cCy = c.top + c.height / 2;
   const cHx = Math.max(c.width / 2, 1);
   const cHy = Math.max(c.height / 2, 1);
 
   const p = st.open.x;
+  const pClamped = gsClamp(p, 0, 1);
+  const curMt = isInline ? openMarginTop * pClamped : 0;
+  const stageTopNow = isInline ? (c.top - (openMarginTop - curMt)) : c.top;
+  const cCy = stageTopNow + c.height / 2;
+
   const apartY = c.top >= a.top + a.height - 0.5 || c.top + c.height <= a.top + 0.5;
   const apartX = c.left >= a.left + a.width - 0.5 || c.left + c.width <= a.left + 0.5;
   const offX = Math.abs(cCx - aCx) / Math.max(c.width, 1);
-  const offY = Math.abs(cCy - aCy) / Math.max(c.height, 1);
+  const offY = Math.abs((c.top + c.height / 2) - aCy) / Math.max(c.height, 1);
   const alongY = apartY === apartX ? offY >= offX : apartY;
 
   const easeAxis = (leads) => {
@@ -2327,8 +2345,15 @@ function applyGlassMenuFrame(st) {
   const tx = cx - cCx;
   const ty = cy - cCy;
 
+  if (isInline) {
+    const targetDrawerH = Math.max(0, (cy + hy) - stageTopNow);
+    const drawerH = targetDrawerH * gsSmooth(0, 0.06, pClamped);
+    popoverEl.style.height = `${drawerH.toFixed(2)}px`;
+    popoverEl.style.marginTop = `${curMt.toFixed(2)}px`;
+  }
+
   const half = Math.min(hx, hy);
-  const far = gsClamp(p, 0, 1);
+  const far = pClamped;
   const own = gsLerp(Math.min(aHx, aHy), Math.min(baseRadius, half), far);
   const roundR = Math.min(half, Math.max(own, 2 * GLASS_MENU_GROW.round * half));
   const r = Math.min(half, gsLerp(own, roundR, 1 - gsSmooth(GLASS_MENU_GROW.roundFrom, GLASS_MENU_GROW.roundUntil, far)));
@@ -2339,9 +2364,9 @@ function applyGlassMenuFrame(st) {
   glassEl.style.borderRadius = `${rx.toFixed(2)}px / ${ry.toFixed(2)}px`;
   glassEl.style.opacity = (isFramelessTrigger ? gsSmooth(0, 0.08, far) : gsSmooth(0, 0.04, far)).toFixed(3);
 
-  const inTop = Math.max(0, (cy - hy) - c.top);
+  const inTop = Math.max(0, (cy - hy) - stageTopNow);
   const inRight = Math.max(0, (c.left + c.width) - (cx + hx));
-  const inBottom = Math.max(0, (c.top + c.height) - (cy + hy));
+  const inBottom = Math.max(0, (stageTopNow + c.height) - (cy + hy));
   const inLeft = Math.max(0, (cx - hx) - c.left);
   const needClip = st.out > 0.001 && (inTop > 0.5 || inRight > 0.5 || inBottom > 0.5 || inLeft > 0.5);
 
@@ -2360,8 +2385,13 @@ function finalizeGlassMenuOpen(st) {
   st.open.v = 0;
   st.out = 1;
   st.settleTimer = 0;
+  if (st.mode === 'inline') {
+    st.popoverEl.style.height = 'auto';
+    st.popoverEl.style.marginTop = `${st.openMarginTop}px`;
+  } else {
+    refreshShellGlass(st.glassEl);
+  }
   st.popoverEl.dataset.lgMenuState = 'open';
-  refreshShellGlass(st.glassEl);
   st.active = false;
   if (typeof st.onOpened === 'function') {
     const fn = st.onOpened;
@@ -2375,8 +2405,13 @@ function finalizeGlassMenuClose(st, opts = {}) {
   st.open.x = 0;
   st.open.v = 0;
   st.out = 0;
+  if (st.mode === 'inline') {
+    st.popoverEl.style.height = '0px';
+    st.popoverEl.style.marginTop = '0px';
+  } else {
+    refreshShellGlass(st.glassEl);
+  }
   st.popoverEl.dataset.lgMenuState = 'closed';
-  refreshShellGlass(st.glassEl);
   if (st.originSvg && st.originSvg.isConnected) {
     st.originSvg.style.opacity = '';
     st.originSvg.style.filter = '';
@@ -2505,10 +2540,13 @@ function startGlassMenuLoop() {
 export function openGlassMenu(popoverEl, opts = {}) {
   if (!popoverEl) return;
   const {
+    mode = 'popover',
+    stageEl = null,
     glassEl = document.getElementById('spotActionMenuGlass'),
     listEl = document.getElementById('spotActionMenuList'),
     originEl = null,
     baseRadius = 16,
+    openMarginTop = 8,
     isFramelessTrigger = false,
     instant = false,
     onOpened = null,
@@ -2520,12 +2558,15 @@ export function openGlassMenu(popoverEl, opts = {}) {
   if (!st) {
     st = {
       popoverEl,
+      mode,
+      stageEl,
       glassEl,
       listEl,
       originEl,
       originSvg: originEl ? originEl.querySelector('svg') : null,
       isFramelessTrigger: Boolean(isFramelessTrigger),
       baseRadius,
+      openMarginTop,
       open: { x: 0, v: 0 },
       out: 0,
       goal: 0,
@@ -2542,12 +2583,15 @@ export function openGlassMenu(popoverEl, opts = {}) {
     if (st.originEl && st.originEl !== originEl) {
       restoreGlassMenuTriggerStyles(st);
     }
+    st.mode = mode;
+    st.stageEl = stageEl;
     st.glassEl = glassEl;
     st.listEl = listEl;
     st.originEl = originEl;
     st.originSvg = originEl ? originEl.querySelector('svg') : null;
     st.isFramelessTrigger = Boolean(isFramelessTrigger);
     st.baseRadius = baseRadius;
+    st.openMarginTop = openMarginTop;
     st.onOpened = onOpened;
     if (onClosed) st.onClosed = onClosed;
   }
@@ -2578,7 +2622,7 @@ export function openGlassMenu(popoverEl, opts = {}) {
   st.goal = 1;
   st.active = true;
   popoverEl.dataset.lgMenuState = 'opening';
-  if (glassEl.classList.contains('is-refracting')) {
+  if (mode !== 'inline' && glassEl.classList.contains('is-refracting')) {
     refreshShellGlass(glassEl);
   }
   applyGlassMenuFrame(st);
@@ -2592,8 +2636,13 @@ export function closeGlassMenu(popoverEl, opts = {}) {
   const st = glassMenuStates.get(popoverEl);
   if (!st) {
     popoverEl.dataset.lgMenuState = 'closed';
-    const glassEl = document.getElementById('spotActionMenuGlass');
-    if (glassEl) refreshShellGlass(glassEl);
+    if (popoverEl.classList.contains('rb-detail-inline-drawer')) {
+      popoverEl.style.height = '0px';
+      popoverEl.style.marginTop = '0px';
+    } else {
+      const glassEl = document.getElementById('spotActionMenuGlass');
+      if (glassEl) refreshShellGlass(glassEl);
+    }
     if (typeof onClosed === 'function') onClosed();
     return;
   }
@@ -2611,7 +2660,7 @@ export function closeGlassMenu(popoverEl, opts = {}) {
   st.goal = 0;
   st.active = true;
   popoverEl.dataset.lgMenuState = 'closing';
-  if (st.glassEl.classList.contains('is-refracting')) {
+  if (st.mode !== 'inline' && st.glassEl.classList.contains('is-refracting')) {
     refreshShellGlass(st.glassEl);
   }
   activeGlassMenuPopovers.add(popoverEl);
@@ -2677,12 +2726,19 @@ export function initLiquidGlassEngine() {
     '.rb-route-switch-knob',
     (btn) => btn.getAttribute('aria-pressed') === 'true'
   );
-  attachSwitchLiquefy(
-    document.getElementById('rolePushToggleBtn'),
-    '.rb-push-switch-track',
-    '.rb-push-switch-knob',
-    (btn) => btn.getAttribute('aria-checked') === 'true'
-  );
+  const rolePushBtn = document.getElementById('rolePushToggleBtn');
+  if (rolePushBtn) {
+    const switchCtrl = attachGlassSwitch(rolePushBtn, {
+      trackSelector: '.rb-push-switch-track',
+      size: 'md',
+      onToggle: () => {
+        if (typeof window.togglePartnerPushNotification === 'function') {
+          window.togglePartnerPushNotification();
+        }
+      }
+    });
+    if (switchCtrl) glassSwitchControllers.set(rolePushBtn, switchCtrl);
+  }
 
   // 3. 註冊指尖由內點亮、指標高光跟隨、鄰近有色按鈕光學染色與凝膠拉扯物理
   attachPointerSpecular();
@@ -2697,6 +2753,7 @@ export function initLiquidGlassEngine() {
         trackBLenses.forEach((state) => clearInPlaceLensFilter(state));
         glassTabControllers.forEach((ctrl) => ctrl.forceStop());
       }
+      glassSwitchControllers.forEach((ctrl) => ctrl.setSolidMode(solidMediaQuery.matches));
     };
     if (typeof solidMediaQuery.addEventListener === 'function') {
       solidMediaQuery.addEventListener('change', handleA11yChange);

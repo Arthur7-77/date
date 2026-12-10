@@ -710,7 +710,7 @@
             </div>
             <div class="rb-detail-meta-actions">
               <button type="button" onclick="event.stopPropagation(); openSpotActionMenu(event, null, 'detail')"
-                aria-haspopup="menu" aria-expanded="false" aria-label="地點更多操作" title="編輯或刪除此地點"
+                aria-haspopup="menu" aria-expanded="false" aria-controls="detailActionMenuDrawer" aria-label="地點更多操作" title="編輯或刪除此地點"
                 class="rb-detail-edit-btn rb-edit-only-tool lg-btn-light-subtle">
                 <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                   <circle cx="12" cy="12" r="1.25" fill="currentColor" /><circle cx="19" cy="12" r="1.25" fill="currentColor" /><circle cx="5" cy="12" r="1.25" fill="currentColor" />
@@ -719,10 +719,42 @@
             </div>
           </div>
 
-          <!-- 可展開的一週營業時間抽屜（.lg-accordion-body 平順展開，零瞬移） -->
-          <div id="previewWeeklyHoursDrawer" class="lg-accordion-body">
-            <div class="lg-accordion-clip">
-              <div id="previewWeeklyHoursInner" class="lg-accordion-inner rb-drawer rb-card-surface p-3.5 rounded-[12px] text-xs text-cocoa"></div>
+          <!-- 可展開的一週營業時間抽屜（inline GlassMenu Grow：玻璃外殼自營業時間膠囊液態生長，下方內容同步避讓） -->
+          <div id="previewWeeklyHoursDrawer" class="rb-detail-inline-drawer" data-lg-menu-state="closed" aria-hidden="true">
+            <div id="previewWeeklyHoursStage" class="rb-detail-inline-stage">
+              <div id="previewWeeklyHoursGlass" class="rb-detail-inline-glass" aria-hidden="true"></div>
+              <div id="previewWeeklyHoursInner" class="rb-detail-inline-content rb-weekly-hours-card text-xs"></div>
+            </div>
+          </div>
+
+          <!-- 詳情頁「⋯」行內液態選單（inline GlassMenu Grow：玻璃外殼自 ⋯ 圓鈕液態生長，下方內容同步避讓） -->
+          <div id="detailActionMenuDrawer" class="rb-detail-inline-drawer is-align-end" data-lg-menu-state="closed" aria-hidden="true">
+            <div id="detailActionMenuStage" class="rb-detail-inline-stage rb-detail-action-stage" role="menu" aria-label="站點操作選單">
+              <div id="detailActionMenuGlass" class="rb-detail-inline-glass" aria-hidden="true"></div>
+              <div id="detailActionMenuList" class="rb-detail-inline-content rb-spot-action-list">
+                <button type="button" role="menuitem" onclick="handleSpotActionMenuEdit()" class="rb-spot-action-item rb-btn">
+                  <svg class="w-3.5 h-3.5 shrink-0 text-[var(--ink-secondary)]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497z" />
+                  </svg>
+                  <span>編輯地點</span>
+                </button>
+                <span class="rb-spot-action-sep" aria-hidden="true"></span>
+                <button type="button" role="menuitem" onclick="handleSpotActionMenuRefresh()" class="rb-spot-action-item rb-btn">
+                  <svg class="w-3.5 h-3.5 shrink-0 text-[var(--ink-secondary)]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8" /><path d="M21 3v5h-5" /><path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16" /><path d="M8 16H3v5" /></svg>
+                  <span>更新店家資訊</span>
+                </button>
+                <button type="button" role="menuitem" id="detailActionMenuAltMapBtn" onclick="handleSpotActionMenuAltMap()" class="rb-spot-action-item rb-btn hidden">
+                  <svg class="w-3.5 h-3.5 shrink-0 text-[var(--ink-secondary)]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 17 17 7" /><path d="M7 7h10v10" /></svg>
+                  <span id="detailActionMenuAltMapLabel">改用 Google 地圖開啟</span>
+                </button>
+                <span class="rb-spot-action-sep" aria-hidden="true"></span>
+                <button type="button" role="menuitem" onclick="handleSpotActionMenuDelete()" class="rb-spot-action-item is-danger rb-btn">
+                  <svg class="w-3.5 h-3.5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M3 6h18" /><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6" /><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2" />
+                  </svg>
+                  <span>刪除地點</span>
+                </button>
+              </div>
             </div>
           </div>
 
@@ -1219,7 +1251,18 @@
         </svg>
         <span id="qiSwipeCueRightLabel" class="rb-qi-swipe-cue-label">加入行程</span>
       </div>
-      <div id="shareQuickImportPanel" class="rb-modal-panel rb-quick-import-panel w-full max-w-[420px]">
+      <div id="qiCardDeck" class="rb-qi-card-deck">
+        <div id="qiDeckCardBack2" class="rb-qi-deck-back is-back-2 hidden" aria-hidden="true"></div>
+        <div id="qiDeckCardBack1" class="rb-qi-deck-back is-back-1 hidden" aria-hidden="true">
+          <div class="rb-qi-deck-back-bar">
+            <span class="rb-qi-deck-back-main">
+              <span class="rb-qi-deck-back-eyebrow">下一張</span>
+              <span id="qiDeckNextTitle" class="rb-qi-deck-next-title"></span>
+            </span>
+            <span id="qiDeckNextCat" class="rb-qi-deck-next-cat"></span>
+          </div>
+        </div>
+        <div id="shareQuickImportPanel" class="rb-modal-panel rb-quick-import-panel w-full max-w-[420px]">
         <div id="qiSwipeEdgeGlowConfirm" class="rb-qi-edge-glow is-confirm" aria-hidden="true"></div>
         <div id="qiSwipeEdgeGlowCancel" class="rb-qi-edge-glow is-cancel" aria-hidden="true"></div>
         <!-- 頂部狀態列：標籤 ＋ 重複站點琥珀警示 ＋ 44px 觸控熱區關閉鈕 -->
@@ -1234,7 +1277,7 @@
             <span id="qiDuplicateBadgeText">行程中已有此站</span>
           </span>
         </div>
-        <button type="button" onclick="closeShareQuickImport()" aria-label="關閉快速匯入"
+        <button type="button" onclick="closeShareQuickImport({ closeDeck: true })" aria-label="關閉快速匯入"
           class="rb-btn rb-qi-close-btn">
           <svg class="w-[17px] h-[17px]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <path d="M18 6 6 18" /><path d="m6 6 12 12" />
@@ -1312,8 +1355,9 @@
           <svg class="w-3 h-3 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6" /></svg>
         </span>
       </div>
-    </div>
-    </div>
+        </div><!-- /#shareQuickImportPanel -->
+      </div><!-- /#qiCardDeck -->
+    </div><!-- /#qiFocusStage -->
   </div>
 
   <!-- 共用 Liquid Glass 雙模互動選單（單擊展開 ＋ 按住 155ms / 垂直拖曳 >6px 上方避讓滑動選單，z-[86]） -->

@@ -380,6 +380,8 @@ export function createBottomSheetController(deps) {
     actionRow.querySelectorAll(':scope > button.rb-action-pill').forEach((btn) => {
       btn.style.width = '';
       btn.style.height = '';
+      btn.style.left = '';
+      btn.style.top = '';
       btn.style.borderRadius = '';
       btn.style.transform = '';
       btn.style.transformOrigin = '';
@@ -445,7 +447,10 @@ export function createBottomSheetController(deps) {
       lbl0W: lbls.w0,
       lbl1W: lbls.w1,
       lbl2W: lbls.w2,
-      w0Exp, w1Exp, w2Peek
+      w0Exp, w1Exp, w2Peek,
+      lastVisH: -1,
+      lastW0: -1,
+      lastW2: -1
     };
     return dockMorphGeom;
   }
@@ -459,9 +464,9 @@ export function createBottomSheetController(deps) {
       ? 1 + Math.min(0.055, (u - 1) * 0.52)
       : (u < 0 ? Math.max(-0.055, u * 0.52) : u);
 
-    const visH = Math.max(34, 54 - 16 * uEff);
-    const topY = (54 - visH) * 0.5;
-    const rad = Math.max(17, Math.min(20, 18 + 1 * uEff));
+    const qHalf = (v) => Math.round(v * 2) / 2;
+    const visH = qHalf(Math.max(34, 54 - 16 * uEff));
+    const topY = qHalf((54 - visH) * 0.5);
     const gap = 8;
 
     // 下方「清單｜詳情」分頁列直接掛載同一進度同步浮升（0.0px 誤差銜接靜態排版）
@@ -473,26 +478,35 @@ export function createBottomSheetController(deps) {
       g.segNav.style.transform = `translate3d(0, ${segTy.toFixed(2)}px, 0) scale3d(${segS.toFixed(4)}, ${segS.toFixed(4)}, 1)`;
     }
 
-    // 三顆按鈕寬度嚴格守恆 w0 + gap + w1 + gap + w2 === g.W（間距恆為 8.0px 絕不碰撞）
-    const w2 = Math.max(35, Math.min(g.w2Peek + 8, g.w2Peek + (38 - g.w2Peek) * uEff));
+    // 三顆按鈕寬度嚴格守恆 w0 + gap + w1 + gap + w2 === g.W（間距恆為 8.0px 絕不碰撞；以 0.5px 量化免除尾段次像素重繪）
+    const w2 = qHalf(Math.max(35, Math.min(g.w2Peek + 8, g.w2Peek + (38 - g.w2Peek) * uEff)));
     const remW = Math.max(100, g.W - w2 - gap * 2);
     const ratio0 = (54 + (g.w0Exp - 54) * uEff) / Math.max(1, 108 + (g.w0Exp + g.w1Exp - 108) * uEff);
-    const w0 = Math.max(46, remW * ratio0);
-    const w1 = Math.max(46, remW - w0);
+    const w0 = qHalf(Math.max(46, remW * ratio0));
+    const w1 = Math.max(46, g.W - w0 - w2 - gap * 2);
     const x1 = w0 + gap;
     const x2 = g.W - w2;
+
+    const geomChanged = visH !== g.lastVisH || w0 !== g.lastW0 || w2 !== g.lastW2;
+    const hPx = `${visH}px`;
+    const topPx = `${topY}px`;
+    if (geomChanged) {
+      g.lastVisH = visH;
+      g.lastW0 = w0;
+      g.lastW2 = w2;
+    }
 
     const btn0 = g.btn0;
     const btn1 = g.btn1;
     const btn2 = g.btn2;
-    const hPx = `${visH.toFixed(2)}px`;
-    const rPx = `${rad.toFixed(2)}px`;
 
     if (btn0) {
-      btn0.style.width = `${w0.toFixed(2)}px`;
-      btn0.style.height = hPx;
-      btn0.style.borderRadius = rPx;
-      btn0.style.transform = `translate3d(0px, ${topY.toFixed(2)}px, 0)`;
+      if (geomChanged) {
+        btn0.style.left = '0px';
+        btn0.style.top = topPx;
+        btn0.style.width = `${w0}px`;
+        btn0.style.height = hPx;
+      }
       const tx0Start = 18.25;
       const tx0End = Math.max(8, (g.w0Exp - 1.5 - (16 + 5 + g.lbl0W)) * 0.5);
       const tx0 = tx0Start + (tx0End - tx0Start) * sc + (w0 - (54 + (g.w0Exp - 54) * c)) * 0.5;
@@ -505,10 +519,12 @@ export function createBottomSheetController(deps) {
     }
 
     if (btn1) {
-      btn1.style.width = `${w1.toFixed(2)}px`;
-      btn1.style.height = hPx;
-      btn1.style.borderRadius = rPx;
-      btn1.style.transform = `translate3d(${x1.toFixed(2)}px, ${topY.toFixed(2)}px, 0)`;
+      if (geomChanged) {
+        btn1.style.left = `${x1}px`;
+        btn1.style.top = topPx;
+        btn1.style.width = `${w1.toFixed(1)}px`;
+        btn1.style.height = hPx;
+      }
       const tx1Start = 18.25;
       const tx1End = Math.max(8, (g.w1Exp - 1.5 - (16 + 5 + g.lbl1W)) * 0.5);
       const tx1 = tx1Start + (tx1End - tx1Start) * sc + (w1 - (54 + (g.w1Exp - 54) * c)) * 0.5;
@@ -521,10 +537,12 @@ export function createBottomSheetController(deps) {
     }
 
     if (btn2) {
-      btn2.style.width = `${w2.toFixed(2)}px`;
-      btn2.style.height = hPx;
-      btn2.style.borderRadius = rPx;
-      btn2.style.transform = `translate3d(${x2.toFixed(2)}px, ${topY.toFixed(2)}px, 0)`;
+      if (geomChanged) {
+        btn2.style.left = `${x2}px`;
+        btn2.style.top = topPx;
+        btn2.style.width = `${w2}px`;
+        btn2.style.height = hPx;
+      }
       const tx2Start = Math.max(8, (g.w2Peek - 1.5 - (16 + 7 + g.lbl2W)) * 0.5);
       const tx2End = 10.25;
       const tx2 = tx2Start + (tx2End - tx2Start) * sc + (w2 - (g.w2Peek + (38 - g.w2Peek) * c)) * 0.5;
