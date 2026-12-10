@@ -55,6 +55,8 @@ const SOFT_MIN = 2;
 
 // 速度倍數：對齊 QUICK.stretch (2.12x / 1.12x) 並微調行動端手指節奏，確保頸部斷裂與反衝肉眼清晰流暢
 const STRETCH_PACE = { open: 1.45, close: 1.08 };
+const HEADER_STRETCH_PACE = { open: 1.58, close: 1.48 };
+const HEADER_ITEMS = { gap: 0.032, fade: 0.14 };
 
 const popupStates = new WeakMap();
 const activePopups = new Set();
@@ -279,7 +281,7 @@ function computeStretchShape(st) {
   const far = lerp(edge - 1, panelFar, y) + jolt * 0.5;
   const hx = Math.max(lerp(a.width * 0.3, stageBox.width / 2, y) * (1 - 0.012 * rc), 1);
   const hy = Math.max(Math.abs(far - near) / 2, 0.5);
-  const cxT = isHeaderMode ? smooth(0, 0.72, t) : t;
+  const cxT = isHeaderMode ? smooth(0, 0.68, t) : t;
   const cx = lerp(body.cx, stageBox.left + stageBox.width / 2, cxT);
   const cy = (near + far) / 2;
   const r = Math.min(lerp(st.baseRadius, st.baseRadius * 1.8, b), hx, hy);
@@ -621,7 +623,9 @@ function detachEngineView(st) {
 
 function buildSyntheticGooeyTape(maxIndex, isHeaderMode = false) {
   const detachAt = isHeaderMode ? 0.48 : GOOEY.detachAt;
-  const itemsAt = isHeaderMode ? 0.94 : GOOEY.itemsAt;
+  const itemsAt = isHeaderMode ? 0.91 : GOOEY.itemsAt;
+  const itemsGap = isHeaderMode ? HEADER_ITEMS.gap : GOOEY.itemsGap;
+  const itemsFade = isHeaderMode ? HEADER_ITEMS.fade : GOOEY.itemsFade;
   const frames = [];
   const sim = {
     open: { x: 0, v: 0 },
@@ -633,7 +637,7 @@ function buildSyntheticGooeyTape(maxIndex, isHeaderMode = false) {
     wasJoined: false,
     t: 0
   };
-  const maxReveal = (maxIndex + 1) * GOOEY.itemsGap + GOOEY.itemsFade + 0.05;
+  const maxReveal = (maxIndex + 1) * itemsGap + itemsFade + 0.05;
   const dt = 1 / 60;
   frames.push({ t: 0, open: 0, bridge: 0, rc: 0, reveal: 0, snapped: false });
   for (let i = 0; i < 90; i++) {
@@ -734,8 +738,8 @@ function writePopupDomFrame(st) {
 
     drawerEl.style.setProperty('--glass-items', st.reveal.toFixed(3));
     drawerEl.style.setProperty('--glass-out', st.out.toFixed(3));
-    drawerEl.style.setProperty('--glass-gap', String(GOOEY.itemsGap));
-    drawerEl.style.setProperty('--glass-fade', String(GOOEY.itemsFade));
+    drawerEl.style.setProperty('--glass-gap', String(isHeaderMode ? HEADER_ITEMS.gap : GOOEY.itemsGap));
+    drawerEl.style.setProperty('--glass-fade', String(isHeaderMode ? HEADER_ITEMS.fade : GOOEY.itemsFade));
   } else {
     const { cx, cy, hx, hy, r } = s.panel;
     const boxW = Math.max(2, hx * 2);
@@ -817,7 +821,9 @@ function finalizeOpen(st) {
   st.recoil.x = 0;
   st.recoil.v = 0;
   st.out = 1;
-  st.reveal = (st.maxIndex + 1) * GOOEY.itemsGap + GOOEY.itemsFade + 0.05;
+  const finGap = st.mode === 'header-popover' ? HEADER_ITEMS.gap : GOOEY.itemsGap;
+  const finFade = st.mode === 'header-popover' ? HEADER_ITEMS.fade : GOOEY.itemsFade;
+  st.reveal = (st.maxIndex + 1) * finGap + finFade + 0.05;
   if (st.mode === 'header-popover') {
     st.drawerEl.dataset.lgSelectState = 'open';
   } else {
@@ -859,6 +865,8 @@ function finalizeClose(st) {
   st.active = false;
   if (st.mode === 'header-popover') {
     st.drawerEl.dataset.lgSelectState = 'closed';
+    st.drawerEl.style.zIndex = '';
+    if (st.canvas) st.canvas.style.zIndex = '';
     const anyHeaderActive = Array.from(allPopups).some((el) => (
       el !== st.drawerEl
       && el.classList.contains('rb-header-popover')
@@ -883,10 +891,12 @@ function finalizeClose(st) {
 function stepStretch(st, dt) {
   const isHeaderMode = st.mode === 'header-popover';
   const detachAt = isHeaderMode ? 0.48 : GOOEY.detachAt;
-  const itemsAt = isHeaderMode ? 0.94 : GOOEY.itemsAt;
-  const openPace = isHeaderMode ? 0.92 : STRETCH_PACE.open;
-  const closePace = isHeaderMode ? 0.92 : STRETCH_PACE.close;
-  const maxReveal = (st.maxIndex + 1) * GOOEY.itemsGap + GOOEY.itemsFade + 0.05;
+  const itemsAt = isHeaderMode ? 0.91 : GOOEY.itemsAt;
+  const itemsGap = isHeaderMode ? HEADER_ITEMS.gap : GOOEY.itemsGap;
+  const itemsFade = isHeaderMode ? HEADER_ITEMS.fade : GOOEY.itemsFade;
+  const openPace = isHeaderMode ? HEADER_STRETCH_PACE.open : STRETCH_PACE.open;
+  const closePace = isHeaderMode ? HEADER_STRETCH_PACE.close : STRETCH_PACE.close;
+  const maxReveal = (st.maxIndex + 1) * itemsGap + itemsFade + 0.05;
   const weight = Math.max(GOOEY.weight, 0.1);
   const kick = GOOEY.kick / weight;
   const small = 1 - smooth(2, 2.4, st.a.width / Math.max(st.a.height, 1));
@@ -1439,6 +1449,8 @@ export function openHeaderGlassPopup(menuEl, opts = {}) {
 
   const engineReady = attachEngineView(st);
   menuEl.dataset.lgWebglPopup = engineReady ? '1' : '0';
+  if (st.canvas) st.canvas.style.zIndex = '2';
+  menuEl.style.zIndex = '3';
 
   if (instant || prefersReducedMotion()) {
     st.goal = 1;
@@ -1521,7 +1533,7 @@ export function closeHeaderGlassPopup(menuEl, opts = {}) {
     });
   }
   if (st.rewind === null && st.rec.length > 1) {
-    const shown = (st.maxIndex + 1) * GOOEY.itemsGap + GOOEY.itemsFade;
+    const shown = (st.maxIndex + 1) * HEADER_ITEMS.gap + HEADER_ITEMS.fade;
     let i = st.rec.length - 1;
     const isRested = (f) => f.open >= 0.995 && f.bridge <= 0.02 && f.reveal >= shown;
     while (i > 0 && isRested(st.rec[i])) i--;
@@ -1533,6 +1545,8 @@ export function closeHeaderGlassPopup(menuEl, opts = {}) {
   menuEl.dataset.lgSelectState = 'closing';
   const engineReady = attachEngineView(st);
   menuEl.dataset.lgWebglPopup = engineReady ? '1' : '0';
+  if (st.canvas) st.canvas.style.zIndex = '0';
+  menuEl.style.zIndex = '1';
   activePopups.add(menuEl);
   startPopupLoop();
 }
