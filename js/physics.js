@@ -823,6 +823,91 @@ export function playMicroMotion(kind, target, opts) {
     return;
   }
 
+  if (kind === 'heart-toggle') {
+    const btnEl = target;
+    const iconEl = o.iconEl || null;
+    const isOn = Boolean(o.isOn);
+    const iconWrap = (iconEl && typeof iconEl.closest === 'function' && iconEl.closest('.rb-toggle-icon-wrap'))
+      || (btnEl ? btnEl.querySelector('.rb-toggle-icon-wrap') : null);
+    const rippleEl = (iconWrap && iconWrap.querySelector('.rb-toggle-ripple'))
+      || (btnEl ? btnEl.querySelector('.rb-toggle-ripple') : null);
+
+    cancelAnims(btnEl);
+    cancelAnims(iconEl);
+    cancelAnims(rippleEl);
+    if (iconWrap) {
+      iconWrap.querySelectorAll('.rb-heart-spark').forEach((sp) => {
+        cancelAnims(sp);
+        sp.remove();
+      });
+    }
+
+    if (isOn) {
+      if (iconEl && typeof iconEl.animate === 'function') {
+        iconEl.animate([
+          { transform: 'scale(1) rotate(0deg)', offset: 0 },
+          { transform: 'scale(0.72) rotate(-8deg)', offset: 0.16, easing: 'cubic-bezier(0.32, 0, 0.67, 0)' },
+          { transform: 'scale(1.34) rotate(6deg)', offset: 0.48, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' },
+          { transform: 'scale(0.94) rotate(-2deg)', offset: 0.76, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' },
+          { transform: 'scale(1) rotate(0deg)', offset: 1 }
+        ], { duration: 360, fill: 'none' });
+      }
+      if (rippleEl && typeof rippleEl.animate === 'function') {
+        rippleEl.animate([
+          { transform: 'scale(0.45)', opacity: 0.90 },
+          { transform: 'scale(1.95)', opacity: 0 }
+        ], { duration: 340, easing: 'cubic-bezier(0.16, 1, 0.3, 1)', fill: 'none' });
+      }
+      if (iconWrap && !document.hidden && typeof iconWrap.animate === 'function') {
+        const isMemory = document.body.classList.contains('is-memory-mode');
+        const palette = isMemory
+          ? ['#F59E0B', '#D97706', '#FCD34D']
+          : ['#FF4D6D', '#FB7185', '#FBBF24'];
+        for (let i = 0; i < 6; i++) {
+          const sp = document.createElement('span');
+          sp.className = 'rb-heart-spark';
+          sp.setAttribute('aria-hidden', 'true');
+          sp.style.background = palette[i % palette.length];
+          iconWrap.appendChild(sp);
+          const angle = ((i * 60) - 15) * (Math.PI / 180);
+          const radius = (i % 2 === 0) ? 13 : 16;
+          const x = Math.cos(angle) * radius;
+          const y = Math.sin(angle) * radius;
+          const spAnim = sp.animate([
+            { opacity: 0, transform: 'translate3d(0, 0, 0) scale(0.35)', offset: 0 },
+            { opacity: 1, transform: `translate3d(${x.toFixed(1)}px, ${y.toFixed(1)}px, 0) scale(1)`, offset: 0.42 },
+            { opacity: 0, transform: `translate3d(${(x * 1.18).toFixed(1)}px, ${(y * 1.18).toFixed(1)}px, 0) scale(0)`, offset: 1 }
+          ], { duration: 350, easing: 'cubic-bezier(0.16, 1, 0.3, 1)', fill: 'forwards' });
+          const cleanSp = () => { if (sp.isConnected) sp.remove(); };
+          spAnim.onfinish = cleanSp;
+          spAnim.oncancel = cleanSp;
+        }
+      }
+      if (btnEl && typeof btnEl.animate === 'function') {
+        btnEl.animate([
+          { transform: 'scale(0.96)', offset: 0 },
+          { transform: 'scale(1.025)', offset: 0.44, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' },
+          { transform: 'scale(1)', offset: 1 }
+        ], { duration: 240, easing: 'cubic-bezier(0.22, 1, 0.36, 1)', fill: 'none' });
+      }
+    } else {
+      if (iconEl && typeof iconEl.animate === 'function') {
+        iconEl.animate([
+          { transform: 'scale(1) rotate(0deg)', offset: 0 },
+          { transform: 'scale(0.76) rotate(7deg)', offset: 0.38, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' },
+          { transform: 'scale(1) rotate(0deg)', offset: 1 }
+        ], { duration: 220, easing: 'cubic-bezier(0.22, 1, 0.36, 1)', fill: 'none' });
+      }
+      if (btnEl && typeof btnEl.animate === 'function') {
+        btnEl.animate([
+          { transform: 'scale(0.975)', offset: 0 },
+          { transform: 'scale(1)', offset: 1 }
+        ], { duration: 170, easing: 'cubic-bezier(0.22, 1, 0.36, 1)', fill: 'none' });
+      }
+    }
+    return;
+  }
+
   if (kind === 'toggle') {
     const btnEl = target;
     const iconEl = o.iconEl || null;

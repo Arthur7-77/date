@@ -343,6 +343,21 @@ function updateMobileSheetSummary() {
     ? (spots.find(s => s && s.id === state.selectedId) || includedSpots[0] || ordered[0] || null)
     : null;
 
+  const syncAnimatedSubtext = (nextSubtext) => {
+    if (!subtextEl) return;
+    const prevSubtext = subtextEl.dataset.prevSubtext || '';
+    const subChanged = Boolean(prevSubtext) && prevSubtext !== nextSubtext;
+    subtextEl.dataset.prevSubtext = nextSubtext;
+    subtextEl.textContent = nextSubtext;
+    if (subChanged && !prefersReducedMotion() && !document.hidden && typeof subtextEl.animate === 'function') {
+      subtextEl.getAnimations().forEach((a) => a.cancel());
+      subtextEl.animate([
+        { opacity: 0.32, transform: 'translate3d(0, 3px, 0)' },
+        { opacity: 1, transform: 'translate3d(0, 0, 0)' }
+      ], { duration: 200, easing: 'cubic-bezier(0.22, 1, 0.36, 1)', fill: 'none' });
+    }
+  };
+
   if (activeDetailSpot) {
     const incIdx = includedSpots.findIndex(s => s && s.id === activeDetailSpot.id);
     const prefix = incIdx >= 0 ? `#${incIdx + 1}` : '候選';
@@ -350,7 +365,92 @@ function updateMobileSheetSummary() {
       ? toTraditionalTW(String(activeDetailSpot.name || '未命名地點').trim())
       : String(activeDetailSpot.name || '未命名地點').trim();
     if (summaryEl) {
-      summaryEl.textContent = `${prefix} ${cleanName}`;
+      const prevMode = summaryEl.dataset.prevMode || '';
+      const prevSpotId = summaryEl.dataset.prevSpotId || '';
+      const prevPrefix = summaryEl.dataset.prevPrefix || '';
+      const prevFull = summaryEl.dataset.prevFull || '';
+      const fullText = `${prefix} ${cleanName}`;
+      const reduced = prefersReducedMotion() || document.hidden;
+      const isSameSpotPrefixToggle = prevMode === 'detail'
+        && prevSpotId === activeDetailSpot.id
+        && prevPrefix !== ''
+        && prevPrefix !== prefix;
+
+      let prefixSlot = summaryEl.querySelector(':scope > .rb-sheet-prefix-slot');
+      let prefixVal = prefixSlot ? prefixSlot.querySelector(':scope > .rb-sheet-prefix-val') : null;
+      let nameVal = summaryEl.querySelector(':scope > .rb-sheet-name-val');
+
+      if (!prefixSlot || !prefixVal || !nameVal) {
+        summaryEl.textContent = '';
+        prefixSlot = document.createElement('span');
+        prefixSlot.className = 'rb-sheet-prefix-slot';
+        prefixVal = document.createElement('span');
+        prefixVal.className = 'rb-sheet-prefix-val';
+        prefixVal.textContent = prevPrefix || prefix;
+        prefixSlot.appendChild(prefixVal);
+        nameVal = document.createElement('span');
+        nameVal.className = 'rb-sheet-name-val';
+        nameVal.textContent = cleanName;
+        summaryEl.appendChild(prefixSlot);
+        summaryEl.appendChild(nameVal);
+      }
+
+      if (isSameSpotPrefixToggle && !reduced && typeof prefixVal.animate === 'function') {
+        const oldNameLeft = nameVal.getBoundingClientRect().left;
+        const dir = prefix !== '候選' ? 1 : -1;
+        prefixSlot.querySelectorAll('.rb-sheet-prefix-ghost').forEach((g) => g.remove());
+        prefixVal.getAnimations().forEach((a) => a.cancel());
+        nameVal.getAnimations().forEach((a) => a.cancel());
+
+        const ghost = document.createElement('span');
+        ghost.className = 'rb-sheet-prefix-ghost';
+        ghost.setAttribute('aria-hidden', 'true');
+        ghost.textContent = prevPrefix;
+        prefixSlot.appendChild(ghost);
+
+        prefixVal.textContent = prefix;
+        if (nameVal.textContent !== cleanName) nameVal.textContent = cleanName;
+        const newNameLeft = nameVal.getBoundingClientRect().left;
+        const nameDx = oldNameLeft - newNameLeft;
+
+        const gAnim = ghost.animate([
+          { opacity: 1, transform: 'translate3d(0, 0, 0)' },
+          { opacity: 0, transform: `translate3d(0, ${-dir * 9}px, 0)` }
+        ], { duration: 150, easing: 'cubic-bezier(0.32, 0, 0.67, 0)', fill: 'forwards' });
+        const dropGhost = () => { if (ghost.isConnected) ghost.remove(); };
+        gAnim.onfinish = dropGhost;
+        gAnim.oncancel = dropGhost;
+
+        prefixVal.animate([
+          { opacity: 0, transform: `translate3d(0, ${dir * 10}px, 0) scale(0.92)` },
+          { opacity: 1, transform: 'translate3d(0, 0, 0) scale(1)' }
+        ], { duration: 250, easing: 'cubic-bezier(0.22, 1, 0.36, 1)', fill: 'none' });
+
+        if (Math.abs(nameDx) > 0.5 && typeof nameVal.animate === 'function') {
+          nameVal.animate([
+            { transform: `translate3d(${nameDx.toFixed(1)}px, 0, 0)` },
+            { transform: 'translate3d(0, 0, 0)' }
+          ], { duration: 250, easing: 'cubic-bezier(0.22, 1, 0.36, 1)', fill: 'none' });
+        }
+      } else {
+        if (prevMode !== 'detail' || prevSpotId !== activeDetailSpot.id || prevPrefix !== prefix) {
+          prefixSlot.querySelectorAll('.rb-sheet-prefix-ghost').forEach((g) => g.remove());
+        }
+        if (prefixVal.textContent !== prefix) prefixVal.textContent = prefix;
+        if (nameVal.textContent !== cleanName) nameVal.textContent = cleanName;
+        if (prevMode !== '' && prevFull !== fullText && !reduced && typeof summaryEl.animate === 'function') {
+          summaryEl.getAnimations().forEach((a) => a.cancel());
+          summaryEl.animate([
+            { opacity: 0.25, transform: 'translate3d(0, 5px, 0)' },
+            { opacity: 1, transform: 'translate3d(0, 0, 0)' }
+          ], { duration: 220, easing: 'cubic-bezier(0.22, 1, 0.36, 1)', fill: 'none' });
+        }
+      }
+
+      summaryEl.dataset.prevMode = 'detail';
+      summaryEl.dataset.prevSpotId = activeDetailSpot.id;
+      summaryEl.dataset.prevPrefix = prefix;
+      summaryEl.dataset.prevFull = fullText;
     }
     updateDynamicHeaderTitle(false);
     if (subtextEl) {
@@ -365,18 +465,32 @@ function updateMobileSheetSummary() {
         if (dist) metaBits.push(dist);
       }
       if (activeDetailSpot.rating) metaBits.push(`★ ${activeDetailSpot.rating}`);
-      subtextEl.textContent = metaBits.length > 0 ? metaBits.join(' · ') : `${totalCount} 個地點`;
+      syncAnimatedSubtext(metaBits.length > 0 ? metaBits.join(' · ') : `${totalCount} 個地點`);
     }
     return;
   }
 
   if (summaryEl) {
-    summaryEl.textContent = `${totalCount} 個地點`;
+    const listSummaryText = `${totalCount} 個地點`;
+    const prevMode = summaryEl.dataset.prevMode || '';
+    const prevFull = summaryEl.dataset.prevFull || '';
+    summaryEl.textContent = listSummaryText;
+    if (prevMode === 'detail' && prevFull !== listSummaryText && !prefersReducedMotion() && !document.hidden && typeof summaryEl.animate === 'function') {
+      summaryEl.getAnimations().forEach((a) => a.cancel());
+      summaryEl.animate([
+        { opacity: 0.25, transform: 'translate3d(0, 5px, 0)' },
+        { opacity: 1, transform: 'translate3d(0, 0, 0)' }
+      ], { duration: 220, easing: 'cubic-bezier(0.22, 1, 0.36, 1)', fill: 'none' });
+    }
+    summaryEl.dataset.prevMode = 'list';
+    summaryEl.dataset.prevSpotId = '';
+    summaryEl.dataset.prevPrefix = '';
+    summaryEl.dataset.prevFull = listSummaryText;
   }
   updateDynamicHeaderTitle(false);
 
   if (totalCount === 0) {
-    if (subtextEl) subtextEl.textContent = '貼上 Google 或 Apple 地圖連結，開始規劃第一站';
+    syncAnimatedSubtext('貼上 Google 或 Apple 地圖連結，開始規劃第一站');
     return;
   }
 
@@ -391,14 +505,14 @@ function updateMobileSheetSummary() {
     const listForSub = includedCount > 0 ? includedSpots : ordered;
     const firstName = capName(listForSub[0] && listForSub[0].name);
     if (listForSub.length === 1) {
-      subtextEl.textContent = includedCount > 0
+      syncAnimatedSubtext(includedCount > 0
         ? `#1 ${firstName} · 往上一拉查看路線`
-        : `候選 1 個地點 · ${firstName}`;
+        : `候選 1 個地點 · ${firstName}`);
     } else {
       const lastName = capName(listForSub[listForSub.length - 1] && listForSub[listForSub.length - 1].name);
-      subtextEl.textContent = includedCount > 0
+      syncAnimatedSubtext(includedCount > 0
         ? `#1 ${firstName} → #${includedCount} ${lastName}`
-        : `候選 ${listForSub.length} 個地點 · ${firstName}`;
+        : `候選 ${listForSub.length} 個地點 · ${firstName}`);
     }
   }
 }
@@ -8527,13 +8641,32 @@ function updateMobileSheetSummary() {
           const modePillHtml = isMemoryReadOnly()
             ? `<span class="text-[var(--ink-secondary)]">（${curModeText}）</span>`
             : `<button type="button" onclick="event.stopPropagation(); setTravelMode('${nextMode}');" aria-label="切換交通方式（目前${curModeText}）" title="點擊切換交通方式" class="rb-btn ml-1 px-2 py-0.5 rounded-full bg-white/80 border border-[var(--border-hairline)] text-[11px] font-bold text-[var(--ink-primary)] inline-flex items-center gap-0.5 cursor-pointer">${curModeText}<span class="opacity-45 text-[9px]" aria-hidden="true">⇄</span></button>`;
+          const modeChangedForSummary = summaryBar.dataset.lastModeAnimToken !== String(travelModeAnimToken);
           summaryBar.innerHTML = `
             <span class="font-semibold text-[var(--ink-primary)] inline-flex items-center gap-1 whitespace-nowrap">${lucideIcon('route', 'w-3.5 h-3.5 shrink-0 text-[var(--accent-primary)]')}<span>${isMemoryReadOnly() ? `回憶 ${includedSpots.length} 站` : `已勾選 ${includedSpots.length} 站`}</span>${modePillHtml}</span>
             <span class="font-semibold text-[var(--ink-secondary)] tabular-nums whitespace-nowrap">約 ${totalKm.toFixed(1)} km · ${totalTimeText}</span>
           `;
           summaryBar.classList.remove('hidden');
+          if (modeChangedForSummary && !prefersReducedMotion() && !document.hidden) {
+            const dir = lastTravelModeDirection || 1;
+            Array.from(summaryBar.children).forEach((child, cIdx) => {
+              if (typeof child.animate !== 'function') return;
+              child.getAnimations().forEach((a) => a.cancel());
+              child.animate([
+                { opacity: 0, transform: `translate3d(0, ${dir * 8}px, 0)` },
+                { opacity: 1, transform: 'translate3d(0, 0, 0)' }
+              ], {
+                duration: 230,
+                delay: cIdx * 24,
+                easing: 'cubic-bezier(0.22, 1, 0.36, 1)',
+                fill: 'backwards'
+              });
+            });
+          }
+          summaryBar.dataset.lastModeAnimToken = String(travelModeAnimToken);
         } else {
           summaryBar.classList.add('hidden');
+          summaryBar.dataset.lastModeAnimToken = String(travelModeAnimToken);
         }
       }
 
@@ -8728,11 +8861,68 @@ function updateMobileSheetSummary() {
               if (pillInner) {
                 const prevSig = pillInner.dataset.legSig || '';
                 if (prevSig !== payload.sig) {
+                  const shouldAnimateLeg = wasActive && prevSig && !prefersReducedMotion() && !document.hidden && typeof pillInner.animate === 'function';
+                  const dir = lastTravelModeDirection || 1;
+                  const staggerMs = Math.min(Math.max(0, curIncIdx) * 28, 120);
+                  const oldW = pillBtn ? pillBtn.offsetWidth : 0;
+                  if (pillBtn) {
+                    pillBtn.querySelectorAll('.rb-leg-ghost').forEach((g) => g.remove());
+                    if (typeof pillBtn.getAnimations === 'function') {
+                      pillBtn.getAnimations().forEach((a) => a.cancel());
+                    }
+                  }
+                  if (typeof pillInner.getAnimations === 'function') {
+                    pillInner.getAnimations().forEach((a) => a.cancel());
+                  }
+
+                  let ghost = null;
+                  if (shouldAnimateLeg && pillBtn) {
+                    ghost = document.createElement('span');
+                    ghost.className = 'rb-leg-ghost';
+                    ghost.setAttribute('aria-hidden', 'true');
+                    ghost.innerHTML = pillInner.innerHTML;
+                    pillBtn.appendChild(ghost);
+                  }
+
                   pillInner.innerHTML = payload.html;
                   pillInner.dataset.legSig = payload.sig;
-                  if (wasActive && prevSig && typeof pillInner.animate === 'function') {
-                    pillInner.getAnimations().forEach(a => a.cancel());
-                    pillInner.animate([{ opacity: 0.35 }, { opacity: 1 }], { duration: 220, easing: 'cubic-bezier(0.19, 1, 0.22, 1)' });
+
+                  if (shouldAnimateLeg) {
+                    const newW = pillBtn ? pillBtn.offsetWidth : 0;
+                    if (ghost) {
+                      const gAnim = ghost.animate([
+                        { opacity: 1, transform: 'translate3d(0, 0, 0)' },
+                        { opacity: 0, transform: `translate3d(0, ${-dir * 10}px, 0)` }
+                      ], {
+                        duration: 160,
+                        delay: staggerMs,
+                        easing: 'cubic-bezier(0.32, 0, 0.67, 0)',
+                        fill: 'forwards'
+                      });
+                      const dropGhost = () => { if (ghost.isConnected) ghost.remove(); };
+                      gAnim.onfinish = dropGhost;
+                      gAnim.oncancel = dropGhost;
+                    }
+                    pillInner.animate([
+                      { opacity: 0, transform: `translate3d(0, ${dir * 11}px, 0) scale(0.95)` },
+                      { opacity: 1, transform: 'translate3d(0, 0, 0) scale(1)' }
+                    ], {
+                      duration: 260,
+                      delay: staggerMs,
+                      easing: 'cubic-bezier(0.22, 1, 0.36, 1)',
+                      fill: 'backwards'
+                    });
+                    if (pillBtn && oldW > 0 && newW > 0 && Math.abs(newW - oldW) > 1 && typeof pillBtn.animate === 'function') {
+                      pillBtn.animate([
+                        { width: `${oldW}px` },
+                        { width: `${newW}px` }
+                      ], {
+                        duration: 260,
+                        delay: staggerMs,
+                        easing: 'cubic-bezier(0.22, 1, 0.36, 1)',
+                        fill: 'backwards'
+                      });
+                    }
                   }
                 }
               }
@@ -11004,17 +11194,11 @@ function updateMobileSheetSummary() {
       const cardHeartSvg = cardVoteBtn ? cardVoteBtn.querySelector('.rb-toggle-svg') : null;
       const detailVoteBtn = state.selectedId === id ? document.getElementById('menuVoteBtn') : null;
       const detailHeartSvg = detailVoteBtn ? document.getElementById('menuVoteSvg') : null;
-      playMicroMotion('toggle', cardVoteBtn, { iconEl: cardHeartSvg, isOn: added, colorVar: 'var(--accent-primary)', checkPathEl: null });
-      if (detailHeartSvg && !prefersReducedMotion() && typeof detailHeartSvg.animate === 'function') {
-        detailHeartSvg.getAnimations().forEach((a) => a.cancel());
-        detailHeartSvg.animate(
-          [
-            { transform: 'scale(1)' },
-            { transform: added ? 'scale(1.28)' : 'scale(0.86)', offset: 0.42 },
-            { transform: 'scale(1)' }
-          ],
-          { duration: 220, easing: 'cubic-bezier(0.22, 1, 0.36, 1)', fill: 'none' }
-        );
+      if (cardVoteBtn) {
+        playMicroMotion('heart-toggle', cardVoteBtn, { iconEl: cardHeartSvg, isOn: added });
+      }
+      if (detailVoteBtn) {
+        playMicroMotion('heart-toggle', detailVoteBtn, { iconEl: detailHeartSvg, isOn: added });
       }
       const detailVoteSlot = detailVoteBtn ? document.getElementById('menuVoteVotersInline') : null;
       if (detailVoteSlot) animateVoteCountOdometer(detailVoteSlot, added ? 1 : -1);
@@ -11423,6 +11607,13 @@ function updateMobileSheetSummary() {
       if (!['transit', 'walking', 'driving'].includes(mode)) return;
       const prevMode = state.travelMode;
       if (prevMode !== mode) {
+        const modeIdxOrder = ['transit', 'walking', 'driving'];
+        const prevIdx = modeIdxOrder.indexOf(prevMode);
+        const nextIdx = modeIdxOrder.indexOf(mode);
+        if (prevIdx >= 0 && nextIdx >= 0) {
+          lastTravelModeDirection = nextIdx > prevIdx ? 1 : -1;
+        }
+        travelModeAnimToken++;
         triggerHaptic('tick');
         // 若抽屜展開後尚未量測過交通方式滑塊起點，先同步對齊舊按鈕位置再切入滑動動畫
         [
@@ -12167,6 +12358,8 @@ function updateMobileSheetSummary() {
     let lastRenderedSpotIdSet = new Set();
     let lastRenderedCommentMeta = { spotId: '', count: 0 };
     let pendingFlipReorder = null;
+    let lastTravelModeDirection = 1;
+    let travelModeAnimToken = 0;
     let deferMapPanForModalClose = false;
     let postModalRenderTimer = null;
     let postModalAfterCloseTimer = null;
@@ -13207,7 +13400,7 @@ function updateMobileSheetSummary() {
           if (veil.isConnected && !document.body.classList.contains('is-sorting-spots')) {
             veil.remove();
           }
-        }, 250);
+        }, 420);
       };
 
       // ---------- 獨立浮起托盤（含左側標題 ＋ 右側輕量「完成」膠囊；進出雙向錯相動畫） ----------
@@ -13270,7 +13463,7 @@ function updateMobileSheetSummary() {
           if (tray.isConnected && !listEl.classList.contains('rb-sort-mode')) {
             tray.remove();
           }
-        }, 230);
+        }, 390);
       };
 
       // ---------- 智慧進場框景：短清單完整入框零裁切，長清單貼合手指不溢空 ----------
@@ -13469,7 +13662,7 @@ function updateMobileSheetSummary() {
           sortExitClassTimer = setTimeout(() => {
             sortExitClassTimer = null;
             document.body.classList.remove('is-exiting-sort');
-          }, 300);
+          }, 520);
 
           if (activeRow && anchorCenterBefore !== null && sc && sc.el) {
             const newRect = activeRow.getBoundingClientRect();
@@ -13493,7 +13686,7 @@ function updateMobileSheetSummary() {
 
           const changed = !options.discard && applyReorderedIncludedOrderOnly(orderedIds);
           if (changed) updateBadges();
-          playFlip(getAllSpotRows(), firstTopMap, 350, {
+          playFlip(getAllSpotRows(), firstTopMap, 440, {
             viewportOnly: true,
             trackExit: true,
             scrollerEl: sc && sc.el
@@ -13502,7 +13695,7 @@ function updateMobileSheetSummary() {
           bloomTimer = setTimeout(() => {
             bloomTimer = null;
             listEl.classList.remove('is-connectors-blooming');
-          }, 110);
+          }, 210);
 
           if (changed) {
             pendingSortCommit = true;
@@ -13538,7 +13731,7 @@ function updateMobileSheetSummary() {
             deferredSortCommitTimer = setTimeout(() => {
               deferredSortCommitTimer = null;
               flushSortCommit();
-            }, 380);
+            }, 540);
             showStatusPill('已更新順序', 1500, 'ok', { tag: 'reorder' });
           }
         } catch {
@@ -13892,17 +14085,58 @@ function updateMobileSheetSummary() {
     }
 
     function renderCalendarPopover(slideDirection) {
+      const monthSlot = document.getElementById('calendarMonthSlot');
       const monthLabel = document.getElementById('calendarMonthLabel');
+      const gridStage = document.getElementById('calendarGridStage');
       const grid = document.getElementById('calendarDaysGrid');
       if (!grid) return;
 
+      const reduced = prefersReducedMotion() || document.hidden;
+      const dir = slideDirection > 0 ? 1 : (slideDirection < 0 ? -1 : 0);
+
+      if (monthSlot) monthSlot.querySelectorAll('.rb-cal-month-ghost').forEach((g) => g.remove());
       if (monthLabel) {
+        const prevLabelText = monthLabel.textContent || '';
         const nextLabel = `${calendarViewYear} 年 ${calendarViewMonth + 1} 月`;
-        const changed = monthLabel.textContent !== nextLabel;
-        monthLabel.textContent = nextLabel;
-        if (changed && slideDirection) {
-          playDirectionalOrderAnim(monthLabel, slideDirection);
+        const changed = prevLabelText !== nextLabel;
+        if (changed && dir && monthSlot && !reduced && typeof monthLabel.animate === 'function') {
+          monthLabel.getAnimations().forEach((a) => a.cancel());
+          const mGhost = document.createElement('span');
+          mGhost.className = 'rb-cal-month-ghost font-bold text-[15px] text-[var(--ink-primary)] tracking-[-0.02em] whitespace-nowrap pl-1';
+          mGhost.setAttribute('aria-hidden', 'true');
+          mGhost.textContent = prevLabelText;
+          monthSlot.appendChild(mGhost);
+          const mgAnim = mGhost.animate([
+            { opacity: 1, transform: 'translate3d(0, 0, 0)' },
+            { opacity: 0, transform: `translate3d(${-dir * 16}px, 0, 0)` }
+          ], { duration: 170, easing: 'cubic-bezier(0.32, 0, 0.67, 0)', fill: 'forwards' });
+          const dropMGhost = () => { if (mGhost.isConnected) mGhost.remove(); };
+          mgAnim.onfinish = dropMGhost;
+          mgAnim.oncancel = dropMGhost;
+
+          monthLabel.textContent = nextLabel;
+          monthLabel.animate([
+            { opacity: 0, transform: `translate3d(${dir * 18}px, 0, 0)` },
+            { opacity: 1, transform: 'translate3d(0, 0, 0)' }
+          ], { duration: 250, easing: 'cubic-bezier(0.22, 1, 0.36, 1)', fill: 'none' });
+        } else {
+          monthLabel.textContent = nextLabel;
         }
+      }
+
+      if (gridStage) gridStage.querySelectorAll('.rb-cal-grid-ghost').forEach((g) => g.remove());
+      const shouldSlideGrid = Boolean(dir && gridStage && grid.children.length > 0 && !reduced && typeof grid.animate === 'function');
+      let oldGridH = 0;
+      let gridGhost = null;
+      if (shouldSlideGrid) {
+        oldGridH = gridStage.offsetHeight;
+        gridStage.getAnimations().forEach((a) => a.cancel());
+        grid.getAnimations().forEach((a) => a.cancel());
+        gridGhost = grid.cloneNode(true);
+        gridGhost.removeAttribute('id');
+        gridGhost.setAttribute('aria-hidden', 'true');
+        gridGhost.classList.add('rb-cal-grid-ghost');
+        gridStage.appendChild(gridGhost);
       }
 
       const todayStr = getLocalDateString();
@@ -13965,6 +14199,29 @@ function updateMobileSheetSummary() {
           </button>
         `;
       }).join('');
+
+      if (shouldSlideGrid) {
+        const newGridH = grid.offsetHeight;
+        if (gridGhost) {
+          const ggAnim = gridGhost.animate([
+            { opacity: 1, transform: 'translate3d(0, 0, 0)' },
+            { opacity: 0, transform: `translate3d(${-dir * 34}px, 0, 0)` }
+          ], { duration: 180, easing: 'cubic-bezier(0.32, 0, 0.67, 0)', fill: 'forwards' });
+          const dropGGhost = () => { if (gridGhost.isConnected) gridGhost.remove(); };
+          ggAnim.onfinish = dropGGhost;
+          ggAnim.oncancel = dropGGhost;
+        }
+        grid.animate([
+          { opacity: 0, transform: `translate3d(${dir * 38}px, 0, 0)` },
+          { opacity: 1, transform: 'translate3d(0, 0, 0)' }
+        ], { duration: 260, easing: 'cubic-bezier(0.22, 1, 0.36, 1)', fill: 'none' });
+        if (oldGridH > 0 && newGridH > 0 && Math.abs(newGridH - oldGridH) > 1 && typeof gridStage.animate === 'function') {
+          gridStage.animate([
+            { height: `${oldGridH}px` },
+            { height: `${newGridH}px` }
+          ], { duration: 240, easing: 'cubic-bezier(0.22, 1, 0.36, 1)', fill: 'none' });
+        }
+      }
 
       const legendRow = document.getElementById('calendarLegendRow');
       if (legendRow) {

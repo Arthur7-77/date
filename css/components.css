@@ -394,6 +394,7 @@ html[data-theme="dark"] #menuVoteBtn.is-partner-voted:not(.is-tinted-coral) {
   font-weight: 600;
   line-height: 1;
   white-space: nowrap;
+  overflow: hidden;
   cursor: pointer;
   opacity: 0;
   transform: translate3d(0, -5px, 0);
@@ -415,10 +416,23 @@ html[data-theme="dark"] #menuVoteBtn.is-partner-voted:not(.is-tinted-coral) {
     border-color 200ms var(--ease-ios-fluid);
 }
 .connector-pill-inner {
+  position: relative;
+  z-index: 1;
   display: inline-flex;
   align-items: center;
   gap: 6px;
   white-space: nowrap;
+}
+.rb-leg-ghost {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  white-space: nowrap;
+  pointer-events: none;
 }
 .rb-leg-pill {
   color: var(--ink-l2);
@@ -831,24 +845,9 @@ html[data-theme="dark"] #menuVoteBtn.is-partner-voted:not(.is-tinted-coral) {
   z-index: 1;
 }
 
-/* 長清單 content-visibility: auto 節能加速 ＋ 排序模式立即停用護欄（確保 FLIP 座標 100% 精準） */
+/* 清單行排版隔離（禁用 content-visibility: auto 附帶的 paint 裁切，保留完整立體外影不切邊） */
 #spotList > [data-spot-id] {
-  content-visibility: auto;
-  contain-intrinsic-size: auto none auto 156px;
   contain: layout style;
-}
-#spotList > [data-spot-id][data-spot-section="included"] {
-  contain-intrinsic-size: auto none auto 200px;
-}
-@supports not (content-visibility: auto) {
-  #spotList > [data-spot-id] {
-    contain: layout style;
-  }
-}
-#spotList.rb-sort-mode > [data-spot-id],
-body.is-sorting-spots #spotList > [data-spot-id] {
-  content-visibility: visible !important;
-  contain-intrinsic-size: none !important;
 }
 
 /* 卡片店名兩行鎖定與 L1 油墨排印 */
@@ -1118,7 +1117,7 @@ body.is-sorting-spots #mobileSheetScrollBody {
   transition: none !important;
 }
 #spotList .route-connector-slot {
-  transition: opacity 220ms var(--ease-ios-fluid);
+  transition: opacity 300ms var(--ease-ios-fluid);
 }
 
 /* 候選分區極輕量分隔標頭與緊湊 10px 節奏 */
@@ -1332,7 +1331,7 @@ body.is-sorting-spots #mobileSheetScrollBody {
   align-items: center;
   gap: 6px;
   height: 36px;
-  overflow: hidden;
+  overflow: visible;
 }
 .rb-detail-meta-left > * {
   min-width: 0;
@@ -4783,6 +4782,8 @@ html.is-lg-scrubbing #spotModalScrollBody {
     transition-timing-function: ease !important;
   }
   #spotList.rb-sort-mode [data-spot-section="included"] .rb-spot-card,
+  body.is-exiting-sort #spotList [data-spot-section="included"] .rb-card-fold-hide,
+  #headerLogoBadge[data-holiday-theme]::before,
   .rb-spot-card.is-wakeup-highlight,
   .rb-qi-shimmer::after,
   .rb-map-circle-tool.is-locating,
@@ -5654,7 +5655,7 @@ body.is-sorting-spots #mobileSheetTuckedRim {
   opacity: 0;
   pointer-events: none;
   will-change: opacity;
-  transition: opacity 240ms cubic-bezier(0.22, 1, 0.36, 1);
+  transition: opacity 380ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 #sortStageAmbientVeil.is-visible {
   opacity: 1;
@@ -6176,51 +6177,138 @@ body.is-memory-mode #appHeader #syncStatusPillBtn[aria-expanded="true"] {
   will-change: transform, opacity;
 }
 #headerLogoBadge {
-  background: var(--lg-gem-bg) !important;
-  border: 0.75px solid var(--lg-gem-border) !important;
-  box-shadow: var(--lg-gem-shadow) !important;
-  transition: transform 140ms var(--ease-out), filter 180ms ease;
+  position: relative;
+  overflow: visible;
+  background:
+    radial-gradient(110% 70% at 28% 8%, rgba(255, 255, 255, 1) 0%, rgba(255, 255, 255, 0) 58%),
+    linear-gradient(160deg, #FFFFFF 0%, #F1F6FF 60%, #FAFDFE 100%) !important;
+  border: 1px solid rgba(255, 255, 255, 0.96) !important;
+  color: #E04858 !important;
+  box-shadow:
+    inset 0 1.5px 1px rgba(255, 255, 255, 1),
+    inset 0 -1.5px 2px rgba(186, 230, 253, 0.34),
+    0 4px 12px -3px rgba(15, 36, 72, 0.18),
+    0 1.5px 3px rgba(15, 23, 42, 0.10),
+    0 0 0 0.75px rgba(15, 36, 72, 0.08) !important;
+  transition: transform 140ms var(--ease-out), filter 180ms ease, box-shadow 200ms ease, color 200ms ease;
+}
+#headerLogoBadge svg {
+  filter: drop-shadow(0 1px 2.5px rgba(225, 29, 72, 0.30));
+}
+html[data-theme="dark"] #headerLogoBadge:not([data-holiday-theme]) {
+  background:
+    radial-gradient(110% 70% at 28% 8%, rgba(255, 255, 255, 1) 0%, rgba(255, 255, 255, 0) 58%),
+    linear-gradient(160deg, #FFFFFF 0%, #EEF4FF 62%, #F9FBFF 100%) !important;
+  border-color: rgba(255, 255, 255, 0.98) !important;
+  color: #F43F5E !important;
+  box-shadow:
+    inset 0 1.5px 1px #FFFFFF,
+    inset 0 -1.5px 2px rgba(186, 230, 253, 0.42),
+    0 6px 16px -3px rgba(2, 6, 23, 0.52),
+    0 0 0 0.75px rgba(255, 255, 255, 0.24) !important;
+}
+html[data-theme="dark"] #headerLogoBadge:not([data-holiday-theme]) svg {
+  filter: drop-shadow(0 1px 3px rgba(244, 63, 94, 0.36));
+}
+@keyframes rbHolidayBadgePulse {
+  0%, 100% {
+    opacity: 0.72;
+    transform: scale(1);
+  }
+  50% {
+    opacity: 1;
+    transform: scale(1.06);
+  }
+}
+#headerLogoBadge[data-holiday-theme]::before {
+  content: '';
+  position: absolute;
+  inset: -2.5px;
+  border-radius: 12.5px;
+  pointer-events: none;
+  border: 1.5px solid var(--holiday-ring-color, rgba(244, 63, 94, 0.45));
+  box-shadow: 0 0 10px var(--holiday-glow-color, rgba(244, 63, 94, 0.28));
+  animation: rbHolidayBadgePulse 3.2s ease-in-out infinite;
 }
 #headerLogoBadge[data-holiday-theme="valentine"] {
-  background: linear-gradient(145deg, #D95B72, #B83D56) !important;
-  box-shadow: 0 4px 12px -2px rgba(184, 61, 86, 0.34) !important;
+  --holiday-ring-color: rgba(244, 63, 94, 0.50);
+  --holiday-glow-color: rgba(225, 29, 72, 0.34);
+  background: linear-gradient(155deg, #FFF5F7 0%, #FFE4EA 100%) !important;
+  color: #E11D48 !important;
+  box-shadow: inset 0 1.5px 1px #FFFFFF, 0 0 0 1.5px rgba(244, 63, 94, 0.42), 0 5px 14px -2px rgba(225, 29, 72, 0.38) !important;
 }
 #headerLogoBadge[data-holiday-theme="white-day"] {
-  background: linear-gradient(145deg, #C98A9C, #A96B7E) !important;
-  box-shadow: 0 4px 12px -2px rgba(169, 107, 126, 0.30) !important;
+  --holiday-ring-color: rgba(219, 134, 160, 0.48);
+  --holiday-glow-color: rgba(201, 106, 133, 0.30);
+  background: linear-gradient(155deg, #FFFFFF 0%, #FDF2F6 100%) !important;
+  color: #C96A85 !important;
+  box-shadow: inset 0 1.5px 1px #FFFFFF, 0 0 0 1.5px rgba(219, 134, 160, 0.40), 0 5px 14px -2px rgba(201, 106, 133, 0.32) !important;
 }
 #headerLogoBadge[data-holiday-theme="qixi"] {
-  background: linear-gradient(145deg, #6E6AA8, #524E8C) !important;
-  box-shadow: 0 4px 12px -2px rgba(82, 78, 140, 0.32) !important;
+  --holiday-ring-color: rgba(116, 108, 206, 0.50);
+  --holiday-glow-color: rgba(99, 91, 184, 0.34);
+  background: linear-gradient(155deg, #F8F8FF 0%, #EBE9FE 100%) !important;
+  color: #635BB8 !important;
+  box-shadow: inset 0 1.5px 1px #FFFFFF, 0 0 0 1.5px rgba(116, 108, 206, 0.42), 0 5px 14px -2px rgba(99, 91, 184, 0.34) !important;
 }
 #headerLogoBadge[data-holiday-theme="christmas"] {
-  background: linear-gradient(145deg, #4B7A67, #355D4D) !important;
-  box-shadow: 0 4px 12px -2px rgba(53, 93, 77, 0.32) !important;
+  --holiday-ring-color: rgba(34, 139, 94, 0.56);
+  --holiday-glow-color: rgba(22, 101, 52, 0.36);
+  background: linear-gradient(155deg, #FFFFFF 0%, #ECFDF5 100%) !important;
+  color: #DC2626 !important;
+  box-shadow: inset 0 1.5px 1px #FFFFFF, 0 0 0 1.75px rgba(34, 139, 94, 0.54), 0 5px 14px -2px rgba(22, 101, 52, 0.36) !important;
 }
 #headerLogoBadge[data-holiday-theme="nye"] {
-  background: linear-gradient(145deg, #525E7C, #3A445E) !important;
-  box-shadow: 0 4px 12px -2px rgba(58, 68, 94, 0.32) !important;
+  --holiday-ring-color: rgba(245, 158, 11, 0.50);
+  --holiday-glow-color: rgba(245, 158, 11, 0.32);
+  background: linear-gradient(155deg, #FFFDF7 0%, #EEF2FF 100%) !important;
+  color: #4F46E5 !important;
+  box-shadow: inset 0 1.5px 1px #FFFFFF, 0 0 0 1.5px rgba(245, 158, 11, 0.44), 0 5px 14px -2px rgba(79, 70, 229, 0.30) !important;
 }
 #headerLogoBadge[data-holiday-theme="newyear"] {
-  background: linear-gradient(145deg, #D06354, #B2493C) !important;
-  box-shadow: 0 4px 12px -2px rgba(178, 73, 60, 0.32) !important;
+  --holiday-ring-color: rgba(245, 158, 11, 0.48);
+  --holiday-glow-color: rgba(224, 62, 54, 0.30);
+  background: linear-gradient(155deg, #FFFFFF 0%, #FFF7ED 100%) !important;
+  color: #E03E36 !important;
+  box-shadow: inset 0 1.5px 1px #FFFFFF, 0 0 0 1.5px rgba(245, 158, 11, 0.42), 0 5px 14px -2px rgba(224, 62, 54, 0.32) !important;
 }
 #headerLogoBadge[data-holiday-theme="lunar-ny"] {
-  background: linear-gradient(145deg, #C95454, #A63B3B) !important;
-  box-shadow: 0 4px 12px -2px rgba(166, 59, 59, 0.34) !important;
+  --holiday-ring-color: rgba(234, 179, 8, 0.58);
+  --holiday-glow-color: rgba(202, 138, 4, 0.38);
+  background: linear-gradient(155deg, #FFFDF7 0%, #FEF2F2 100%) !important;
+  color: #C81E1E !important;
+  box-shadow: inset 0 1.5px 1px #FFFFFF, 0 0 0 1.75px rgba(234, 179, 8, 0.56), 0 5px 14px -2px rgba(202, 138, 4, 0.36) !important;
 }
 #headerLogoBadge[data-holiday-theme="dragonboat"] {
-  background: linear-gradient(145deg, #4B8576, #36685C) !important;
-  box-shadow: 0 4px 12px -2px rgba(54, 104, 92, 0.30) !important;
+  --holiday-ring-color: rgba(20, 184, 166, 0.48);
+  --holiday-glow-color: rgba(15, 118, 110, 0.30);
+  background: linear-gradient(155deg, #FFFFFF 0%, #F0FDFA 100%) !important;
+  color: #0F766E !important;
+  box-shadow: inset 0 1.5px 1px #FFFFFF, 0 0 0 1.5px rgba(20, 184, 166, 0.44), 0 5px 14px -2px rgba(15, 118, 110, 0.32) !important;
 }
 #headerLogoBadge[data-holiday-theme="midautumn"] {
-  background: linear-gradient(145deg, #C48948, #A46D32) !important;
-  box-shadow: 0 4px 12px -2px rgba(164, 109, 50, 0.32) !important;
+  --holiday-ring-color: rgba(245, 158, 11, 0.52);
+  --holiday-glow-color: rgba(217, 119, 6, 0.32);
+  background: linear-gradient(155deg, #FFFFFF 0%, #FFFBEB 100%) !important;
+  color: #D97706 !important;
+  box-shadow: inset 0 1.5px 1px #FFFFFF, 0 0 0 1.5px rgba(245, 158, 11, 0.46), 0 5px 14px -2px rgba(217, 119, 6, 0.32) !important;
 }
-body.is-memory-mode #headerLogoBadge {
-  background: var(--lg-gem-bg) !important;
-  border: 0.75px solid var(--lg-gem-border) !important;
-  box-shadow: var(--lg-gem-shadow) !important;
+body.is-memory-mode #headerLogoBadge:not([data-holiday-theme]) {
+  background:
+    radial-gradient(110% 70% at 28% 8%, rgba(255, 253, 249, 1) 0%, rgba(255, 253, 249, 0) 58%),
+    linear-gradient(160deg, #FFFDF9 0%, #F6EAD6 100%) !important;
+  border: 1px solid rgba(255, 250, 240, 0.96) !important;
+  color: #C47F35 !important;
+  box-shadow:
+    inset 0 1.5px 1px rgba(255, 253, 249, 1),
+    0 4px 12px -3px rgba(96, 62, 24, 0.18),
+    0 1.5px 3px rgba(96, 62, 24, 0.10) !important;
+}
+html[data-theme="dark"] body.is-memory-mode #headerLogoBadge:not([data-holiday-theme]) {
+  color: #D97706 !important;
+}
+body.is-memory-mode #headerLogoBadge:not([data-holiday-theme]) svg {
+  filter: drop-shadow(0 1px 2px rgba(180, 110, 32, 0.28));
 }
 
 /* 第二行「日期 ＋ 營業狀態」微凹冷霧雙段連體膠囊 */
@@ -7056,7 +7144,7 @@ body.is-sorting-spots #appHeader {
   opacity: 0;
   pointer-events: none !important;
   will-change: opacity;
-  transition: opacity 240ms cubic-bezier(0.22, 1, 0.36, 1);
+  transition: opacity 380ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 #sortStageAmbientVeil.is-visible {
   opacity: 1 !important;
@@ -7114,12 +7202,12 @@ body.is-sorting-spots .route-connector-slot,
   opacity: 1;
 }
 #sortTrayBackdrop.is-exiting {
-  transform: translate3d(0, 8px, 0) scale(0.965);
+  transform: translate3d(0, 10px, 0) scale(0.965);
   opacity: 0;
   pointer-events: none !important;
   transition:
-    transform 210ms cubic-bezier(0.22, 1, 0.36, 1) 0ms,
-    opacity 180ms ease 0ms !important;
+    transform 360ms cubic-bezier(0.22, 1, 0.36, 1) 0ms,
+    opacity 300ms ease 0ms !important;
 }
 #spotList.rb-sort-mode > .rb-sort-trough {
   background: rgba(15, 23, 42, 0.068) !important;
@@ -7151,29 +7239,42 @@ body.is-sorting-spots .route-connector-slot,
     0 8px 18px -3px rgba(15, 23, 42, 0.18) !important;
 }
 
-/* 5. 雙向退出平滑過渡（進出工作台皆維持絲滑過度效果，使用者抓起抽屜即刻讓道） */
+/* 5. 雙向退出平滑過渡（進出工作台皆維持絲滑錯相著陸，使用者抓起抽屜即刻讓道） */
+@keyframes rbSortFoldReveal {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, -4px, 0);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
 body.is-exiting-sort #mobileSheetScrim {
-  transition: opacity 240ms var(--ease-ios-fluid) !important;
+  transition: opacity 380ms var(--ease-ios-fluid) !important;
 }
 body.is-exiting-sort #appHeader {
-  transition: opacity 220ms ease, transform 260ms var(--ease-ios-fluid) !important;
+  transition: opacity 360ms ease 40ms, transform 420ms var(--ease-ios-fluid) 30ms !important;
 }
 body.is-exiting-sort #mobileSheetSurface {
   transition:
-    transform 360ms var(--ease-ios-fluid),
-    opacity 360ms var(--ease-ios-fluid),
-    background-color 240ms var(--ease-ios-fluid),
-    border-top-color 240ms ease !important;
+    transform 460ms var(--ease-ios-fluid),
+    opacity 420ms var(--ease-ios-fluid),
+    background-color 360ms var(--ease-ios-fluid),
+    border-top-color 360ms ease !important;
 }
 body.is-exiting-sort #mobileSheetHandle,
 body.is-exiting-sort #mobileSheetFloatHeader {
-  transition: opacity 200ms ease, transform 240ms var(--ease-ios-fluid) !important;
+  transition: opacity 340ms ease 60ms, transform 400ms var(--ease-ios-fluid) 40ms !important;
 }
 body.is-exiting-sort #mobileSheetExpandedBody > :not(#spotList):not(:has(#spotList)),
 body.is-exiting-sort #mobileSheetFooterTools,
 body.is-exiting-sort #routeDistanceSummaryBar,
 body.is-exiting-sort #spotList > :not(#sortTrayBackdrop):not([data-spot-section="included"]) {
-  transition: transform 260ms var(--ease-ios-fluid), opacity 220ms ease !important;
+  transition: transform 420ms var(--ease-ios-fluid) 40ms, opacity 360ms ease 50ms !important;
+}
+body.is-exiting-sort #spotList [data-spot-section="included"] .rb-card-fold-hide {
+  animation: rbSortFoldReveal 300ms cubic-bezier(0.22, 1, 0.36, 1) 70ms both;
 }
 
 /* ============================================================
@@ -10560,10 +10661,10 @@ html[data-theme="dark"] #headerPopoverPortal #calendarDaysGrid .bg-\[var\(--acce
       inset 2px 0 6px -1px rgba(255, 255, 255, 0.54),
       inset -2px 0 6px -1px rgba(186, 230, 253, 0.38),
       inset 0 -2px 5px rgba(255, 255, 255, 0.80),
-      inset 0 -14px 20px -8px rgba(15, 36, 72, 0.16),
-      0 16px 34px -6px rgba(15, 23, 42, 0.28),
-      0 6px 14px -3px rgba(15, 23, 42, 0.18),
-      0 1px 3px rgba(15, 23, 42, 0.14);
+      inset 0 -10px 16px -8px rgba(30, 58, 108, 0.09),
+      0 10px 22px -6px rgba(15, 23, 42, 0.22),
+      0 4px 10px -3px rgba(15, 23, 42, 0.13),
+      0 1px 2px rgba(15, 23, 42, 0.09);
   }
   #mobileMapFloatingTools .rb-map-float-capsule::before {
     padding: 1.75px;
@@ -10618,9 +10719,9 @@ html[data-theme="dark"] #headerPopoverPortal #calendarDaysGrid .bg-\[var\(--acce
       inset 2px 0 6px -1px rgba(255, 255, 255, 0.16),
       inset -2px 0 6px -1px rgba(186, 230, 253, 0.16),
       inset 0 -2px 6px rgba(165, 232, 255, 0.30),
-      inset 0 -14px 22px -8px rgba(2, 10, 26, 0.60),
-      0 18px 36px -6px rgba(2, 6, 23, 0.68),
-      0 6px 14px -3px rgba(2, 6, 23, 0.48);
+      inset 0 -14px 22px -8px rgba(2, 10, 26, 0.56),
+      0 12px 26px -6px rgba(2, 6, 23, 0.58),
+      0 4px 10px -3px rgba(2, 6, 23, 0.38);
   }
   html[data-theme="dark"] #mobileMapFloatingTools .rb-map-float-capsule::before {
     background: linear-gradient(
@@ -10702,11 +10803,11 @@ html[data-theme="dark"] #headerPopoverPortal #calendarDaysGrid .bg-\[var\(--acce
   text-shadow: 0 1px 0 rgba(255, 255, 255, 0.72);
   box-shadow:
     inset 0 1.75px 1.5px rgba(255, 255, 255, 0.98),
-    inset 0 -2px 4px rgba(186, 230, 253, 0.46),
-    inset 0 -6px 10px -4px rgba(15, 36, 72, 0.12),
-    0 7px 16px -4px rgba(15, 36, 72, 0.18),
-    0 2px 5px -1px rgba(15, 23, 42, 0.11),
-    0 0 0 0.75px rgba(15, 36, 72, 0.08) !important;
+    inset 0 -2px 4px rgba(186, 230, 253, 0.44),
+    inset 0 -5px 8px -4px rgba(30, 58, 108, 0.07),
+    0 4px 10px -3px rgba(15, 36, 72, 0.12),
+    0 1.5px 3px rgba(15, 23, 42, 0.07),
+    0 0 0 0.75px rgba(15, 36, 72, 0.07) !important;
 }
 #previewOpeningHours.rb-tint-amber {
   border-radius: 999px !important;
@@ -10717,9 +10818,9 @@ html[data-theme="dark"] #headerPopoverPortal #calendarDaysGrid .bg-\[var\(--acce
   color: #78350F !important;
   box-shadow:
     inset 0 1.75px 1.5px rgba(255, 255, 255, 0.95),
-    inset 0 -2px 4px rgba(251, 191, 36, 0.28),
-    0 7px 16px -4px rgba(180, 83, 9, 0.18),
-    0 2px 5px -1px rgba(15, 23, 42, 0.10) !important;
+    inset 0 -2px 4px rgba(251, 191, 36, 0.24),
+    0 4px 10px -3px rgba(180, 83, 9, 0.13),
+    0 1.5px 3px rgba(15, 23, 42, 0.07) !important;
 }
 #previewOpeningHours.rb-tint-coral {
   border-radius: 999px !important;
@@ -10730,16 +10831,16 @@ html[data-theme="dark"] #headerPopoverPortal #calendarDaysGrid .bg-\[var\(--acce
   color: #9F1239 !important;
   box-shadow:
     inset 0 1.75px 1.5px rgba(255, 255, 255, 0.94),
-    inset 0 -2px 4px rgba(244, 63, 94, 0.22),
-    0 7px 16px -4px rgba(225, 29, 72, 0.20),
-    0 2px 5px -1px rgba(15, 23, 42, 0.10) !important;
+    inset 0 -2px 4px rgba(244, 63, 94, 0.20),
+    0 4px 10px -3px rgba(225, 29, 72, 0.14),
+    0 1.5px 3px rgba(15, 23, 42, 0.07) !important;
 }
 #previewOpeningHours[aria-expanded="true"] {
   box-shadow:
     inset 0 2px 2px rgba(255, 255, 255, 0.98),
-    inset 0 -2px 4px rgba(125, 211, 252, 0.56),
-    0 0 0 2px rgba(56, 189, 248, 0.26),
-    0 9px 20px -4px rgba(15, 36, 72, 0.22) !important;
+    inset 0 -2px 4px rgba(125, 211, 252, 0.50),
+    0 0 0 2px rgba(56, 189, 248, 0.24),
+    0 5px 12px -3px rgba(15, 36, 72, 0.15) !important;
 }
 html[data-theme="dark"] #previewCategory.rb-tint-category,
 html[data-theme="dark"] #previewOpeningHours.rb-tint-hours-open,
@@ -10754,9 +10855,9 @@ html[data-theme="dark"] #previewOpeningHours.rb-btn-secondary {
   box-shadow:
     inset 0 1.75px 1.5px rgba(255, 255, 255, 0.56),
     inset 0 -2px 4px rgba(165, 232, 255, 0.28),
-    inset 0 -8px 12px -4px rgba(2, 8, 22, 0.50),
-    0 8px 18px -4px rgba(2, 6, 23, 0.54),
-    0 2px 6px -1px rgba(2, 6, 23, 0.38) !important;
+    inset 0 -8px 12px -4px rgba(2, 8, 22, 0.46),
+    0 5px 12px -3px rgba(2, 6, 23, 0.44),
+    0 1.5px 4px -1px rgba(2, 6, 23, 0.30) !important;
 }
 html[data-theme="dark"] #previewOpeningHours.rb-tint-amber {
   background:
@@ -10827,11 +10928,11 @@ html[data-theme="dark"] body.is-memory-mode #previewOpeningHours.rb-btn-secondar
   color: #070E1B !important;
   box-shadow:
     inset 0 2px 2px rgba(255, 255, 255, 0.98),
-    inset 0 -2px 3px rgba(186, 230, 253, 0.56),
-    inset 0 -6px 10px -4px rgba(15, 36, 72, 0.15),
-    0 7px 16px -3px rgba(15, 36, 72, 0.21),
-    0 2px 5px rgba(15, 23, 42, 0.12),
-    0 0 0 0.75px rgba(15, 36, 72, 0.08) !important;
+    inset 0 -2px 3px rgba(186, 230, 253, 0.52),
+    inset 0 -5px 8px -4px rgba(30, 58, 108, 0.08),
+    0 4px 10px -3px rgba(15, 36, 72, 0.14),
+    0 1.5px 3px rgba(15, 23, 42, 0.08),
+    0 0 0 0.75px rgba(15, 36, 72, 0.07) !important;
 }
 .rb-detail-edit-btn[aria-expanded="true"] {
   background:
@@ -10841,9 +10942,9 @@ html[data-theme="dark"] body.is-memory-mode #previewOpeningHours.rb-btn-secondar
   color: #070E1B !important;
   box-shadow:
     inset 0 2px 2px rgba(255, 255, 255, 1),
-    inset 0 -2px 4px rgba(125, 211, 252, 0.54),
+    inset 0 -2px 4px rgba(125, 211, 252, 0.50),
     0 0 0 2px rgba(56, 189, 248, 0.24),
-    0 8px 18px -3px rgba(15, 36, 72, 0.24) !important;
+    0 5px 12px -3px rgba(15, 36, 72, 0.16) !important;
 }
 html[data-theme="dark"] .rb-detail-edit-btn {
   background:
@@ -10854,9 +10955,9 @@ html[data-theme="dark"] .rb-detail-edit-btn {
   box-shadow:
     inset 0 2px 2px rgba(255, 255, 255, 0.64),
     inset 0 -2px 4px rgba(165, 232, 255, 0.34),
-    inset 0 -8px 12px -4px rgba(2, 8, 22, 0.58),
-    0 8px 18px -3px rgba(2, 6, 23, 0.54),
-    0 2px 6px rgba(2, 6, 23, 0.36) !important;
+    inset 0 -8px 12px -4px rgba(2, 8, 22, 0.52),
+    0 5px 12px -3px rgba(2, 6, 23, 0.46),
+    0 1.5px 4px rgba(2, 6, 23, 0.32) !important;
 }
 html[data-theme="dark"] .rb-detail-edit-btn[aria-expanded="true"] {
   background:
@@ -10903,13 +11004,13 @@ html[data-theme="dark"] body.is-memory-mode .rb-detail-edit-btn {
     inset 0 2px 2px rgba(255, 255, 255, 0.98),
     inset 0 7px 14px -6px rgba(255, 255, 255, 0.62),
     inset 2px 0 6px -1px rgba(255, 255, 255, 0.56),
-    inset -2px 0 6px -1px rgba(186, 230, 253, 0.38),
+    inset -2px 0 6px -1px rgba(186, 230, 253, 0.34),
     inset 0 -2px 5px rgba(255, 255, 255, 0.84),
-    inset 0 -15px 24px -8px rgba(15, 36, 72, 0.13),
-    0 18px 36px -10px rgba(15, 36, 72, 0.18),
-    0 6px 16px -4px rgba(15, 23, 42, 0.12),
-    0 1px 3px rgba(15, 23, 42, 0.08),
-    0 0 0 0.75px rgba(15, 36, 72, 0.07) !important;
+    inset 0 -10px 18px -8px rgba(30, 58, 108, 0.065),
+    0 12px 22px -8px rgba(15, 36, 72, 0.12),
+    0 4px 10px -3px rgba(15, 36, 72, 0.085),
+    0 1px 2px rgba(15, 23, 42, 0.055),
+    0 0 0 0.75px rgba(15, 36, 72, 0.06) !important;
 }
 .rb-micro-bricks-well::after {
   padding: 1.75px !important;
@@ -10934,9 +11035,9 @@ html[data-theme="dark"] .rb-micro-bricks-well {
     inset 2px 0 6px -1px rgba(255, 255, 255, 0.16),
     inset -2px 0 6px -1px rgba(186, 230, 253, 0.14),
     inset 0 -2px 6px rgba(165, 232, 255, 0.28),
-    inset 0 -16px 26px -8px rgba(2, 10, 26, 0.62),
-    0 20px 44px -8px rgba(2, 6, 23, 0.68),
-    0 6px 16px -4px rgba(2, 6, 23, 0.44) !important;
+    inset 0 -14px 22px -8px rgba(2, 10, 26, 0.56),
+    0 12px 22px -8px rgba(2, 6, 23, 0.56),
+    0 4px 10px -3px rgba(2, 6, 23, 0.36) !important;
 }
 html[data-theme="dark"] .rb-micro-bricks-well::after {
   background: linear-gradient(
@@ -10956,10 +11057,11 @@ body.is-memory-mode .rb-micro-bricks-well {
   border-color: rgba(255, 250, 240, 0.94) !important;
   box-shadow:
     inset 0 2px 2px rgba(255, 253, 249, 0.98),
-    inset 0 -15px 24px -8px rgba(96, 62, 24, 0.13),
-    0 18px 36px -10px rgba(96, 62, 24, 0.18),
-    0 6px 16px -4px rgba(96, 62, 24, 0.12),
-    0 0 0 0.75px rgba(120, 82, 36, 0.10) !important;
+    inset 0 -10px 18px -8px rgba(96, 62, 24, 0.07),
+    0 12px 22px -8px rgba(96, 62, 24, 0.12),
+    0 4px 10px -3px rgba(96, 62, 24, 0.085),
+    0 1px 2px rgba(96, 62, 24, 0.055),
+    0 0 0 0.75px rgba(120, 82, 36, 0.08) !important;
 }
 html[data-theme="dark"] body.is-memory-mode .rb-micro-bricks-well {
   background:
@@ -10982,10 +11084,10 @@ html[data-theme="dark"] body.is-memory-mode .rb-micro-bricks-well {
   border: 1px solid rgba(255, 255, 255, 0.94) !important;
   box-shadow:
     inset 0 2px 1.5px rgba(255, 255, 255, 0.98),
-    inset 0 -2px 3px rgba(186, 230, 253, 0.52),
-    inset 0 -5px 8px -3px rgba(15, 36, 72, 0.12),
-    0 6px 14px -3px rgba(15, 36, 72, 0.18),
-    0 2px 4px rgba(15, 23, 42, 0.10),
+    inset 0 -2px 3px rgba(186, 230, 253, 0.48),
+    inset 0 -4px 7px -3px rgba(30, 58, 108, 0.07),
+    0 4px 10px -3px rgba(15, 36, 72, 0.14),
+    0 1.5px 3px rgba(15, 23, 42, 0.08),
     0 0 0 0.75px rgba(15, 36, 72, 0.06) !important;
 }
 .rb-micro-icon-badge::before {
@@ -11030,11 +11132,11 @@ html[data-theme="dark"] body.is-memory-mode .rb-micro-icon-badge {
   color: #070E1B !important;
   box-shadow:
     inset 0 1.75px 1.5px rgba(255, 255, 255, 0.98),
-    inset 0 -2px 3px rgba(186, 230, 253, 0.50),
-    inset 0 -5px 8px -4px rgba(15, 36, 72, 0.13),
-    0 6px 14px -3px rgba(15, 36, 72, 0.17),
-    0 2px 4px rgba(15, 23, 42, 0.10),
-    0 0 0 0.75px rgba(15, 36, 72, 0.08) !important;
+    inset 0 -2px 3px rgba(186, 230, 253, 0.46),
+    inset 0 -4px 7px -4px rgba(30, 58, 108, 0.07),
+    0 4px 10px -3px rgba(15, 36, 72, 0.12),
+    0 1.5px 3px rgba(15, 23, 42, 0.07),
+    0 0 0 0.75px rgba(15, 36, 72, 0.07) !important;
 }
 #storeInfoMicroCard #microCardDialBtn:is([aria-disabled="true"], :disabled),
 #storeInfoMicroCard #microCardCopyPhoneBtn:is([aria-disabled="true"], :disabled) {
@@ -11097,13 +11199,13 @@ html[data-theme="dark"] body.is-memory-mode #storeInfoMicroCard #microCardCopyPh
     inset 0 2px 2px rgba(255, 255, 255, 0.98),
     inset 0 7px 14px -6px rgba(255, 255, 255, 0.58),
     inset 2px 0 6px -1px rgba(255, 255, 255, 0.52),
-    inset -2px 0 6px -1px rgba(186, 230, 253, 0.34),
+    inset -2px 0 6px -1px rgba(186, 230, 253, 0.30),
     inset 0 -2px 5px rgba(255, 255, 255, 0.82),
-    inset 0 -14px 22px -8px rgba(15, 36, 72, 0.12),
-    0 15px 32px -10px rgba(15, 36, 72, 0.17),
-    0 6px 14px -4px rgba(15, 23, 42, 0.11),
-    0 1px 3px rgba(15, 23, 42, 0.08),
-    0 0 0 0.75px rgba(15, 36, 72, 0.07);
+    inset 0 -10px 18px -8px rgba(30, 58, 108, 0.065),
+    0 10px 20px -8px rgba(15, 36, 72, 0.11),
+    0 4px 10px -3px rgba(15, 36, 72, 0.085),
+    0 1px 2px rgba(15, 23, 42, 0.055),
+    0 0 0 0.75px rgba(15, 36, 72, 0.06);
 }
 #spotList .rb-spot-card::after {
   content: '';
@@ -11128,17 +11230,17 @@ html[data-theme="dark"] body.is-memory-mode #storeInfoMicroCard #microCardCopyPh
 #spotList .rb-spot-card.is-selected {
   background:
     radial-gradient(115% 58% at 14% 0%, rgba(255, 255, 255, 0.98) 0%, rgba(255, 255, 255, 0) 56%),
-    radial-gradient(90% 62% at 84% 100%, rgba(186, 230, 253, 0.42) 0%, rgba(186, 230, 253, 0) 64%),
+    radial-gradient(90% 62% at 84% 100%, rgba(186, 230, 253, 0.40) 0%, rgba(186, 230, 253, 0) 64%),
     linear-gradient(160deg, rgba(255, 255, 255, 0.95) 0%, rgba(235, 245, 255, 0.84) 56%, rgba(248, 252, 255, 0.92) 100%);
   border-color: rgba(255, 255, 255, 0.98);
   box-shadow:
     inset 0 2px 2px rgba(255, 255, 255, 1),
     inset 0 8px 16px -6px rgba(255, 255, 255, 0.68),
     inset 0 -2px 5px rgba(255, 255, 255, 0.88),
-    inset 0 -14px 22px -8px rgba(15, 36, 72, 0.14),
-    0 18px 36px -8px rgba(15, 36, 72, 0.22),
-    0 7px 16px -4px rgba(15, 23, 42, 0.13),
-    0 0 0 1px rgba(224, 72, 88, 0.24);
+    inset 0 -10px 18px -8px rgba(30, 58, 108, 0.075),
+    0 12px 22px -8px rgba(15, 36, 72, 0.14),
+    0 4px 10px -3px rgba(15, 23, 42, 0.09),
+    0 0 0 1px rgba(224, 72, 88, 0.22);
 }
 #spotList .rb-spot-card.is-selected::before {
   z-index: 4;
@@ -11150,9 +11252,9 @@ html[data-theme="dark"] body.is-memory-mode #storeInfoMicroCard #microCardCopyPh
   border-color: rgba(255, 255, 255, 0.78);
   box-shadow:
     inset 0 1.5px 1px rgba(255, 255, 255, 0.86),
-    inset 0 -8px 16px -6px rgba(15, 36, 72, 0.08),
-    0 8px 20px -8px rgba(15, 36, 72, 0.11),
-    0 2px 6px -1px rgba(15, 23, 42, 0.07);
+    inset 0 -6px 12px -6px rgba(30, 58, 108, 0.045),
+    0 4px 12px -6px rgba(15, 36, 72, 0.07),
+    0 1px 3px rgba(15, 23, 42, 0.045);
 }
 html[data-theme="dark"] #spotList .rb-spot-card {
   background:
@@ -11166,9 +11268,9 @@ html[data-theme="dark"] #spotList .rb-spot-card {
     inset 2px 0 6px -1px rgba(255, 255, 255, 0.14),
     inset -2px 0 6px -1px rgba(186, 230, 253, 0.12),
     inset 0 -2px 6px rgba(165, 232, 255, 0.24),
-    inset 0 -16px 26px -8px rgba(2, 10, 26, 0.62),
-    0 18px 38px -8px rgba(2, 6, 23, 0.68),
-    0 6px 16px -4px rgba(2, 6, 23, 0.44);
+    inset 0 -14px 22px -8px rgba(2, 10, 26, 0.56),
+    0 12px 22px -8px rgba(2, 6, 23, 0.56),
+    0 4px 10px -3px rgba(2, 6, 23, 0.36);
 }
 html[data-theme="dark"] #spotList .rb-spot-card::after {
   background: linear-gradient(
@@ -11190,9 +11292,9 @@ html[data-theme="dark"] #spotList .rb-spot-card.is-selected {
     inset 0 2px 2px rgba(255, 255, 255, 0.60),
     inset 0 8px 16px -6px rgba(224, 242, 254, 0.20),
     inset 0 -2px 6px rgba(165, 232, 255, 0.32),
-    inset 0 -16px 26px -8px rgba(2, 10, 26, 0.58),
-    0 20px 42px -8px rgba(2, 6, 23, 0.74),
-    0 0 0 1px rgba(251, 113, 133, 0.38) !important;
+    inset 0 -14px 22px -8px rgba(2, 10, 26, 0.54),
+    0 14px 24px -8px rgba(2, 6, 23, 0.62),
+    0 0 0 1px rgba(251, 113, 133, 0.36) !important;
 }
 html[data-theme="dark"] #spotList .rb-spot-card.is-candidate {
   background:
@@ -11201,8 +11303,8 @@ html[data-theme="dark"] #spotList .rb-spot-card.is-candidate {
   border-color: rgba(224, 242, 254, 0.18);
   box-shadow:
     inset 0 1.5px 1px rgba(255, 255, 255, 0.32),
-    inset 0 -12px 20px -8px rgba(2, 8, 22, 0.56),
-    0 10px 24px -8px rgba(2, 6, 23, 0.54);
+    inset 0 -10px 18px -8px rgba(2, 8, 22, 0.50),
+    0 7px 16px -6px rgba(2, 6, 23, 0.44);
 }
 html[data-theme="dark"] #spotList.rb-sort-mode [data-spot-section="included"] .rb-spot-card {
   background:
@@ -11218,9 +11320,10 @@ body.is-memory-mode #spotList .rb-spot-card {
   border-color: rgba(255, 250, 240, 0.92);
   box-shadow:
     inset 0 2px 2px rgba(255, 253, 249, 0.98),
-    inset 0 -14px 22px -8px rgba(96, 62, 24, 0.12),
-    0 15px 32px -10px rgba(96, 62, 24, 0.17),
-    0 6px 14px -4px rgba(96, 62, 24, 0.11);
+    inset 0 -10px 18px -8px rgba(96, 62, 24, 0.07),
+    0 10px 20px -8px rgba(96, 62, 24, 0.11),
+    0 4px 10px -3px rgba(96, 62, 24, 0.085),
+    0 1px 2px rgba(96, 62, 24, 0.055);
 }
 html[data-theme="dark"] body.is-memory-mode #spotList .rb-spot-card {
   background:
@@ -11396,8 +11499,14 @@ body.is-memory-mode #spotList .rb-spot-card .rb-checkbox-wrap.is-checked .rb-spo
 /* 5. V135 無障礙降級保護：降低透明度、高對比與強制配色時退回清晰實色面板 */
 @media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
   #mobileMapFloatingTools .rb-map-float-capsule::before,
-  #spotList .rb-spot-card::after {
+  #spotList .rb-spot-card::after,
+  #headerLogoBadge[data-holiday-theme]::before {
     display: none !important;
+  }
+  #headerLogoBadge {
+    background: #FFFFFF !important;
+    border: 1.5px solid rgba(15, 23, 42, 0.34) !important;
+    box-shadow: none !important;
   }
   #mobileMapFloatingTools .rb-map-float-capsule,
   #spotList .rb-spot-card,
@@ -11416,9 +11525,11 @@ body.is-memory-mode #spotList .rb-spot-card .rb-checkbox-wrap.is-checked .rb-spo
 }
 @media (forced-colors: active) {
   #mobileMapFloatingTools .rb-map-float-capsule::before,
-  #spotList .rb-spot-card::after {
+  #spotList .rb-spot-card::after,
+  #headerLogoBadge[data-holiday-theme]::before {
     display: none !important;
   }
+  #headerLogoBadge,
   #mobileMapFloatingTools .rb-map-float-capsule,
   #spotList .rb-spot-card,
   .rb-micro-bricks-well,
@@ -11437,4 +11548,82 @@ body.is-memory-mode #spotList .rb-spot-card .rb-checkbox-wrap.is-checked .rb-spo
     background: transparent !important;
     box-shadow: none !important;
   }
+}
+
+/* ============================================================
+   V136：四處微互動文字／日曆滑動與抽屜指示舞台樣式（純 GPU，零裁切／零額外重排）
+   ============================================================ */
+.rb-cal-month-slot {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  overflow: hidden;
+  padding-right: 4px;
+}
+.rb-cal-month-ghost {
+  position: absolute;
+  left: 0;
+  top: 0;
+  white-space: nowrap;
+  pointer-events: none;
+}
+.rb-cal-grid-stage {
+  position: relative;
+  overflow: hidden;
+}
+.rb-cal-grid-ghost {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 0;
+  pointer-events: none;
+}
+.rb-sheet-prefix-slot {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  overflow: hidden;
+  flex-shrink: 0;
+  margin-right: 4px;
+}
+.rb-sheet-prefix-val {
+  display: inline-block;
+  font-variant-numeric: tabular-nums;
+}
+.rb-sheet-prefix-ghost {
+  position: absolute;
+  left: 0;
+  top: 0;
+  white-space: nowrap;
+  pointer-events: none;
+  font-variant-numeric: tabular-nums;
+}
+.rb-sheet-name-val {
+  display: inline-block;
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.rb-toggle-icon-wrap {
+  overflow: visible;
+}
+.rb-heart-spark {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 3.5px;
+  height: 3.5px;
+  margin: -1.75px 0 0 -1.75px;
+  border-radius: 999px;
+  pointer-events: none;
+  z-index: 3;
+}
+#spotList .rb-spot-card [data-card-vote-btn] {
+  overflow: visible;
+}
+#mobileSheetSummaryText:has(.rb-sheet-prefix-slot) {
+  display: flex;
+  align-items: center;
 }

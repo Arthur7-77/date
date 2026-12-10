@@ -78,7 +78,7 @@
       <div class="flex items-center gap-2 sm:gap-3 min-w-0 flex-1">
         <button type="button" id="headerLogoBadge" onclick="handleHeaderLogoClick()"
           aria-label="回到全覽地圖" title="回到全覽地圖"
-          class="rb-btn rb-header-logo-badge w-8 h-8 rounded-[10px] bg-[var(--accent-primary)] text-white flex items-center justify-center shadow-[var(--shadow-accent)] shrink-0 cursor-pointer">
+          class="rb-btn rb-header-logo-badge w-8 h-8 rounded-[10px] flex items-center justify-center shrink-0 cursor-pointer">
           <svg class="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="currentColor" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <path d="M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z" />
           </svg>
@@ -231,7 +231,9 @@
     <div id="datePickerDropdownMenu" role="dialog" aria-label="選擇約會日曆"
       class="rb-dropdown-panel rb-header-popover p-3.5 space-y-2.5 text-[var(--ink-primary)]">
       <div class="flex items-center justify-between gap-2">
-        <span id="calendarMonthLabel" class="inline-block font-bold text-[15px] text-[var(--ink-primary)] tracking-[-0.02em] whitespace-nowrap pl-1">2026 年 12 月</span>
+        <span id="calendarMonthSlot" class="rb-cal-month-slot">
+          <span id="calendarMonthLabel" class="inline-block font-bold text-[15px] text-[var(--ink-primary)] tracking-[-0.02em] whitespace-nowrap pl-1">2026 年 12 月</span>
+        </span>
         <div class="flex items-center gap-1">
           <button type="button" onclick="shiftCalendarMonth(-1)" aria-label="上個月"
             class="rb-btn rb-ghost-icon-btn w-8 h-8 rounded-full text-[var(--ink-secondary)] flex items-center justify-center cursor-pointer">
@@ -273,7 +275,9 @@
         <span>六</span>
       </div>
 
-      <div id="calendarDaysGrid" class="grid grid-cols-7 gap-y-0.5"></div>
+      <div id="calendarGridStage" class="rb-cal-grid-stage">
+        <div id="calendarDaysGrid" class="grid grid-cols-7 gap-y-0.5"></div>
+      </div>
 
       <div id="calendarLegendRow" class="hidden pt-2 border-t border-[var(--border-hairline)] flex items-center justify-start gap-3 text-[11px] text-[var(--ink-secondary)]">
         <span class="inline-flex items-center gap-1.5"><span class="w-1.5 h-1.5 rounded-full bg-amber-500 inline-block"></span>黃點代表當日有已勾選站點公休</span>
