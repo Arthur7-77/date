@@ -106,7 +106,7 @@ export function createVirtualRingCarousel(options) {
     const cardW = measuredW > 60
       ? measuredW
       : Math.min(244, Math.max(204, Math.round((window.innerWidth || 390) * 0.60)));
-    cachedSlotWidth = Math.round(cardW * 0.96 + 10);
+    cachedSlotWidth = Math.round(cardW * 0.80);
   }
 
   function ensureSlotPool() {
@@ -176,27 +176,28 @@ export function createVirtualRingCarousel(options) {
         slot.lastSpotKey = spotKey;
         slot.numSpan.textContent = item.badge;
         slot.numSpan.setAttribute('data-badge-kind', item.isIncluded ? 'included' : 'candidate');
+        slot.el.setAttribute('data-badge-kind', item.isIncluded ? 'included' : 'candidate');
         slot.nameSpan.textContent = item.name;
         slot.el.title = `${item.badge} ${item.name}`;
         slot.el.setAttribute('data-spot-id', item.id);
         slot.el.setAttribute('data-spot-index', String(itemIdx));
       }
 
-      // Batch 9 Z 軸立體層次插值：中央主角白瓷前浮 (1.00 / 1.00) ↔ 左右霧面鄰居明顯退景 (0.92 / 0.62)
+      // V127 Z 軸立體層次插值：中央 Liquid Glass 浮島絕對主角 (1.00 / 1.00) ↔ 左右鄰居微收退景但維持可辨輪廓 (0.88 / 0.56)
       let scale;
       let opacity;
       let zIndex;
       let heroP = 0;
       if (absD <= 1) {
-        scale = 1 - 0.08 * absD;
-        opacity = 1 - 0.38 * absD;
+        scale = 1 - 0.12 * absD;
+        opacity = 1 - 0.44 * absD;
         zIndex = absD < 0.42 ? 4 : 2;
         const rawHero = Math.max(0, Math.min(1, 1 - absD / 0.85));
         heroP = rawHero * rawHero * (3 - 2 * rawHero);
       } else {
         const t = Math.min(1, absD - 1);
-        scale = 0.92 - 0.08 * t;
-        opacity = Math.max(0, 0.62 * (1 - t));
+        scale = 0.88 - 0.08 * t;
+        opacity = Math.max(0, 0.56 * (1 - t));
         zIndex = 1;
         heroP = 0;
       }

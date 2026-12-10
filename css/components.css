@@ -1216,8 +1216,8 @@ body.is-sorting-spots #mobileSheetScrollBody {
   user-select: none;
   -webkit-user-select: none;
   contain: layout style;
-  -webkit-mask-image: linear-gradient(to right, transparent 0%, #000 10%, #000 90%, transparent 100%);
-  mask-image: linear-gradient(to right, transparent 0%, #000 10%, #000 90%, transparent 100%);
+  -webkit-mask-image: linear-gradient(to right, transparent 0%, #000 8%, #000 92%, transparent 100%);
+  mask-image: linear-gradient(to right, transparent 0%, #000 8%, #000 92%, transparent 100%);
 }
 .detail-carousel-wrap.is-single .detail-carousel-stage {
   -webkit-mask-image: none;
@@ -6268,13 +6268,18 @@ body.is-memory-mode #mobileMemoryActionRow .lg-btn-gem {
 }
 .detail-carousel-card {
   isolation: isolate;
-  background: rgba(241, 245, 249, 0.72) !important;
-  border: 1px solid rgba(15, 23, 42, 0.04) !important;
+  background: rgba(15, 23, 42, 0.04) !important;
+  border: 1px solid rgba(15, 23, 42, 0.06) !important;
   box-shadow: none !important;
-  color: #64748B !important;
-  font-size: 14.5px !important;
+  color: #475569 !important;
+  font-size: 14px !important;
   font-weight: 500 !important;
   transition: color 180ms var(--ease-ios-fluid) !important;
+}
+.detail-carousel-card:not(.is-active) .detail-carousel-num {
+  background: rgba(15, 23, 42, 0.065) !important;
+  color: #64748B !important;
+  box-shadow: none !important;
 }
 .detail-carousel-card::before {
   content: '';
@@ -6283,41 +6288,92 @@ body.is-memory-mode #mobileMemoryActionRow .lg-btn-gem {
   border-radius: inherit;
   z-index: -1;
   pointer-events: none;
-  background: #FFFFFF;
-  border: 1px solid rgba(15, 23, 42, 0.06);
+  background:
+    radial-gradient(92% 72% at 50% 0%, #FFFFFF 0%, rgba(255, 255, 255, 0) 60%),
+    radial-gradient(54% 120% at 22% 50%, rgba(244, 63, 94, 0.10) 0%, rgba(244, 63, 94, 0) 68%),
+    linear-gradient(180deg, #FFFFFF 0%, #F7FAFF 100%);
+  border: 1px solid rgba(225, 29, 72, 0.24);
   box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.96),
-    0 8px 20px -6px rgba(15, 23, 42, 0.12),
-    0 2px 6px -1px rgba(15, 23, 42, 0.06);
+    inset 0 1.5px 1px #FFFFFF,
+    inset 0 -1px 1px rgba(15, 23, 42, 0.04),
+    0 10px 24px -6px rgba(15, 23, 42, 0.16),
+    0 3px 8px -2px rgba(225, 29, 72, 0.12);
   opacity: var(--hero-p, 0);
   will-change: opacity;
+}
+.detail-carousel-card[data-badge-kind="candidate"]::before {
+  background:
+    radial-gradient(92% 72% at 50% 0%, #FFFFFF 0%, rgba(255, 255, 255, 0) 60%),
+    radial-gradient(54% 120% at 22% 50%, rgba(245, 158, 11, 0.11) 0%, rgba(245, 158, 11, 0) 68%),
+    linear-gradient(180deg, #FFFFFF 0%, #FFFBF4 100%);
+  border-color: rgba(217, 119, 6, 0.28);
+  box-shadow:
+    inset 0 1.5px 1px #FFFFFF,
+    inset 0 -1px 1px rgba(120, 53, 15, 0.04),
+    0 10px 24px -6px rgba(15, 23, 42, 0.16),
+    0 3px 8px -2px rgba(217, 119, 6, 0.12);
 }
 .detail-carousel-card.is-active {
   background: transparent !important;
   border-color: transparent !important;
   box-shadow: none !important;
-  color: #0F172A !important;
-  font-size: 15px !important;
+  color: #0B1220 !important;
+  font-size: 15.5px !important;
   font-weight: 700 !important;
+  letter-spacing: -0.015em;
 }
 .detail-carousel-card.is-active::before {
-  border-color: rgba(224, 72, 88, 0.28);
+  border-color: rgba(225, 29, 72, 0.24);
   box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.98),
-    0 0 0 2px rgba(224, 72, 88, 0.10),
-    0 8px 20px -6px rgba(15, 23, 42, 0.14),
-    0 2px 6px -1px rgba(15, 23, 42, 0.06);
+    inset 0 1.5px 1px #FFFFFF,
+    inset 0 -1px 1px rgba(15, 23, 42, 0.04),
+    0 10px 24px -6px rgba(15, 23, 42, 0.16),
+    0 3px 8px -2px rgba(225, 29, 72, 0.12);
 }
-body.is-memory-mode .detail-carousel-card.is-active::before {
-  border-color: rgba(196, 127, 53, 0.34);
+.detail-carousel-card.is-active[data-badge-kind="candidate"]::before {
+  border-color: rgba(217, 119, 6, 0.28);
   box-shadow:
-    inset 0 1px 0 rgba(255, 253, 248, 0.98),
-    0 0 0 2px rgba(196, 127, 53, 0.12),
-    0 8px 20px -6px rgba(96, 62, 24, 0.14);
+    inset 0 1.5px 1px #FFFFFF,
+    inset 0 -1px 1px rgba(120, 53, 15, 0.04),
+    0 10px 24px -6px rgba(15, 23, 42, 0.16),
+    0 3px 8px -2px rgba(217, 119, 6, 0.12);
+}
+body.is-memory-mode .detail-carousel-card::before,
+body.is-memory-mode .detail-carousel-card.is-active::before {
+  background:
+    radial-gradient(92% 72% at 50% 0%, #FFFDF8 0%, rgba(255, 253, 248, 0) 60%),
+    radial-gradient(54% 120% at 22% 50%, rgba(196, 127, 53, 0.12) 0%, rgba(196, 127, 53, 0) 68%),
+    linear-gradient(180deg, #FFFDF9 0%, #FBF5EB 100%);
+  border-color: rgba(196, 127, 53, 0.32);
+  box-shadow:
+    inset 0 1.5px 1px #FFFDF8,
+    0 10px 24px -6px rgba(96, 62, 24, 0.15),
+    0 3px 8px -2px rgba(196, 127, 53, 0.14);
 }
 .detail-carousel-card.is-active .detail-carousel-num {
-  background: var(--accent-soft-bg) !important;
-  color: var(--accent-primary) !important;
+  background:
+    radial-gradient(120% 70% at 50% 0%, rgba(255, 255, 255, 0.38) 0%, rgba(255, 255, 255, 0) 58%),
+    linear-gradient(180deg, #FB4E6C 0%, #E11D48 100%) !important;
+  color: #FFFFFF !important;
+  box-shadow:
+    inset 0 1px 0.5px rgba(255, 255, 255, 0.55),
+    0 2px 8px -1px rgba(225, 29, 72, 0.42);
+}
+.detail-carousel-card.is-active .detail-carousel-num[data-badge-kind="candidate"] {
+  background:
+    radial-gradient(120% 70% at 50% 0%, rgba(255, 255, 255, 0.40) 0%, rgba(255, 255, 255, 0) 58%),
+    linear-gradient(180deg, #FBBF24 0%, #F59E0B 100%) !important;
+  color: #451A03 !important;
+  box-shadow:
+    inset 0 1px 0.5px rgba(255, 255, 255, 0.62),
+    0 2px 7px -1px rgba(217, 119, 6, 0.32);
+}
+body.is-memory-mode .detail-carousel-card.is-active .detail-carousel-num {
+  background: linear-gradient(180deg, #D9963B 0%, #B77424 100%) !important;
+  color: #FFFFFF !important;
+  box-shadow:
+    inset 0 1px 0.5px rgba(255, 255, 255, 0.48),
+    0 2px 8px -1px rgba(183, 116, 36, 0.36);
 }
 
 /* C. 排序工作台重構：外殼單層清透水晶玻璃 ＋ 聚光燈徑向羽化暗角 ＋ 地圖呼吸感 */
@@ -7812,21 +7868,63 @@ html[data-theme="dark"] #spotModal .rb-inline-input-btn {
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.20), 0 2px 6px rgba(2, 6, 23, 0.28);
 }
 html[data-theme="dark"] .detail-carousel-card {
-  background: rgba(255, 255, 255, 0.08) !important;
-  border-color: rgba(255, 255, 255, 0.14) !important;
-  color: #CBD5E1 !important;
+  background: rgba(255, 255, 255, 0.035) !important;
+  border-color: rgba(255, 255, 255, 0.07) !important;
+  color: rgba(186, 198, 214, 0.84) !important;
 }
-html[data-theme="dark"] .detail-carousel-card::before {
-  background: linear-gradient(180deg, rgba(30, 41, 62, 0.92) 0%, rgba(19, 28, 46, 0.90) 100%);
-  border-color: rgba(255, 255, 255, 0.20);
+html[data-theme="dark"] .detail-carousel-card:not(.is-active) .detail-carousel-num {
+  background: rgba(255, 255, 255, 0.07) !important;
+  color: rgba(186, 198, 214, 0.82) !important;
+  box-shadow: none !important;
+}
+html[data-theme="dark"] .detail-carousel-card::before,
+html[data-theme="dark"] .detail-carousel-card.is-active::before {
+  background:
+    radial-gradient(92% 72% at 50% 0%, rgba(255, 255, 255, 0.24) 0%, rgba(255, 255, 255, 0) 58%),
+    radial-gradient(56% 120% at 24% 50%, rgba(244, 63, 94, 0.22) 0%, rgba(244, 63, 94, 0) 70%),
+    linear-gradient(180deg, rgba(64, 82, 118, 0.94) 0%, rgba(36, 49, 76, 0.96) 54%, rgba(28, 39, 64, 0.96) 100%);
+  border-color: rgba(255, 255, 255, 0.34);
   box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.28),
-    0 10px 24px -6px rgba(2, 6, 23, 0.50);
+    inset 0 1.5px 1px rgba(255, 255, 255, 0.56),
+    inset 0 -1.5px 2px rgba(255, 175, 192, 0.16),
+    inset 0 0 0 0.5px rgba(255, 255, 255, 0.10),
+    0 12px 26px -6px rgba(2, 6, 23, 0.72),
+    0 3px 9px -1px rgba(2, 6, 23, 0.48),
+    0 0 22px -6px rgba(244, 63, 94, 0.28);
+}
+html[data-theme="dark"] .detail-carousel-card[data-badge-kind="candidate"]::before,
+html[data-theme="dark"] .detail-carousel-card.is-active[data-badge-kind="candidate"]::before {
+  background:
+    radial-gradient(92% 72% at 50% 0%, rgba(255, 255, 255, 0.24) 0%, rgba(255, 255, 255, 0) 58%),
+    radial-gradient(56% 120% at 24% 50%, rgba(245, 158, 11, 0.22) 0%, rgba(245, 158, 11, 0) 70%),
+    linear-gradient(180deg, rgba(64, 82, 118, 0.94) 0%, rgba(36, 49, 76, 0.96) 54%, rgba(28, 39, 64, 0.96) 100%);
+  border-color: rgba(253, 224, 171, 0.34);
+  box-shadow:
+    inset 0 1.5px 1px rgba(255, 255, 255, 0.56),
+    inset 0 -1.5px 2px rgba(251, 191, 36, 0.16),
+    inset 0 0 0 0.5px rgba(255, 255, 255, 0.10),
+    0 12px 26px -6px rgba(2, 6, 23, 0.72),
+    0 3px 9px -1px rgba(2, 6, 23, 0.48),
+    0 0 22px -6px rgba(245, 158, 11, 0.24);
+}
+html[data-theme="dark"] body.is-memory-mode .detail-carousel-card::before,
+html[data-theme="dark"] body.is-memory-mode .detail-carousel-card.is-active::before {
+  background:
+    radial-gradient(92% 72% at 50% 0%, rgba(255, 248, 235, 0.22) 0%, rgba(255, 248, 235, 0) 58%),
+    radial-gradient(56% 120% at 24% 50%, rgba(217, 155, 68, 0.22) 0%, rgba(217, 155, 68, 0) 70%),
+    linear-gradient(180deg, rgba(72, 56, 42, 0.94) 0%, rgba(46, 36, 26, 0.96) 54%, rgba(40, 31, 23, 0.96) 100%);
+  border-color: rgba(245, 206, 148, 0.34);
+  box-shadow:
+    inset 0 1.5px 1px rgba(255, 248, 235, 0.50),
+    inset 0 -1.5px 2px rgba(217, 155, 68, 0.16),
+    0 12px 26px -6px rgba(12, 8, 4, 0.72),
+    0 0 22px -6px rgba(217, 155, 68, 0.24);
 }
 html[data-theme="dark"] .detail-carousel-card.is-active {
   background: transparent !important;
   border-color: transparent !important;
-  color: #F8FAFC !important;
+  color: #FFFFFF !important;
+  text-shadow: 0 1px 6px rgba(2, 6, 23, 0.42);
 }
 html[data-theme="dark"] #sortTrayBackdrop {
   background: linear-gradient(180deg, rgba(22, 31, 48, 0.96) 0%, rgba(15, 23, 42, 0.95) 100%) !important;
