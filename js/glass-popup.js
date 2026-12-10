@@ -214,13 +214,13 @@ function readPopupColors(st, engine) {
     if (lightTone) {
       st.tint = [245 / 255, 248 / 255, 253 / 255];
       st.cardTint = isMem ? [252 / 255, 246 / 255, 236 / 255] : [244 / 255, 248 / 255, 254 / 255];
-      st.cover = 0.50;
-      st.cardCover = 0.58;
+      st.cover = 0.36;
+      st.cardCover = 0.42;
     } else {
       st.tint = isMem ? [42 / 255, 30 / 255, 20 / 255] : [20 / 255, 32 / 255, 56 / 255];
       st.cardTint = isMem ? [36 / 255, 25 / 255, 16 / 255] : [14 / 255, 22 / 255, 38 / 255];
-      st.cover = 0.44;
-      st.cardCover = 0.52;
+      st.cover = 0.28;
+      st.cardCover = 0.34;
     }
   } else if (lightTone) {
     st.tint = [1, 1, 1];
@@ -240,13 +240,13 @@ function surfaceGlassOf(st) {
   const isHeaderMode = st.mode === 'header-popover';
   return {
     frost: st.cardCover,
-    blur: CARD.blur,
-    bendCurve: CARD.bendCurve,
-    bendDepth: CARD.bendDepth,
-    borderAlpha: isHeaderMode ? (st.lightTone ? 0.16 : 0.48) : (st.lightTone ? LINE.alpha : LINE.darkAlpha),
-    borderWidth: isHeaderMode ? 0.65 : LINE.width,
+    blur: isHeaderMode ? 2.2 : CARD.blur,
+    bendCurve: isHeaderMode ? 1.55 : CARD.bendCurve,
+    bendDepth: isHeaderMode ? 1.45 : CARD.bendDepth,
+    borderAlpha: isHeaderMode ? (st.lightTone ? 0.28 : 0.72) : (st.lightTone ? LINE.alpha : LINE.darkAlpha),
+    borderWidth: isHeaderMode ? 1.35 : LINE.width,
     color: st.cardTint,
-    saturation: CARD.saturation,
+    saturation: isHeaderMode ? 1.42 : CARD.saturation,
     borderShade: st.lightTone ? 0 : 1
   };
 }
@@ -1076,7 +1076,19 @@ function stepActivePopups(dtRaw) {
     }
     if (status === 'settled-open') {
       if (st.mode === 'header-popover') {
-        if (st.drawerEl.dataset.lgSelectState === 'opening') st.drawerEl.dataset.lgSelectState = 'open';
+        if (st.drawerEl.dataset.lgSelectState === 'opening') {
+          st.drawerEl.dataset.lgSelectState = 'open';
+          if (typeof st.onOpened === 'function') {
+            const fn = st.onOpened;
+            st.onOpened = null;
+            fn();
+          }
+          requestAnimationFrame(() => {
+            if (st.drawerEl.dataset.lgSelectState === 'open' && st.goal === 1) {
+              detachEngineView(st);
+            }
+          });
+        }
       } else if (st.drawerEl.dataset.lgMenuState === 'opening') {
         st.drawerEl.dataset.lgMenuState = 'open';
       }

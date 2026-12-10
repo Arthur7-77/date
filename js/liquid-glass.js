@@ -116,24 +116,26 @@ const SHELL_PRESETS = Object.freeze({
     mapSize: 96
   }),
   popover: Object.freeze({
-    frost: 3.6,
-    saturate: 1.96,
-    strength: 0.145,
-    depth: 0.42,
-    curvature: 0.30,
-    bend: 0.94,
-    bendWidth: 0.30,
-    dispersion: 0,
-    specular: 1.48,
-    sheen: 0.78,
-    sheenWidth: 3.6,
+    frost: 2.8,
+    saturate: 2.08,
+    strength: 0.23,
+    depth: 0.54,
+    curvature: 0.40,
+    bend: 0.96,
+    bendWidth: 0.40,
+    dispersion: 0.14,
+    specular: 1.32,
+    sheen: 0.76,
+    sheenWidth: 5.2,
     sheenFalloff: 1.35,
     sheenAngle: 45,
-    glow: 0.18,
-    glowSpread: 1,
-    glowFalloff: 0.5,
+    glow: 0.14,
+    glowSpread: 0.34,
+    glowFalloff: 1.2,
     sheenDark: false,
-    mapSize: 128
+    mapSize: 160,
+    maxDispScale: 92,
+    maxBBoxDisp: 0.20
   }),
   hero: Object.freeze({
     frost: 1.6,
@@ -487,6 +489,7 @@ function populateFilterElement(filterEl, cfg) {
     sheenDark = true,
     specularFromRawMap = false,
     useObjectBBox = false,
+    maxBBoxDisp = 0.14,
     mapUrl
   } = cfg;
 
@@ -495,10 +498,17 @@ function populateFilterElement(filterEl, cfg) {
   if (useObjectBBox) {
     filterEl.setAttribute('filterUnits', 'objectBoundingBox');
     filterEl.setAttribute('primitiveUnits', 'objectBoundingBox');
-    filterEl.setAttribute('x', '-0.06');
-    filterEl.setAttribute('y', '-0.06');
-    filterEl.setAttribute('width', '1.12');
-    filterEl.setAttribute('height', '1.12');
+    if (maxBBoxDisp > 0.14) {
+      filterEl.setAttribute('x', '-0.12');
+      filterEl.setAttribute('y', '-0.12');
+      filterEl.setAttribute('width', '1.24');
+      filterEl.setAttribute('height', '1.24');
+    } else {
+      filterEl.setAttribute('x', '-0.06');
+      filterEl.setAttribute('y', '-0.06');
+      filterEl.setAttribute('width', '1.12');
+      filterEl.setAttribute('height', '1.12');
+    }
   } else {
     const margin = Math.ceil(Math.abs(dispScale) * (dispersion > 0 ? 1.25 : 1) * 0.5 + 24);
     filterEl.setAttribute('filterUnits', 'userSpaceOnUse');
@@ -537,7 +547,7 @@ function populateFilterElement(filterEl, cfg) {
   }));
 
   const effDispScale = useObjectBBox
-    ? Math.min(0.14, dispScale / Math.max(boxW, boxH, 1))
+    ? Math.min(maxBBoxDisp, dispScale / Math.max(boxW, boxH, 1))
     : dispScale;
   const fmtScale = (s) => (useObjectBBox ? s.toFixed(4) : s.toFixed(2));
 
@@ -615,7 +625,7 @@ function populateFilterElement(filterEl, cfg) {
     }));
   }
 
-  const spec = Math.max(0, Math.min(1.5, specular));
+  const spec = Math.max(0, Math.min(1.85, specular));
   if (spec > 0) {
     const specInput = specularFromRawMap ? 'rawMap' : 'map';
     if (sheenDark) {
@@ -716,7 +726,8 @@ function updateSingleShell(entry) {
 
   const norm = Math.sqrt((w * w + h * h) / 2);
   const rawDispScale = preset.strength * norm;
-  const dispScale = Math.min(presetName === 'sheet' ? 40 : 68, rawDispScale);
+  const dispCap = preset.maxDispScale || (presetName === 'sheet' ? 40 : 68);
+  const dispScale = Math.min(dispCap, rawDispScale);
   const filterId = `lg-shell-${uid}-v${++filterVersionCounter}`;
 
   populateFilterElement(filterEl, {
@@ -733,6 +744,7 @@ function updateSingleShell(entry) {
     sheenDark: preset.sheenDark,
     specularFromRawMap: false,
     useObjectBBox: true,
+    maxBBoxDisp: preset.maxBBoxDisp || 0.14,
     mapUrl
   });
 

@@ -9856,275 +9856,462 @@ html[data-theme="dark"] .rb-qi-swipe-cue {
 }
 
 /* ============================================================
-   V131：頂部三枚彈窗「Audio Player Liquid Glass」清透折光美學重構
-   外殼：低遮蔽清透折光水膜 ＋ 135°/315° 雙斜角彎月高光邊框
-   內控：全透明無第二層 backdrop-filter 的浮雕水晶按鈕與凹槽
+   V132：頂部三枚彈窗「厚重澆鑄水晶（Heavy Sculpted Optical Liquid Glass）」重構
+   外殼：極低霧化透亮中心 ＋ 寬厚倒角折射壁 ＋ 雙斜角 2px 鏡面削邊 ＋ 底部焦散反光
+   內控：嚴禁第二層 backdrop-filter，改以厚凸透鏡光影＋深度內凹槽＋立體投影塑形
    ============================================================ */
 
-/* 1. 靜止開啟態外殼（Shallow Blur ＋ 活地圖透出 ＋ 不使用 !important 搶控 Chromium SDF url） */
+/* 1. 靜止開啟態外殼（保留 Chromium inline blur saturate url(#lg-shell-...) 優先權，Safari/Firefox 吃低霧化備援） */
 #headerPopoverPortal .rb-header-popover[data-lg-select-state="open"],
 #headerPopoverPortal .rb-header-popover.is-open:not([data-lg-select-state="opening"]):not([data-lg-select-state="closing"]) {
-  border-radius: 26px !important;
+  border-radius: 28px !important;
   background:
-    radial-gradient(115% 70% at 18% 0%, rgba(255, 255, 255, 0.86) 0%, rgba(255, 255, 255, 0) 54%),
-    linear-gradient(160deg, rgba(248, 252, 255, 0.58) 0%, rgba(235, 244, 255, 0.64) 54%, rgba(246, 251, 255, 0.60) 100%) !important;
-  backdrop-filter: blur(9px) saturate(195%);
-  -webkit-backdrop-filter: blur(9px) saturate(195%);
-  border: 1px solid rgba(255, 255, 255, 0.72) !important;
+    radial-gradient(115% 58% at 14% 0%, rgba(255, 255, 255, 0.82) 0%, rgba(255, 255, 255, 0) 50%),
+    radial-gradient(90% 62% at 84% 100%, rgba(186, 230, 253, 0.28) 0%, rgba(186, 230, 253, 0) 62%),
+    linear-gradient(160deg, rgba(252, 254, 255, 0.50) 0%, rgba(238, 246, 255, 0.58) 54%, rgba(247, 251, 255, 0.54) 100%) !important;
+  backdrop-filter: blur(5px) saturate(205%) contrast(1.04);
+  -webkit-backdrop-filter: blur(5px) saturate(205%) contrast(1.04);
+  border: 1px solid rgba(255, 255, 255, 0.84) !important;
   box-shadow:
-    inset 0 1.5px 2px rgba(255, 255, 255, 0.94),
-    inset 0 -1.5px 2.5px rgba(255, 255, 255, 0.58),
-    inset 1px 0 2px rgba(255, 255, 255, 0.42),
-    0 24px 52px -10px rgba(15, 23, 42, 0.24),
-    0 6px 16px -4px rgba(15, 23, 42, 0.12) !important;
+    inset 0 2px 2px rgba(255, 255, 255, 0.96),
+    inset 0 7px 14px -6px rgba(255, 255, 255, 0.56),
+    inset 2px 0 6px -1px rgba(255, 255, 255, 0.52),
+    inset -2px 0 6px -1px rgba(186, 230, 253, 0.36),
+    inset 0 -2px 5px rgba(255, 255, 255, 0.78),
+    inset 0 -15px 24px -6px rgba(15, 36, 72, 0.17),
+    inset 0 0 22px 2px rgba(148, 163, 184, 0.14),
+    0 28px 62px -10px rgba(15, 23, 42, 0.28),
+    0 10px 24px -6px rgba(15, 23, 42, 0.16),
+    0 0 0 0.75px rgba(255, 255, 255, 0.44) !important;
 }
 #headerPopoverPortal .rb-header-popover[data-lg-select-state="open"]::before,
 #headerPopoverPortal .rb-header-popover.is-open:not([data-lg-select-state="opening"]):not([data-lg-select-state="closing"])::before {
   display: block !important;
-  padding: 1.5px;
+  padding: 1.75px;
   background: linear-gradient(
     135deg,
     rgba(255, 255, 255, 0.96) 0%,
-    rgba(255, 255, 255, 0.46) 24%,
-    rgba(255, 255, 255, 0.08) 50%,
-    rgba(191, 219, 254, 0.36) 76%,
-    rgba(255, 255, 255, 0.78) 100%
+    rgba(224, 242, 254, 0.54) 22%,
+    rgba(255, 255, 255, 0.10) 50%,
+    rgba(186, 230, 253, 0.42) 78%,
+    rgba(255, 255, 255, 0.86) 100%
   ) !important;
 }
 html[data-theme="dark"] #headerPopoverPortal .rb-header-popover[data-lg-select-state="open"],
 html[data-theme="dark"] #headerPopoverPortal .rb-header-popover.is-open:not([data-lg-select-state="opening"]):not([data-lg-select-state="closing"]) {
   background:
-    radial-gradient(115% 70% at 18% 0%, rgba(255, 255, 255, 0.18) 0%, rgba(255, 255, 255, 0) 52%),
-    radial-gradient(90% 80% at 88% 100%, rgba(125, 211, 252, 0.14) 0%, rgba(125, 211, 252, 0) 58%),
-    linear-gradient(160deg, rgba(14, 24, 42, 0.44) 0%, rgba(8, 16, 30, 0.56) 54%, rgba(12, 24, 44, 0.48) 100%) !important;
-  backdrop-filter: blur(8px) saturate(195%) brightness(0.96);
-  -webkit-backdrop-filter: blur(8px) saturate(195%) brightness(0.96);
-  border: 1px solid rgba(255, 255, 255, 0.24) !important;
+    radial-gradient(115% 58% at 14% 0%, rgba(255, 255, 255, 0.18) 0%, rgba(255, 255, 255, 0) 48%),
+    radial-gradient(90% 62% at 82% 100%, rgba(125, 211, 252, 0.18) 0%, rgba(56, 189, 248, 0.03) 44%, transparent 68%),
+    linear-gradient(160deg, rgba(10, 20, 38, 0.36) 0%, rgba(6, 14, 28, 0.46) 52%, rgba(10, 22, 42, 0.40) 100%) !important;
+  backdrop-filter: blur(4.5px) saturate(210%) contrast(1.05);
+  -webkit-backdrop-filter: blur(4.5px) saturate(210%) contrast(1.05);
+  border: 1px solid rgba(224, 242, 254, 0.28) !important;
   box-shadow:
-    inset 0 1.5px 2px rgba(255, 255, 255, 0.44),
-    inset 0 -1.5px 3px rgba(186, 230, 253, 0.18),
-    inset 1.5px 0 3px rgba(255, 255, 255, 0.14),
-    inset -1.5px 0 3px rgba(255, 255, 255, 0.10),
-    0 26px 58px -10px rgba(2, 6, 23, 0.66),
-    0 8px 20px -4px rgba(2, 6, 23, 0.38) !important;
+    inset 0 2px 2px rgba(255, 255, 255, 0.56),
+    inset 0 7px 14px -6px rgba(224, 242, 254, 0.14),
+    inset 2px 0 6px -1px rgba(255, 255, 255, 0.14),
+    inset -2px 0 6px -1px rgba(186, 230, 253, 0.12),
+    inset 0 -2px 6px rgba(165, 232, 255, 0.28),
+    inset 0 -18px 28px -8px rgba(2, 10, 26, 0.58),
+    inset 0 0 24px 2px rgba(3, 12, 28, 0.30),
+    0 32px 68px -10px rgba(2, 6, 23, 0.74),
+    0 12px 28px -6px rgba(2, 6, 23, 0.48),
+    0 0 0 0.75px rgba(186, 230, 253, 0.16) !important;
 }
 html[data-theme="dark"] #headerPopoverPortal .rb-header-popover[data-lg-select-state="open"]::before,
 html[data-theme="dark"] #headerPopoverPortal .rb-header-popover.is-open:not([data-lg-select-state="opening"]):not([data-lg-select-state="closing"])::before {
   display: block !important;
-  padding: 1.5px;
+  padding: 1.75px;
   background: linear-gradient(
     135deg,
-    rgba(255, 255, 255, 0.82) 0%,
-    rgba(186, 230, 253, 0.36) 24%,
+    rgba(255, 255, 255, 0.84) 0%,
+    rgba(186, 230, 253, 0.40) 22%,
     rgba(255, 255, 255, 0.06) 50%,
-    rgba(186, 230, 253, 0.24) 76%,
-    rgba(255, 255, 255, 0.58) 100%
+    rgba(165, 232, 255, 0.34) 78%,
+    rgba(255, 255, 255, 0.68) 100%
   ) !important;
 }
 body.is-memory-mode #headerPopoverPortal .rb-header-popover[data-lg-select-state="open"],
 body.is-memory-mode #headerPopoverPortal .rb-header-popover.is-open:not([data-lg-select-state="opening"]):not([data-lg-select-state="closing"]) {
   background:
-    radial-gradient(115% 70% at 18% 0%, rgba(255, 250, 240, 0.86) 0%, rgba(255, 250, 240, 0) 54%),
-    linear-gradient(160deg, rgba(253, 247, 238, 0.62) 0%, rgba(246, 234, 214, 0.68) 54%, rgba(252, 245, 233, 0.64) 100%) !important;
-  border-color: rgba(255, 248, 235, 0.74) !important;
+    radial-gradient(120% 62% at 14% 0%, rgba(255, 252, 245, 0.88) 0%, rgba(255, 252, 245, 0) 52%),
+    radial-gradient(95% 65% at 84% 100%, rgba(253, 224, 178, 0.34) 0%, rgba(253, 224, 178, 0) 64%),
+    linear-gradient(160deg, rgba(254, 248, 238, 0.42) 0%, rgba(246, 234, 214, 0.50) 54%, rgba(253, 246, 234, 0.46) 100%) !important;
+  border-color: rgba(255, 248, 235, 0.86) !important;
+  box-shadow:
+    inset 0 2px 2.5px rgba(255, 253, 248, 0.98),
+    inset 0 10px 22px -6px rgba(255, 249, 238, 0.78),
+    inset 4px 0 10px -2px rgba(255, 251, 244, 0.72),
+    inset -4px 0 10px -2px rgba(253, 224, 178, 0.46),
+    inset 0 -3px 6px rgba(255, 246, 226, 0.86),
+    inset 0 -14px 24px -6px rgba(96, 62, 24, 0.16),
+    inset 0 0 22px 2px rgba(146, 102, 52, 0.14),
+    0 28px 62px -10px rgba(48, 30, 12, 0.28),
+    0 10px 24px -6px rgba(48, 30, 12, 0.16),
+    0 0 0 0.75px rgba(255, 248, 236, 0.48) !important;
 }
 html[data-theme="dark"] body.is-memory-mode #headerPopoverPortal .rb-header-popover[data-lg-select-state="open"],
 html[data-theme="dark"] body.is-memory-mode #headerPopoverPortal .rb-header-popover.is-open:not([data-lg-select-state="opening"]):not([data-lg-select-state="closing"]) {
   background:
-    radial-gradient(115% 70% at 18% 0%, rgba(255, 236, 200, 0.18) 0%, rgba(255, 236, 200, 0) 52%),
-    radial-gradient(90% 80% at 88% 100%, rgba(245, 196, 120, 0.14) 0%, rgba(245, 196, 120, 0) 58%),
-    linear-gradient(160deg, rgba(36, 25, 16, 0.48) 0%, rgba(24, 16, 10, 0.60) 54%, rgba(32, 22, 14, 0.52) 100%) !important;
-  border-color: rgba(245, 206, 148, 0.28) !important;
+    radial-gradient(120% 62% at 14% 0%, rgba(255, 236, 200, 0.24) 0%, rgba(255, 236, 200, 0) 50%),
+    radial-gradient(95% 65% at 82% 100%, rgba(245, 196, 120, 0.22) 0%, rgba(245, 196, 120, 0.04) 46%, transparent 70%),
+    linear-gradient(160deg, rgba(36, 25, 16, 0.30) 0%, rgba(22, 14, 8, 0.42) 52%, rgba(30, 20, 12, 0.36) 100%) !important;
+  border-color: rgba(253, 224, 178, 0.34) !important;
+  box-shadow:
+    inset 0 2px 2.5px rgba(255, 244, 224, 0.58),
+    inset 0 11px 22px -6px rgba(253, 224, 178, 0.24),
+    inset 4px 0 10px -2px rgba(255, 244, 224, 0.22),
+    inset -4px 0 10px -2px rgba(245, 196, 120, 0.20),
+    inset 0 -3px 9px rgba(255, 232, 185, 0.36),
+    inset 0 -18px 28px -8px rgba(12, 7, 3, 0.60),
+    inset 0 0 24px 2px rgba(12, 7, 3, 0.30),
+    0 32px 68px -10px rgba(12, 7, 3, 0.76),
+    0 12px 28px -6px rgba(12, 7, 3, 0.50),
+    0 0 0 0.75px rgba(253, 224, 178, 0.20) !important;
+}
+html[data-theme="dark"] body.is-memory-mode #headerPopoverPortal .rb-header-popover[data-lg-select-state="open"]::before,
+html[data-theme="dark"] body.is-memory-mode #headerPopoverPortal .rb-header-popover.is-open:not([data-lg-select-state="opening"]):not([data-lg-select-state="closing"])::before {
+  background: linear-gradient(
+    135deg,
+    rgba(255, 246, 230, 0.90) 0%,
+    rgba(253, 224, 178, 0.50) 22%,
+    rgba(255, 244, 224, 0.08) 50%,
+    rgba(245, 196, 120, 0.42) 78%,
+    rgba(255, 244, 224, 0.74) 100%
+  ) !important;
 }
 
-/* 2. 深色文字清晰微光暈與分割線 */
+/* 2. 高對比字階與緊密微光暈（透出活地圖街景依然俐落清晰） */
+#headerPopoverPortal .rb-header-popover {
+  color: #070E1B;
+  text-shadow:
+    0 1px 2px rgba(255, 255, 255, 0.94),
+    0 0 8px rgba(255, 255, 255, 0.72);
+}
 html[data-theme="dark"] #headerPopoverPortal .rb-header-popover {
-  color: #F8FAFC;
-  text-shadow: 0 1px 5px rgba(2, 6, 23, 0.62);
+  color: #FFFFFF;
+  text-shadow:
+    0 1px 2px rgba(2, 6, 23, 0.92),
+    0 2px 10px rgba(2, 6, 23, 0.72);
+}
+#headerPopoverPortal #roleSwitcherPopover .rb-role-nav-tray,
+#headerPopoverPortal #roleSwitcherPopover .rb-role-theme-tray,
+#headerPopoverPortal #roleSwitcherPopover .rb-role-push-tray,
+#headerPopoverPortal #dateHoursStatusMenu > div:first-child,
+#headerPopoverPortal #datePickerDropdownMenu #calendarLegendRow {
+  border-color: rgba(15, 23, 42, 0.12) !important;
 }
 html[data-theme="dark"] #headerPopoverPortal #roleSwitcherPopover .rb-role-nav-tray,
 html[data-theme="dark"] #headerPopoverPortal #roleSwitcherPopover .rb-role-theme-tray,
 html[data-theme="dark"] #headerPopoverPortal #roleSwitcherPopover .rb-role-push-tray,
 html[data-theme="dark"] #headerPopoverPortal #dateHoursStatusMenu > div:first-child,
 html[data-theme="dark"] #headerPopoverPortal #datePickerDropdownMenu #calendarLegendRow {
-  border-color: rgba(255, 255, 255, 0.12) !important;
+  border-color: rgba(224, 242, 254, 0.16) !important;
 }
 
-/* 3. 卡 1（#roleSwitcherPopover）：浮雕透光角色卡 × 深淺水晶滑軌 */
+/* 3. 卡 1（#roleSwitcherPopover）：厚凸雕水晶角色卡 × 深凹槽 × 凸透鏡滑塊 */
 #headerPopoverPortal #roleCardsGrid .rb-role-card {
-  border-radius: 18px !important;
-  background: linear-gradient(155deg, rgba(255, 255, 255, 0.68) 0%, rgba(246, 250, 255, 0.52) 100%) !important;
-  border: 1px solid rgba(255, 255, 255, 0.78) !important;
+  border-radius: 20px !important;
+  background:
+    radial-gradient(110% 60% at 22% 0%, rgba(255, 255, 255, 0.92) 0%, rgba(255, 255, 255, 0) 56%),
+    linear-gradient(155deg, rgba(255, 255, 255, 0.56) 0%, rgba(238, 246, 255, 0.42) 100%) !important;
+  border: 1px solid rgba(255, 255, 255, 0.88) !important;
   box-shadow:
-    inset 0 1px 1px rgba(255, 255, 255, 0.94),
-    inset 0 -1px 1px rgba(15, 23, 42, 0.04),
-    0 4px 12px -3px rgba(15, 23, 42, 0.08) !important;
+    inset 0 2px 2px rgba(255, 255, 255, 0.96),
+    inset 0 6px 12px -4px rgba(255, 255, 255, 0.64),
+    inset 0 -2px 4px rgba(255, 255, 255, 0.70),
+    inset 0 -8px 14px -6px rgba(15, 36, 72, 0.10),
+    0 8px 18px -4px rgba(15, 23, 42, 0.14),
+    0 2px 6px -1px rgba(15, 23, 42, 0.08) !important;
 }
 #headerPopoverPortal #roleCardsGrid .rb-role-card.is-selected[data-role-id="p1"] {
   background:
-    radial-gradient(95% 75% at 50% 0%, rgba(255, 255, 255, 0.76) 0%, rgba(255, 255, 255, 0) 58%),
-    linear-gradient(155deg, rgba(255, 228, 234, 0.78) 0%, rgba(254, 205, 216, 0.64) 100%) !important;
-  border-color: rgba(225, 29, 72, 0.44) !important;
+    radial-gradient(100% 70% at 30% 0%, rgba(255, 255, 255, 0.88) 0%, rgba(255, 255, 255, 0) 56%),
+    linear-gradient(155deg, rgba(255, 224, 232, 0.72) 0%, rgba(254, 198, 212, 0.58) 100%) !important;
+  border: 1px solid rgba(244, 63, 94, 0.52) !important;
   box-shadow:
-    inset 0 1px 1px rgba(255, 255, 255, 0.96),
-    0 6px 16px -4px rgba(225, 29, 72, 0.18) !important;
+    inset 0 2px 2px rgba(255, 255, 255, 0.98),
+    inset 0 -2px 5px rgba(251, 113, 133, 0.34),
+    inset 0 -8px 14px -6px rgba(190, 18, 60, 0.14),
+    0 10px 22px -4px rgba(225, 29, 72, 0.24),
+    0 2px 6px -1px rgba(15, 23, 42, 0.10) !important;
 }
 #headerPopoverPortal #roleCardsGrid .rb-role-card.is-selected[data-role-id="p2"] {
   background:
-    radial-gradient(95% 75% at 50% 0%, rgba(255, 255, 255, 0.76) 0%, rgba(255, 255, 255, 0) 58%),
-    linear-gradient(155deg, rgba(226, 240, 255, 0.78) 0%, rgba(202, 226, 255, 0.64) 100%) !important;
-  border-color: rgba(37, 99, 235, 0.44) !important;
+    radial-gradient(100% 70% at 30% 0%, rgba(255, 255, 255, 0.88) 0%, rgba(255, 255, 255, 0) 56%),
+    linear-gradient(155deg, rgba(220, 238, 255, 0.72) 0%, rgba(196, 224, 255, 0.58) 100%) !important;
+  border: 1px solid rgba(59, 130, 246, 0.52) !important;
   box-shadow:
-    inset 0 1px 1px rgba(255, 255, 255, 0.96),
-    0 6px 16px -4px rgba(37, 99, 235, 0.18) !important;
+    inset 0 2px 2px rgba(255, 255, 255, 0.98),
+    inset 0 -2px 5px rgba(96, 165, 250, 0.34),
+    inset 0 -8px 14px -6px rgba(29, 78, 216, 0.14),
+    0 10px 22px -4px rgba(37, 99, 235, 0.24),
+    0 2px 6px -1px rgba(15, 23, 42, 0.10) !important;
 }
 html[data-theme="dark"] #headerPopoverPortal #roleCardsGrid .rb-role-card {
-  background: linear-gradient(155deg, rgba(255, 255, 255, 0.13) 0%, rgba(255, 255, 255, 0.04) 55%, rgba(255, 255, 255, 0.09) 100%) !important;
-  border: 1px solid rgba(255, 255, 255, 0.24) !important;
+  background:
+    radial-gradient(110% 60% at 22% 0%, rgba(255, 255, 255, 0.22) 0%, rgba(255, 255, 255, 0) 56%),
+    linear-gradient(155deg, rgba(255, 255, 255, 0.14) 0%, rgba(255, 255, 255, 0.04) 54%, rgba(125, 211, 252, 0.10) 100%) !important;
+  border: 1px solid rgba(224, 242, 254, 0.32) !important;
   box-shadow:
-    inset 0 1px 1px rgba(255, 255, 255, 0.36),
-    inset 0 -1px 1px rgba(255, 255, 255, 0.08),
-    0 6px 16px -4px rgba(2, 6, 23, 0.36) !important;
+    inset 0 2px 2px rgba(255, 255, 255, 0.48),
+    inset 0 6px 12px -4px rgba(224, 242, 254, 0.18),
+    inset 0 -2px 5px rgba(165, 232, 255, 0.22),
+    inset 0 -10px 16px -6px rgba(2, 8, 22, 0.52),
+    0 10px 22px -4px rgba(2, 6, 23, 0.48),
+    0 3px 8px -2px rgba(2, 6, 23, 0.34) !important;
 }
 html[data-theme="dark"] #headerPopoverPortal #roleCardsGrid .rb-role-card.is-selected[data-role-id="p1"] {
   background:
-    radial-gradient(95% 75% at 50% 0%, rgba(255, 255, 255, 0.22) 0%, rgba(255, 255, 255, 0) 58%),
-    linear-gradient(155deg, rgba(244, 63, 94, 0.28) 0%, rgba(225, 29, 72, 0.14) 100%) !important;
-  border: 1px solid rgba(251, 113, 133, 0.56) !important;
+    radial-gradient(100% 70% at 30% 0%, rgba(255, 255, 255, 0.28) 0%, rgba(255, 255, 255, 0) 56%),
+    linear-gradient(155deg, rgba(244, 63, 94, 0.34) 0%, rgba(190, 18, 60, 0.18) 100%) !important;
+  border: 1px solid rgba(253, 164, 175, 0.64) !important;
   box-shadow:
-    inset 0 1px 1px rgba(255, 255, 255, 0.42),
-    inset 0 -1px 1.5px rgba(251, 113, 133, 0.22),
-    0 8px 20px -4px rgba(244, 63, 94, 0.24) !important;
+    inset 0 2px 2px rgba(255, 255, 255, 0.54),
+    inset 0 -2px 6px rgba(253, 164, 175, 0.34),
+    inset 0 -10px 16px -6px rgba(76, 5, 25, 0.48),
+    0 12px 24px -4px rgba(244, 63, 94, 0.32),
+    0 3px 8px -2px rgba(2, 6, 23, 0.38) !important;
 }
 html[data-theme="dark"] #headerPopoverPortal #roleCardsGrid .rb-role-card.is-selected[data-role-id="p2"] {
   background:
-    radial-gradient(95% 75% at 50% 0%, rgba(255, 255, 255, 0.22) 0%, rgba(255, 255, 255, 0) 58%),
-    linear-gradient(155deg, rgba(59, 130, 246, 0.28) 0%, rgba(37, 99, 235, 0.14) 100%) !important;
-  border: 1px solid rgba(96, 165, 250, 0.56) !important;
+    radial-gradient(100% 70% at 30% 0%, rgba(255, 255, 255, 0.28) 0%, rgba(255, 255, 255, 0) 56%),
+    linear-gradient(155deg, rgba(59, 130, 246, 0.34) 0%, rgba(29, 78, 216, 0.18) 100%) !important;
+  border: 1px solid rgba(147, 197, 253, 0.64) !important;
   box-shadow:
-    inset 0 1px 1px rgba(255, 255, 255, 0.42),
-    inset 0 -1px 1.5px rgba(96, 165, 250, 0.22),
-    0 8px 20px -4px rgba(59, 130, 246, 0.24) !important;
+    inset 0 2px 2px rgba(255, 255, 255, 0.54),
+    inset 0 -2px 6px rgba(147, 197, 253, 0.34),
+    inset 0 -10px 16px -6px rgba(12, 30, 72, 0.48),
+    0 12px 24px -4px rgba(59, 130, 246, 0.32),
+    0 3px 8px -2px rgba(2, 6, 23, 0.38) !important;
 }
-html[data-theme="dark"] #headerPopoverPortal .rb-role-name-trigger {
-  background: rgba(255, 255, 255, 0.11) !important;
-  border: 1px solid rgba(255, 255, 255, 0.16) !important;
-  color: #FFFFFF !important;
-}
-html[data-theme="dark"] #headerPopoverPortal .rb-header-popover .lg-trough {
-  background: rgba(2, 10, 24, 0.28) !important;
-  border: 1px solid rgba(255, 255, 255, 0.18) !important;
-  box-shadow: inset 0 1.5px 4px rgba(2, 6, 23, 0.34) !important;
-}
-html[data-theme="dark"] #headerPopoverPortal .rb-role-nav-thumb > .rb-lens-glass::before {
-  background: linear-gradient(180deg, rgba(255, 255, 255, 0.28) 0%, rgba(255, 255, 255, 0.12) 100%) !important;
-  border: 1px solid rgba(255, 255, 255, 0.28) !important;
-  box-shadow:
-    inset 0 1px 1px rgba(255, 255, 255, 0.52),
-    0 3px 10px -2px rgba(2, 6, 23, 0.42) !important;
-}
-
-/* 4. 卡 2（#dateHoursStatusMenu）：晶透群組卡片 × 發光紅寶石公休標籤 */
-#headerPopoverPortal #dateHoursPopoverList .rb-inset-group {
-  border-radius: 16px !important;
-  background: linear-gradient(155deg, rgba(255, 255, 255, 0.66) 0%, rgba(246, 250, 255, 0.50) 100%) !important;
+#headerPopoverPortal .rb-role-name-trigger {
+  background: rgba(255, 255, 255, 0.56) !important;
   border: 1px solid rgba(255, 255, 255, 0.78) !important;
   box-shadow:
-    inset 0 1px 1px rgba(255, 255, 255, 0.92),
-    0 4px 12px -3px rgba(15, 23, 42, 0.08) !important;
+    inset 0 1px 1px rgba(255, 255, 255, 0.90),
+    0 2px 6px -1px rgba(15, 23, 42, 0.08) !important;
+  color: #070E1B !important;
 }
-html[data-theme="dark"] #headerPopoverPortal #dateHoursPopoverList .rb-inset-group {
-  background: linear-gradient(155deg, rgba(255, 255, 255, 0.13) 0%, rgba(255, 255, 255, 0.04) 56%, rgba(255, 255, 255, 0.09) 100%) !important;
-  border: 1px solid rgba(255, 255, 255, 0.22) !important;
+html[data-theme="dark"] #headerPopoverPortal .rb-role-name-trigger {
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.16) 0%, rgba(255, 255, 255, 0.08) 100%) !important;
+  border: 1px solid rgba(255, 255, 255, 0.24) !important;
   box-shadow:
-    inset 0 1px 1px rgba(255, 255, 255, 0.34),
-    inset 0 -1px 1px rgba(255, 255, 255, 0.06),
-    0 6px 16px -4px rgba(2, 6, 23, 0.32) !important;
+    inset 0 1px 1px rgba(255, 255, 255, 0.30),
+    inset 0 -2px 4px rgba(2, 6, 23, 0.32),
+    0 3px 8px -2px rgba(2, 6, 23, 0.38) !important;
+  color: #FFFFFF !important;
 }
-html[data-theme="dark"] #headerPopoverPortal #dateHoursPopoverList .rb-inset-group-row {
-  background: transparent !important;
-  border-color: rgba(255, 255, 255, 0.10) !important;
+#headerPopoverPortal .rb-header-popover .lg-trough {
+  background: rgba(15, 36, 72, 0.09) !important;
+  border: 1px solid rgba(255, 255, 255, 0.56) !important;
+  box-shadow:
+    inset 0 2px 5px rgba(15, 23, 42, 0.16),
+    inset 0 -1px 1.5px rgba(255, 255, 255, 0.72) !important;
 }
-html[data-theme="dark"] #headerPopoverPortal #dateHoursPopoverList .bg-red-50 {
-  background: rgba(244, 63, 94, 0.32) !important;
-  border: 1px solid rgba(251, 113, 133, 0.50) !important;
-  color: #FFE4E6 !important;
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.26) !important;
+html[data-theme="dark"] #headerPopoverPortal .rb-header-popover .lg-trough {
+  background: rgba(2, 10, 26, 0.44) !important;
+  border: 1px solid rgba(224, 242, 254, 0.22) !important;
+  box-shadow:
+    inset 0 2.5px 6px rgba(2, 6, 23, 0.54),
+    inset 0 -1px 1.5px rgba(255, 255, 255, 0.22) !important;
+}
+#headerPopoverPortal .rb-role-nav-thumb > .rb-lens-glass::before {
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.94) 0%, rgba(232, 244, 255, 0.78) 100%) !important;
+  border: 1px solid rgba(255, 255, 255, 0.96) !important;
+  box-shadow:
+    inset 0 1.5px 1.5px rgba(255, 255, 255, 0.98),
+    inset 0 -2px 4px rgba(148, 163, 184, 0.16),
+    0 4px 12px -2px rgba(15, 23, 42, 0.18) !important;
+}
+html[data-theme="dark"] #headerPopoverPortal .rb-role-nav-thumb > .rb-lens-glass::before {
+  background:
+    radial-gradient(90% 70% at 30% 10%, rgba(255, 255, 255, 0.40) 0%, rgba(255, 255, 255, 0) 60%),
+    linear-gradient(180deg, rgba(255, 255, 255, 0.28) 0%, rgba(186, 230, 253, 0.12) 100%) !important;
+  border: 1px solid rgba(224, 242, 254, 0.42) !important;
+  box-shadow:
+    inset 0 1.5px 1.5px rgba(255, 255, 255, 0.68),
+    inset 0 -2px 5px rgba(165, 232, 255, 0.26),
+    0 5px 14px -2px rgba(2, 6, 23, 0.56) !important;
 }
 
-/* 5. 卡 3（#datePickerDropdownMenu）：鏡面圓鍵 × 膠囊透鏡 × 發光水滴日格 */
-#headerPopoverPortal #datePickerDropdownMenu .rb-ghost-icon-btn {
-  background: radial-gradient(110% 80% at 35% 15%, rgba(255, 255, 255, 0.78) 0%, rgba(255, 255, 255, 0.44) 100%) !important;
-  border: 1px solid rgba(255, 255, 255, 0.80) !important;
+/* 4. 卡 2（#dateHoursStatusMenu）：厚雕水晶群組塊 × 發光紅寶石公休標籤 */
+#headerPopoverPortal #dateHoursPopoverList .rb-inset-group {
+  border-radius: 18px !important;
+  background:
+    radial-gradient(110% 60% at 18% 0%, rgba(255, 255, 255, 0.88) 0%, rgba(255, 255, 255, 0) 56%),
+    linear-gradient(155deg, rgba(255, 255, 255, 0.56) 0%, rgba(238, 246, 255, 0.42) 100%) !important;
+  border: 1px solid rgba(255, 255, 255, 0.86) !important;
   box-shadow:
-    inset 0 1px 1px rgba(255, 255, 255, 0.94),
-    0 3px 8px -2px rgba(15, 23, 42, 0.10) !important;
+    inset 0 2px 2px rgba(255, 255, 255, 0.96),
+    inset 0 -2px 4px rgba(255, 255, 255, 0.72),
+    inset 0 -8px 14px -6px rgba(15, 36, 72, 0.10),
+    0 8px 18px -4px rgba(15, 23, 42, 0.14) !important;
+}
+html[data-theme="dark"] #headerPopoverPortal #dateHoursPopoverList .rb-inset-group {
+  background:
+    radial-gradient(110% 60% at 18% 0%, rgba(255, 255, 255, 0.22) 0%, rgba(255, 255, 255, 0) 56%),
+    linear-gradient(155deg, rgba(255, 255, 255, 0.14) 0%, rgba(255, 255, 255, 0.04) 56%, rgba(125, 211, 252, 0.10) 100%) !important;
+  border: 1px solid rgba(224, 242, 254, 0.30) !important;
+  box-shadow:
+    inset 0 2px 2px rgba(255, 255, 255, 0.46),
+    inset 0 -2px 5px rgba(165, 232, 255, 0.22),
+    inset 0 -10px 16px -6px rgba(2, 8, 22, 0.52),
+    0 10px 22px -4px rgba(2, 6, 23, 0.48),
+    0 3px 8px -2px rgba(2, 6, 23, 0.32) !important;
+}
+#headerPopoverPortal #dateHoursPopoverList .rb-inset-group-row {
+  background: transparent !important;
+  border-color: rgba(15, 23, 42, 0.09) !important;
+}
+html[data-theme="dark"] #headerPopoverPortal #dateHoursPopoverList .rb-inset-group-row {
+  border-color: rgba(224, 242, 254, 0.14) !important;
+}
+html[data-theme="dark"] #headerPopoverPortal #dateHoursPopoverList .bg-red-50 {
+  background:
+    radial-gradient(90% 70% at 50% 0%, rgba(255, 255, 255, 0.30) 0%, rgba(255, 255, 255, 0) 58%),
+    linear-gradient(180deg, rgba(244, 63, 94, 0.46) 0%, rgba(225, 29, 72, 0.32) 100%) !important;
+  border: 1px solid rgba(253, 164, 175, 0.62) !important;
+  color: #FFF1F2 !important;
+  text-shadow: 0 1px 2px rgba(76, 5, 25, 0.72);
+  box-shadow:
+    inset 0 1.5px 1px rgba(255, 255, 255, 0.44),
+    inset 0 -1.5px 3px rgba(253, 164, 175, 0.26),
+    0 4px 10px -2px rgba(225, 29, 72, 0.36) !important;
+}
+
+/* 5. 卡 3（#datePickerDropdownMenu）：厚凸鏡面圓鍵 × 雕琢水晶膠囊 × 海洋光澤水滴日格 */
+#headerPopoverPortal #datePickerDropdownMenu .rb-ghost-icon-btn {
+  background:
+    radial-gradient(85% 65% at 28% 14%, rgba(255, 255, 255, 0.94) 0%, rgba(255, 255, 255, 0) 56%),
+    linear-gradient(155deg, rgba(255, 255, 255, 0.76) 0%, rgba(224, 238, 255, 0.56) 100%) !important;
+  border: 1px solid rgba(255, 255, 255, 0.92) !important;
+  box-shadow:
+    inset 0 2px 2px rgba(255, 255, 255, 0.98),
+    inset 0 -2px 3px rgba(186, 230, 253, 0.58),
+    inset 0 -6px 10px -4px rgba(15, 36, 72, 0.14),
+    0 6px 14px -3px rgba(15, 23, 42, 0.18),
+    0 2px 4px rgba(15, 23, 42, 0.10) !important;
+  color: #070E1B !important;
 }
 html[data-theme="dark"] #headerPopoverPortal #datePickerDropdownMenu .rb-ghost-icon-btn {
-  background: radial-gradient(110% 80% at 35% 15%, rgba(255, 255, 255, 0.24) 0%, rgba(255, 255, 255, 0.06) 100%) !important;
-  border: 1px solid rgba(255, 255, 255, 0.26) !important;
+  background:
+    radial-gradient(85% 65% at 28% 14%, rgba(255, 255, 255, 0.36) 0%, rgba(255, 255, 255, 0) 56%),
+    linear-gradient(155deg, rgba(255, 255, 255, 0.22) 0%, rgba(255, 255, 255, 0.06) 56%, rgba(125, 211, 252, 0.14) 100%) !important;
+  border: 1px solid rgba(224, 242, 254, 0.42) !important;
   box-shadow:
-    inset 0 1px 1px rgba(255, 255, 255, 0.42),
-    0 4px 10px -2px rgba(2, 6, 23, 0.36) !important;
+    inset 0 2px 2px rgba(255, 255, 255, 0.64),
+    inset 0 -2px 4px rgba(165, 232, 255, 0.34),
+    inset 0 -8px 12px -4px rgba(2, 8, 22, 0.58),
+    0 8px 18px -3px rgba(2, 6, 23, 0.54),
+    0 2px 6px rgba(2, 6, 23, 0.36) !important;
   color: #FFFFFF !important;
 }
 #headerPopoverPortal #datePickerDropdownMenu .quick-date-btn:not(.bg-\[var\(--accent-primary\)\]) {
-  background: linear-gradient(180deg, rgba(255, 255, 255, 0.70) 0%, rgba(244, 248, 255, 0.50) 100%) !important;
-  border: 1px solid rgba(255, 255, 255, 0.78) !important;
+  background:
+    radial-gradient(100% 65% at 25% 0%, rgba(255, 255, 255, 0.90) 0%, rgba(255, 255, 255, 0) 58%),
+    linear-gradient(180deg, rgba(255, 255, 255, 0.68) 0%, rgba(232, 243, 255, 0.52) 100%) !important;
+  border: 1px solid rgba(255, 255, 255, 0.88) !important;
   box-shadow:
-    inset 0 1px 0.8px rgba(255, 255, 255, 0.94),
-    0 2px 6px -1px rgba(15, 23, 42, 0.07) !important;
+    inset 0 1.5px 1.5px rgba(255, 255, 255, 0.98),
+    inset 0 -2px 3px rgba(186, 230, 253, 0.44),
+    inset 0 -5px 8px -4px rgba(15, 36, 72, 0.12),
+    0 4px 10px -2px rgba(15, 23, 42, 0.14) !important;
+  color: #070E1B !important;
 }
 html[data-theme="dark"] #headerPopoverPortal #datePickerDropdownMenu .quick-date-btn:not(.bg-\[var\(--accent-primary\)\]) {
-  background: linear-gradient(180deg, rgba(255, 255, 255, 0.16) 0%, rgba(255, 255, 255, 0.06) 100%) !important;
-  border: 1px solid rgba(255, 255, 255, 0.22) !important;
+  background:
+    radial-gradient(100% 65% at 25% 0%, rgba(255, 255, 255, 0.28) 0%, rgba(255, 255, 255, 0) 58%),
+    linear-gradient(180deg, rgba(255, 255, 255, 0.19) 0%, rgba(255, 255, 255, 0.06) 62%, rgba(125, 211, 252, 0.12) 100%) !important;
+  border: 1px solid rgba(224, 242, 254, 0.34) !important;
   box-shadow:
-    inset 0 1px 0.8px rgba(255, 255, 255, 0.36),
-    0 2px 8px -2px rgba(2, 6, 23, 0.30) !important;
-  color: #F8FAFC !important;
+    inset 0 1.5px 1.5px rgba(255, 255, 255, 0.52),
+    inset 0 -2px 4px rgba(165, 232, 255, 0.26),
+    inset 0 -6px 10px -4px rgba(2, 8, 22, 0.50),
+    0 6px 14px -3px rgba(2, 6, 23, 0.46) !important;
+  color: #FFFFFF !important;
 }
 #headerPopoverPortal #calendarDaysGrid .bg-\[var\(--ink-l1\)\] {
   background:
-    radial-gradient(115% 75% at 50% 10%, rgba(255, 255, 255, 0.48) 0%, rgba(255, 255, 255, 0) 55%),
-    linear-gradient(180deg, #38BDF8 0%, #0284C7 100%) !important;
+    radial-gradient(105% 70% at 35% 10%, rgba(255, 255, 255, 0.66) 0%, rgba(255, 255, 255, 0) 54%),
+    linear-gradient(180deg, #4CC9FF 0%, #0284C7 100%) !important;
+  border: 1px solid rgba(186, 230, 253, 0.84) !important;
   color: #FFFFFF !important;
+  text-shadow: 0 1px 2px rgba(2, 6, 23, 0.36);
   box-shadow:
-    inset 0 1.25px 1px rgba(255, 255, 255, 0.72),
-    0 4px 14px -2px rgba(2, 132, 199, 0.46) !important;
+    inset 0 2px 2px rgba(255, 255, 255, 0.86),
+    inset 0 -2px 4px rgba(186, 230, 253, 0.46),
+    0 6px 16px -2px rgba(2, 132, 199, 0.52) !important;
 }
 html[data-theme="dark"] #headerPopoverPortal #calendarDaysGrid .bg-\[var\(--ink-l1\)\] {
   background:
-    radial-gradient(115% 75% at 50% 10%, rgba(255, 255, 255, 0.56) 0%, rgba(255, 255, 255, 0) 55%),
-    linear-gradient(180deg, #5CE1FF 0%, #0284C7 100%) !important;
+    radial-gradient(105% 70% at 35% 10%, rgba(255, 255, 255, 0.72) 0%, rgba(255, 255, 255, 0) 54%),
+    linear-gradient(180deg, #67E8F9 0%, #0284C7 100%) !important;
+  border: 1px solid rgba(224, 242, 254, 0.72) !important;
   color: #FFFFFF !important;
-  text-shadow: 0 1px 2px rgba(2, 6, 23, 0.42);
+  text-shadow: 0 1px 2px rgba(2, 6, 23, 0.52);
   box-shadow:
-    inset 0 1.25px 1px rgba(255, 255, 255, 0.78),
-    0 4px 16px -2px rgba(56, 189, 248, 0.56) !important;
+    inset 0 2px 2px rgba(255, 255, 255, 0.88),
+    inset 0 -2px 5px rgba(165, 243, 252, 0.48),
+    0 6px 18px -2px rgba(56, 189, 248, 0.62) !important;
+}
+#headerPopoverPortal #calendarDaysGrid .bg-\[var\(--accent-soft-bg\)\] {
+  background:
+    radial-gradient(95% 70% at 35% 10%, rgba(255, 255, 255, 0.72) 0%, rgba(255, 255, 255, 0) 56%),
+    rgba(254, 226, 232, 0.74) !important;
+  border: 1px solid rgba(244, 63, 94, 0.42) !important;
+  box-shadow:
+    inset 0 1.5px 1px rgba(255, 255, 255, 0.92),
+    inset 0 -2px 4px rgba(244, 63, 94, 0.16),
+    0 4px 10px -2px rgba(225, 29, 72, 0.18) !important;
 }
 html[data-theme="dark"] #headerPopoverPortal #calendarDaysGrid .bg-\[var\(--accent-soft-bg\)\] {
-  background: rgba(244, 63, 94, 0.28) !important;
-  border: 1px solid rgba(251, 113, 133, 0.52) !important;
-  color: #FFE4E6 !important;
+  background:
+    radial-gradient(95% 70% at 35% 10%, rgba(255, 255, 255, 0.24) 0%, rgba(255, 255, 255, 0) 56%),
+    rgba(244, 63, 94, 0.34) !important;
+  border: 1px solid rgba(253, 164, 175, 0.62) !important;
+  color: #FFF1F2 !important;
+  box-shadow:
+    inset 0 1.5px 1px rgba(255, 255, 255, 0.38),
+    inset 0 -2px 4px rgba(253, 164, 175, 0.24),
+    0 4px 12px -2px rgba(225, 29, 72, 0.36) !important;
 }
 
-/* 6. 無障礙降級保護：降低透明度與高對比偏好強制回退實色，不透出地圖干擾 */
+/* 6. 無障礙降級保護：降低透明度、高對比與強制配色模式均同步退回實色面板 */
 @media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
   #headerPopoverPortal .rb-header-popover[data-lg-select-state="open"],
   #headerPopoverPortal .rb-header-popover.is-open:not([data-lg-select-state="opening"]):not([data-lg-select-state="closing"]) {
     background: rgba(248, 250, 252, 0.98) !important;
-    border-color: rgba(15, 23, 42, 0.28) !important;
+    border-color: rgba(15, 23, 42, 0.32) !important;
     backdrop-filter: none !important;
     -webkit-backdrop-filter: none !important;
   }
   html[data-theme="dark"] #headerPopoverPortal .rb-header-popover[data-lg-select-state="open"],
   html[data-theme="dark"] #headerPopoverPortal .rb-header-popover.is-open:not([data-lg-select-state="opening"]):not([data-lg-select-state="closing"]) {
     background: #0F172A !important;
-    border-color: rgba(255, 255, 255, 0.34) !important;
+    border-color: rgba(255, 255, 255, 0.42) !important;
     backdrop-filter: none !important;
     -webkit-backdrop-filter: none !important;
   }
   #headerPopoverPortal .rb-header-popover::before {
     display: none !important;
+  }
+}
+@media (forced-colors: active) {
+  #headerPopoverPortal .rb-header-popover[data-lg-select-state="open"],
+  #headerPopoverPortal .rb-header-popover.is-open:not([data-lg-select-state="opening"]):not([data-lg-select-state="closing"]) {
+    background: Canvas !important;
+    color: CanvasText !important;
+    border: 1px solid ButtonText !important;
+    box-shadow: none !important;
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+  }
+  #headerPopoverPortal .rb-header-popover::before {
+    display: none !important;
+  }
+  #headerPopoverPortal .rb-header-popover {
+    color: CanvasText !important;
+    text-shadow: none !important;
   }
 }
