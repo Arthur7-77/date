@@ -5359,6 +5359,23 @@ function updateMobileSheetSummary() {
             items.push({ el: row, index: 1 + i });
           });
         }
+      } else if (key === 'dateHoursStatus') {
+        const headRow = rootEl.children[0];
+        if (headRow) items.push({ el: headRow, index: 0 });
+        const summary = document.getElementById('dateHoursPopoverSummary');
+        const hasSummary = Boolean(summary && !summary.classList.contains('hidden'));
+        if (hasSummary) items.push({ el: summary, index: 1 });
+        const listEl = document.getElementById('dateHoursPopoverList');
+        const baseIdx = hasSummary ? 2 : 1;
+        if (listEl) {
+          Array.from(listEl.children).forEach((row, i) => {
+            items.push({ el: row, index: baseIdx + i });
+          });
+        }
+      } else {
+        Array.from(rootEl.children).forEach((child, i) => {
+          if (child) items.push({ el: child, index: i });
+        });
       }
       return items;
     }
@@ -5413,13 +5430,14 @@ function updateMobileSheetSummary() {
       }
       openGlassMenu(drawer, {
         mode: 'inline',
-        opening: 'grow',
+        opening: 'stretch',
         stageEl: stage,
         glassEl: glass,
         listEl: inner,
         originEl: hoursBtn || drawer,
-        baseRadius: 18,
-        openMarginTop: 8,
+        items: collectGlassSelectItems('weeklyHours', inner),
+        baseRadius: 20,
+        openMarginTop: 12,
         isFramelessTrigger: false,
         instant: !animate || lastInputWasKey
       });
@@ -13998,7 +14016,7 @@ function updateMobileSheetSummary() {
     }
 
     let sheetDetentBeforePopover = null;
-    const GLASS_SELECT_DROPDOWNS = new Set(['roleSwitcher', 'datePicker']);
+    const GLASS_SELECT_DROPDOWNS = new Set(['roleSwitcher', 'datePicker', 'dateHoursStatus']);
 
     function closeAllCustomDropdowns(exceptKey) {
       Object.entries(CUSTOM_DROPDOWNS).forEach(([key, ids]) => {
@@ -14070,19 +14088,18 @@ function updateMobileSheetSummary() {
       const menuW = Math.min(Math.max(240, window.innerWidth - 24), 388);
       const menuLeft = (window.innerWidth - menuW) / 2;
       const originX = Math.round(Math.max(18, Math.min(menuW - 18, (btnRect.left + btnRect.width / 2) - menuLeft)));
-      menu.style.top = `${Math.round((headerRect && headerRect.bottom > 0 ? headerRect.bottom : 72) + 8)}px`;
+      menu.style.top = `${Math.round((headerRect && headerRect.bottom > 0 ? headerRect.bottom : 72) + (GLASS_SELECT_DROPDOWNS.has(key) ? 12 : 8))}px`;
       btn.setAttribute('aria-expanded', 'true');
 
       if (GLASS_SELECT_DROPDOWNS.has(key)) {
         menu.style.transformOrigin = '50% 50%';
         delete menu.dataset.lgInstant;
         menu.classList.add('is-open');
-        const swayEl = key === 'datePicker' ? (document.getElementById('headerDateModule') || btn) : btn;
         openGlassSelect(menu, {
           originEl: btn,
-          swayEl,
+          swayEl: btn,
           mode: 'popover',
-          baseRadius: 24,
+          baseRadius: 22,
           items: collectGlassSelectItems(key, menu),
           instant: lastInputWasKey,
           onOpened: key === 'roleSwitcher'
@@ -14116,8 +14133,9 @@ function updateMobileSheetSummary() {
       const btn = document.getElementById(cfg.btn);
       const menu = document.getElementById(cfg.menu);
       if (!btn || !menu) return;
-      const willOpen = !menu.classList.contains('is-open');
-      if (willOpen) {
+      const selState = menu.dataset.lgSelectState || '';
+      const currentlyOpen = menu.classList.contains('is-open') || selState === 'open' || selState === 'opening';
+      if (!currentlyOpen) {
         openCustomDropdown(key);
       } else {
         closeAllCustomDropdowns();

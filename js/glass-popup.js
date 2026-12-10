@@ -58,6 +58,7 @@ const STRETCH_PACE = { open: 1.45, close: 1.08 };
 
 const popupStates = new WeakMap();
 const activePopups = new Set();
+const allPopups = new Set();
 let popupRafId = 0;
 let popupLastTs = 0;
 let solidMode = false;
@@ -105,13 +106,19 @@ function ensureThemeObserver() {
 function ensurePopupCanvas(st) {
   if (st.canvas && st.canvas.isConnected) return st.canvas;
   const canvas = document.createElement('canvas');
-  canvas.className = 'rb-detail-popup-canvas';
+  const isHeaderMode = st.mode === 'header-popover';
+  canvas.className = isHeaderMode ? 'rb-header-popup-canvas' : 'rb-detail-popup-canvas';
   canvas.setAttribute('aria-hidden', 'true');
   canvas.style.left = '0px';
   canvas.style.top = '0px';
   canvas.style.width = '0px';
   canvas.style.height = '0px';
-  st.stageEl.insertBefore(canvas, st.stageEl.firstChild);
+  if (isHeaderMode) {
+    const portal = st.drawerEl.parentElement || document.getElementById('headerPopoverPortal');
+    if (portal) portal.insertBefore(canvas, portal.firstChild);
+  } else if (st.stageEl) {
+    st.stageEl.insertBefore(canvas, st.stageEl.firstChild);
+  }
   st.canvas = canvas;
   st.ctx = canvas.getContext('2d');
   return canvas;
@@ -132,31 +139,47 @@ function ensurePageBuffer(st) {
 }
 
 function measurePopupPair(st) {
-  const { drawerEl, stageEl, originEl, openMarginTop } = st;
-  const dRect = drawerEl.getBoundingClientRect();
-  const sRect = stageEl.getBoundingClientRect();
-  const curMt = parseFloat(drawerEl.style.marginTop || '0') || 0;
-  const baseTop = dRect.top - curMt;
-  const cW = Math.max(stageEl.offsetWidth || sRect.width || 180, 1);
-  const cH = Math.max(stageEl.offsetHeight || sRect.height || 80, 1);
-  st.baseTop = baseTop;
-  st.c = {
-    left: sRect.left,
-    top: baseTop + openMarginTop * clamp(st.open.x, 0, 1),
-    width: cW,
-    height: cH
-  };
+  const { drawerEl, stageEl, originEl, swayEl, openMarginTop, mode } = st;
+  if (mode === 'header-popover') {
+    const vw = (typeof window !== 'undefined' && window.innerWidth) || 390;
+    const dRect = drawerEl.getBoundingClientRect();
+    const cW = Math.max(drawerEl.offsetWidth || dRect.width || 300, 1);
+    const cH = Math.max(drawerEl.offsetHeight || dRect.height || 180, 1);
+    const parsedTop = parseFloat(drawerEl.style.top || '');
+    const cTop = Number.isFinite(parsedTop) ? parsedTop : (dRect.top || 84);
+    const cLeft = (vw - cW) / 2;
+    st.baseTop = cTop;
+    st.c = { left: cLeft, top: cTop, width: cW, height: cH };
+  } else {
+    const dRect = drawerEl.getBoundingClientRect();
+    const sRect = stageEl.getBoundingClientRect();
+    const curMt = parseFloat(drawerEl.style.marginTop || '0') || 0;
+    const baseTop = dRect.top - curMt;
+    const cW = Math.max(stageEl.offsetWidth || sRect.width || 180, 1);
+    const cH = Math.max(stageEl.offsetHeight || sRect.height || 80, 1);
+    st.baseTop = baseTop;
+    st.c = {
+      left: sRect.left,
+      top: baseTop + openMarginTop * clamp(st.open.x, 0, 1),
+      width: cW,
+      height: cH
+    };
+  }
 
-  if (originEl && originEl.isConnected) {
-    const r = originEl.getBoundingClientRect();
+  const measureBtn = originEl && originEl.isConnected ? originEl : (swayEl && swayEl.isConnected ? swayEl : null);
+  if (measureBtn) {
+    const r = measureBtn.getBoundingClientRect();
     if (r.width > 0 && r.height > 0) {
-      const oW = originEl.offsetWidth || r.width;
-      const oH = originEl.offsetHeight || r.height;
+      const oW = measureBtn.offsetWidth || r.width;
+      const oH = measureBtn.offsetHeight || r.height;
       const oCx = r.left + r.width / 2;
-      const oCy = r.top + r.height / 2;
+      const swayOffsetY = (measureBtn === (swayEl || originEl) && st.lastSwayY) ? st.lastSwayY : 0;
+      const oCy = (r.top + r.height / 2) - swayOffsetY;
+      const headerBottom = mode === 'header-popover' ? (st.baseTop - 12) : null;
+      const aTop = headerBottom !== null ? Math.max(oCy - oH / 2, headerBottom - oH) : (oCy - oH / 2);
       st.a = {
         left: oCx - oW / 2,
-        top: oCy - oH / 2,
+        top: aTop,
         width: oW,
         height: oH
       };
@@ -165,7 +188,7 @@ function measurePopupPair(st) {
   }
   st.a = {
     left: st.c.left + st.c.width - 30,
-    top: baseTop - 38,
+    top: st.baseTop - 38,
     width: 30,
     height: 30
   };
@@ -174,8 +197,9 @@ function measurePopupPair(st) {
 function readPopupColors(st, engine) {
   const isDark = document.documentElement.getAttribute('data-theme') === 'dark';
   const isMem = document.body.classList.contains('is-memory-mode');
+  const isHeaderMode = st.mode === 'header-popover';
   let surface = readThemeSurface(st.originEl, st.drawerEl);
-  if (engine && typeof engine.resolveColor === 'function' && st.stageEl?.parentElement) {
+  if (!isHeaderMode && engine && typeof engine.resolveColor === 'function' && st.stageEl?.parentElement) {
     const resolved = engine.resolveColor(surfaceColorOf(st.stageEl.parentElement));
     if (resolved && resolved[3] > 0.5) {
       surface = [resolved[0], resolved[1], resolved[2]];
@@ -184,7 +208,19 @@ function readPopupColors(st, engine) {
   const lightTone = !isDark && (0.2126 * surface[0] + 0.7152 * surface[1] + 0.0722 * surface[2] > 0.35);
   st.lightTone = lightTone;
   st.surface = surface;
-  if (lightTone) {
+  if (isHeaderMode) {
+    if (lightTone) {
+      st.tint = [245 / 255, 248 / 255, 253 / 255];
+      st.cardTint = isMem ? [252 / 255, 246 / 255, 236 / 255] : [244 / 255, 248 / 255, 254 / 255];
+      st.cover = 0.68;
+      st.cardCover = 0.78;
+    } else {
+      st.tint = isMem ? [42 / 255, 30 / 255, 20 / 255] : [20 / 255, 32 / 255, 56 / 255];
+      st.cardTint = isMem ? [36 / 255, 25 / 255, 16 / 255] : [14 / 255, 22 / 255, 38 / 255];
+      st.cover = 0.64;
+      st.cardCover = 0.76;
+    }
+  } else if (lightTone) {
     st.tint = [1, 1, 1];
     st.cardTint = isMem ? [1, 250 / 255, 240 / 255] : [1, 1, 1];
     st.cover = CARD.tint;
@@ -199,13 +235,14 @@ function readPopupColors(st, engine) {
 }
 
 function surfaceGlassOf(st) {
+  const isHeaderMode = st.mode === 'header-popover';
   return {
     frost: st.cardCover,
     blur: CARD.blur,
     bendCurve: CARD.bendCurve,
     bendDepth: CARD.bendDepth,
-    borderAlpha: st.lightTone ? LINE.alpha : LINE.darkAlpha,
-    borderWidth: LINE.width,
+    borderAlpha: isHeaderMode ? (st.lightTone ? 0.16 : 0.48) : (st.lightTone ? LINE.alpha : LINE.darkAlpha),
+    borderWidth: isHeaderMode ? 0.65 : LINE.width,
     color: st.cardTint,
     saturation: CARD.saturation,
     borderShade: st.lightTone ? 0 : 1
@@ -232,15 +269,18 @@ function computeStretchShape(st) {
     hy: Math.max(a.height / 2 + hold - 2 * rc, 1)
   };
 
+  const isHeaderMode = st.mode === 'header-popover';
   const edge = a.top + a.height;
   const panelNear = stageBox.top;
   const panelFar = stageBox.bottom;
+  const neckPullEff = isHeaderMode ? 9 : GOOEY.neckPull;
   const jolt = GOOEY.panelJolt * rc * smooth(0, 0.35, t);
-  const near = lerp(edge - 6, panelNear - GOOEY.neckPull * b, smooth(0, NEAR_EDGE, t)) + jolt;
+  const near = lerp(isHeaderMode ? edge - 2 : edge - 6, panelNear - neckPullEff * b, smooth(0, NEAR_EDGE, t)) + jolt;
   const far = lerp(edge - 1, panelFar, y) + jolt * 0.5;
   const hx = Math.max(lerp(a.width * 0.3, stageBox.width / 2, y) * (1 - 0.012 * rc), 1);
   const hy = Math.max(Math.abs(far - near) / 2, 0.5);
-  const cx = lerp(body.cx, stageBox.left + stageBox.width / 2, t);
+  const cxT = isHeaderMode ? smooth(0, 0.72, t) : t;
+  const cx = lerp(body.cx, stageBox.left + stageBox.width / 2, cxT);
   const cy = (near + far) / 2;
   const r = Math.min(lerp(st.baseRadius, st.baseRadius * 1.8, b), hx, hy);
 
@@ -339,7 +379,11 @@ function computeGrowShape(st) {
 }
 
 function buildLensDescriptor(st, engine, refresh) {
-  if (!st.active && st.drawerEl.dataset.lgMenuState !== 'open') return null;
+  const isHeaderMode = st.mode === 'header-popover';
+  const isOpenState = isHeaderMode
+    ? st.drawerEl.dataset.lgSelectState === 'open'
+    : st.drawerEl.dataset.lgMenuState === 'open';
+  if (!st.active && !isOpenState) return null;
   if (solidMode || !engine) return null;
   if (refresh || st.colorsDirty) readPopupColors(st, engine);
 
@@ -361,6 +405,25 @@ function buildLensDescriptor(st, engine, refresh) {
     page.fill = fill;
     back.fillStyle = fill;
     back.fillRect(0, 0, box.W, box.H);
+
+    if (isHeaderMode) {
+      // 頂部懸浮氣泡禁止離屏複製地圖 DOM：改以主題色斜向光學色階作為折射光場，讓 WebGL2 邊緣折射與亮環飽滿立體
+      const grad = back.createLinearGradient(0, 0, box.W, box.H);
+      if (st.lightTone) {
+        grad.addColorStop(0, '#ffffff');
+        grad.addColorStop(0.32, '#e4edfb');
+        grad.addColorStop(0.68, '#d4e1f6');
+        grad.addColorStop(1, '#f4f8ff');
+      } else {
+        grad.addColorStop(0, '#2a416b');
+        grad.addColorStop(0.35, '#111b30');
+        grad.addColorStop(0.72, '#0a1120');
+        grad.addColorStop(1, '#1e3154');
+      }
+      back.fillStyle = grad;
+      back.fillRect(0, 0, box.W, box.H);
+      return recoloured || refresh;
+    }
 
     const target = back.canvas;
     const key = `${target.width}:${target.height}:${box.L}:${box.T}:${st.snapEpoch}`;
@@ -426,9 +489,9 @@ function buildLensDescriptor(st, engine, refresh) {
       bodyX: 0,
       blob: useBlob ? s.blob : undefined,
       bevel: DESIGN_HEIGHT * 0.42,
-      shadow: 0.14 * lerp(0.55, 1, s.t),
-      shadowSoftness: 32 * lerp(0.6, 1, s.t),
-      shadowOffset: 20 * lerp(0.5, 1, s.t),
+      shadow: (isHeaderMode ? 0.18 : 0.14) * lerp(0.55, 1, s.t),
+      shadowSoftness: (isHeaderMode ? 36 : 32) * lerp(0.6, 1, s.t),
+      shadowOffset: (isHeaderMode ? 22 : 20) * lerp(0.5, 1, s.t),
       strength: 1 - card,
       tune: {
         bendCurve: lerp(1.6, CARD.bendCurve, card),
@@ -439,8 +502,8 @@ function buildLensDescriptor(st, engine, refresh) {
       },
       color: card > 0 ? mixRgb(st.tint, st.cardTint, card) : st.tint,
       border: card > 0 ? (st.lightTone ? [0, 0, 0] : [1, 1, 1]) : undefined,
-      borderAlpha: card > 0 ? card * (st.lightTone ? LINE.alpha : LINE.darkAlpha) : undefined,
-      borderWidth: card > 0 ? LINE.width : undefined,
+      borderAlpha: card > 0 ? card * (st.lightTone ? (isHeaderMode ? 0.16 : LINE.alpha) : (isHeaderMode ? 0.48 : LINE.darkAlpha)) : undefined,
+      borderWidth: card > 0 ? (isHeaderMode ? 0.65 : LINE.width) : undefined,
       surface: st.surface,
       edgeClear: 0.2,
       cursorLight: card < 0.5,
@@ -457,8 +520,8 @@ function buildLensDescriptor(st, engine, refresh) {
       },
       screenX: useBlob ? s.body.cx : s.panel.cx,
       screenY: useBlob ? s.body.cy : s.panel.cy,
-      left: box.L - c.left,
-      top: box.T - c.top
+      left: isHeaderMode ? box.L : (box.L - c.left),
+      top: isHeaderMode ? box.T : (box.T - c.top)
     };
     return baseLens;
   }
@@ -556,7 +619,9 @@ function detachEngineView(st) {
   st.view = null;
 }
 
-function buildSyntheticGooeyTape(maxIndex) {
+function buildSyntheticGooeyTape(maxIndex, isHeaderMode = false) {
+  const detachAt = isHeaderMode ? 0.48 : GOOEY.detachAt;
+  const itemsAt = isHeaderMode ? 0.94 : GOOEY.itemsAt;
   const frames = [];
   const sim = {
     open: { x: 0, v: 0 },
@@ -574,18 +639,18 @@ function buildSyntheticGooeyTape(maxIndex) {
   for (let i = 0; i < 90; i++) {
     sim.t += dt;
     stepSpring(sim.open, 1, { omega: GOOEY.openSpeed, zeta: GOOEY.openDamping }, dt);
-    const attached = sim.open.x < GOOEY.detachAt;
+    const attached = sim.open.x < detachAt;
     stepSpring(sim.bridge, attached ? 1 : 0, attached ? ATTACH : sim.snapped ? LET_GO : { omega: GOOEY.snapSpeed, zeta: 1 }, dt);
     if (!sim.pushed && sim.open.x > 0.02) {
       sim.pushed = true;
       sim.recoil.v += (GOOEY.kick / GOOEY.weight) * 0.5;
     }
-    if (!sim.snapped && sim.open.x >= GOOEY.detachAt + 0.06) {
+    if (!sim.snapped && sim.open.x >= detachAt + 0.06) {
       sim.snapped = true;
       sim.recoil.v += GOOEY.kick / GOOEY.weight;
     }
     stepSpring(sim.recoil, 0, { omega: GOOEY.recoilSpeed / Math.sqrt(GOOEY.weight), zeta: GOOEY.recoilDamping }, dt);
-    if (sim.open.x > GOOEY.itemsAt && sim.reveal < maxReveal) {
+    if (sim.open.x > itemsAt && sim.reveal < maxReveal) {
       sim.reveal = Math.min(sim.reveal + dt, maxReveal);
     }
     frames.push({
@@ -602,25 +667,30 @@ function buildSyntheticGooeyTape(maxIndex) {
 }
 
 function writePopupDomFrame(st) {
-  const { drawerEl, glassEl, listEl, originEl, baseRadius, openMarginTop, opening } = st;
+  const { drawerEl, glassEl, listEl, originEl, swayEl, openMarginTop, opening, mode } = st;
   const s = st.shape;
   if (!s) return;
 
+  const isHeaderMode = mode === 'header-popover';
   const t = s.t;
-  const drawerH = Math.max(0, s.far - st.baseTop);
-  const curMt = openMarginTop * t;
-  drawerEl.style.height = `${Math.min(st.c.height, Math.max(0, drawerH - curMt)).toFixed(2)}px`;
-  drawerEl.style.marginTop = `${curMt.toFixed(2)}px`;
+  if (!isHeaderMode) {
+    const drawerH = Math.max(0, s.far - st.baseTop);
+    const curMt = openMarginTop * t;
+    drawerEl.style.height = `${Math.min(st.c.height, Math.max(0, drawerH - curMt)).toFixed(2)}px`;
+    drawerEl.style.marginTop = `${curMt.toFixed(2)}px`;
+  }
 
   if (opening === 'stretch') {
-    if (originEl && originEl.isConnected) {
+    const trigEl = swayEl && swayEl.isConnected ? swayEl : (originEl && originEl.isConnected ? originEl : null);
+    if (trigEl) {
       const aHx = Math.max(st.a.width / 2, 1);
       const aHy = Math.max(st.a.height / 2, 1);
       const swayY = GOOEY.triggerSag * s.hold - GOOEY.triggerJolt * s.rc;
       const swaySx = 1 + (3.2 * s.rc - 1.5 * s.hold) / aHx;
       const swaySy = 1 + (s.hold - 2 * s.rc) / aHy;
-      originEl.style.translate = Math.abs(swayY) > 0.01 ? `0px ${swayY.toFixed(2)}px` : '';
-      originEl.style.scale = (Math.abs(swaySx - 1) > 1e-4 || Math.abs(swaySy - 1) > 1e-4)
+      st.lastSwayY = Math.abs(swayY) > 0.01 ? swayY : 0;
+      trigEl.style.translate = Math.abs(swayY) > 0.01 ? `0px ${swayY.toFixed(2)}px` : '';
+      trigEl.style.scale = (Math.abs(swaySx - 1) > 1e-4 || Math.abs(swaySy - 1) > 1e-4)
         ? `${swaySx.toFixed(4)} ${swaySy.toFixed(4)}`
         : '';
     }
@@ -628,7 +698,7 @@ function writePopupDomFrame(st) {
     const { cx, cy, hx, hy, r } = s.panel;
     const boxW = Math.max(2, hx * 2);
     const boxH = Math.max(2, hy * 2);
-    if (glassEl) {
+    if (glassEl && !isHeaderMode) {
       glassEl.style.transform = 'none';
       glassEl.style.right = 'auto';
       glassEl.style.bottom = 'auto';
@@ -645,13 +715,20 @@ function writePopupDomFrame(st) {
     const inBottom = Math.max(0, (s.c.top + s.c.height) - (cy + hy));
     const inLeft = Math.max(0, (cx - hx) - s.c.left);
     const needClip = st.out > 0.001 && (inTop > 0.5 || inRight > 0.5 || inBottom > 0.5 || inLeft > 0.5);
+    const clipExpr = needClip
+      ? `inset(${inTop.toFixed(1)}px ${inRight.toFixed(1)}px ${inBottom.toFixed(1)}px ${inLeft.toFixed(1)}px round ${r.toFixed(1)}px)`
+      : '';
 
-    if (listEl) {
+    if (isHeaderMode) {
+      drawerEl.style.transform = Math.abs(s.rideY) > 0.02
+        ? `translate3d(-50%, ${s.rideY.toFixed(2)}px, 0)`
+        : 'translate3d(-50%, 0px, 0)';
+      drawerEl.style.opacity = st.out.toFixed(3);
+      drawerEl.style.clipPath = clipExpr;
+    } else if (listEl) {
       listEl.style.transform = Math.abs(s.rideY) > 0.02 ? `translate3d(0, ${s.rideY.toFixed(2)}px, 0)` : '';
       listEl.style.opacity = st.out.toFixed(3);
-      listEl.style.clipPath = needClip
-        ? `inset(${inTop.toFixed(1)}px ${inRight.toFixed(1)}px ${inBottom.toFixed(1)}px ${inLeft.toFixed(1)}px round ${r.toFixed(1)}px)`
-        : '';
+      listEl.style.clipPath = clipExpr;
       listEl.style.filter = '';
     }
 
@@ -695,6 +772,7 @@ function writePopupDomFrame(st) {
 }
 
 function clearInlineDomStyles(st) {
+  const isHeaderMode = st.mode === 'header-popover';
   if (st.glassEl) {
     st.glassEl.style.left = '';
     st.glassEl.style.top = '';
@@ -706,17 +784,24 @@ function clearInlineDomStyles(st) {
     st.glassEl.style.borderRadius = '';
     st.glassEl.style.opacity = '';
   }
-  if (st.listEl) {
+  if (isHeaderMode) {
+    st.drawerEl.style.transform = '';
+    st.drawerEl.style.opacity = '';
+    st.drawerEl.style.clipPath = '';
+  } else if (st.listEl) {
     st.listEl.style.transform = '';
     st.listEl.style.opacity = '';
     st.listEl.style.clipPath = '';
     st.listEl.style.filter = '';
   }
-  if (st.originEl && st.originEl.isConnected) {
-    st.originEl.style.translate = '';
-    st.originEl.style.scale = '';
-    delete st.originEl.dataset.lgMenuTrigger;
-  }
+  st.lastSwayY = 0;
+  [st.originEl, st.swayEl].forEach((el) => {
+    if (el && el.isConnected) {
+      el.style.translate = '';
+      el.style.scale = '';
+      delete el.dataset.lgMenuTrigger;
+    }
+  });
   st.drawerEl.style.removeProperty('--glass-items');
   st.drawerEl.style.removeProperty('--glass-out');
   st.drawerEl.style.removeProperty('--glass-gap');
@@ -733,9 +818,13 @@ function finalizeOpen(st) {
   st.recoil.v = 0;
   st.out = 1;
   st.reveal = (st.maxIndex + 1) * GOOEY.itemsGap + GOOEY.itemsFade + 0.05;
-  st.drawerEl.style.height = 'auto';
-  st.drawerEl.style.marginTop = `${st.openMarginTop}px`;
-  st.drawerEl.dataset.lgMenuState = 'open';
+  if (st.mode === 'header-popover') {
+    st.drawerEl.dataset.lgSelectState = 'open';
+  } else {
+    st.drawerEl.style.height = 'auto';
+    st.drawerEl.style.marginTop = `${st.openMarginTop}px`;
+    st.drawerEl.dataset.lgMenuState = 'open';
+  }
   st.active = false;
   st.shape = st.opening === 'stretch' ? computeStretchShape(st) : computeGrowShape(st);
   if (st.view) {
@@ -768,9 +857,21 @@ function finalizeClose(st) {
   st.wasJoined = false;
   st.shape = null;
   st.active = false;
-  st.drawerEl.style.height = '0px';
-  st.drawerEl.style.marginTop = '0px';
-  st.drawerEl.dataset.lgMenuState = 'closed';
+  if (st.mode === 'header-popover') {
+    st.drawerEl.dataset.lgSelectState = 'closed';
+    const anyHeaderActive = Array.from(allPopups).some((el) => (
+      el !== st.drawerEl
+      && el.classList.contains('rb-header-popover')
+      && (el.dataset.lgSelectState === 'opening' || el.dataset.lgSelectState === 'open' || el.dataset.lgSelectState === 'closing')
+    ));
+    if (!anyHeaderActive) {
+      document.getElementById('appHeader')?.removeAttribute('data-lg-popover-active');
+    }
+  } else {
+    st.drawerEl.style.height = '0px';
+    st.drawerEl.style.marginTop = '0px';
+    st.drawerEl.dataset.lgMenuState = 'closed';
+  }
   detachEngineView(st);
   if (typeof st.onClosed === 'function') {
     const fn = st.onClosed;
@@ -780,11 +881,16 @@ function finalizeClose(st) {
 }
 
 function stepStretch(st, dt) {
+  const isHeaderMode = st.mode === 'header-popover';
+  const detachAt = isHeaderMode ? 0.48 : GOOEY.detachAt;
+  const itemsAt = isHeaderMode ? 0.94 : GOOEY.itemsAt;
+  const openPace = isHeaderMode ? 0.92 : STRETCH_PACE.open;
+  const closePace = isHeaderMode ? 0.92 : STRETCH_PACE.close;
   const maxReveal = (st.maxIndex + 1) * GOOEY.itemsGap + GOOEY.itemsFade + 0.05;
   const weight = Math.max(GOOEY.weight, 0.1);
   const kick = GOOEY.kick / weight;
   const small = 1 - smooth(2, 2.4, st.a.width / Math.max(st.a.height, 1));
-  const dtEff = dt * (st.goal === 1 ? STRETCH_PACE.open : STRETCH_PACE.close);
+  const dtEff = dt * (st.goal === 1 ? openPace : closePace);
 
   if (st.goal === 1 && st.rewind === null) {
     const subSteps = Math.max(1, Math.min(8, Math.ceil(dtEff / 0.012)));
@@ -796,10 +902,11 @@ function stepStretch(st, dt) {
     for (let si = 0; si < subSteps; si++) {
       const stageTopSub = st.baseTop + st.openMarginTop * clamp(st.open.x, 0, 1);
       const aBottom = st.a.top + st.a.height;
+      const neckPullSub = isHeaderMode ? 9 : GOOEY.neckPull;
       const bSub = clamp(st.bridge.x, 0, 1.1);
       const ySub = clamp(st.open.x, -0.04, 1.08);
       const tSub = clamp(ySub);
-      const nearSub = lerp(aBottom - 6, stageTopSub - GOOEY.neckPull * bSub, smooth(0, NEAR_EDGE, tSub));
+      const nearSub = lerp(isHeaderMode ? aBottom - 2 : aBottom - 6, stageTopSub - neckPullSub * bSub, smooth(0, NEAR_EDGE, tSub));
       const farSub = lerp(aBottom - 1, stageTopSub + st.c.height, ySub);
       const holdSub = bSub * smooth(0, 0.6, tSub);
       const bodyCySub = st.a.top + st.a.height / 2 + GOOEY.triggerSag * holdSub;
@@ -813,7 +920,7 @@ function stepStretch(st, dt) {
         st.open.v = 0;
         m1 = false;
       }
-      const attached = st.open.x < GOOEY.detachAt;
+      const attached = st.open.x < detachAt;
       m2 = stepSpring(st.bridge, attached ? 1 : 0, attached ? ATTACH : st.snapped ? LET_GO : { omega: GOOEY.snapSpeed, zeta: 1 }, subDt);
       if (!attached && m2 && Math.abs(st.bridge.x) < 0.012 && Math.abs(st.bridge.v) < 0.05) {
         st.bridge.x = 0;
@@ -836,7 +943,7 @@ function stepStretch(st, dt) {
       }
       st.out = 1;
       m4 = false;
-      if (st.open.x > GOOEY.itemsAt && st.reveal < maxReveal) {
+      if (st.open.x > itemsAt && st.reveal < maxReveal) {
         st.reveal = Math.min(st.reveal + subDt, maxReveal);
         m4 = st.reveal < maxReveal;
       }
@@ -950,8 +1057,12 @@ function stepActivePopups(dtRaw) {
       activePopups.delete(el);
       return;
     }
-    if (status === 'settled-open' && st.drawerEl.dataset.lgMenuState === 'opening') {
-      st.drawerEl.dataset.lgMenuState = 'open';
+    if (status === 'settled-open') {
+      if (st.mode === 'header-popover') {
+        if (st.drawerEl.dataset.lgSelectState === 'opening') st.drawerEl.dataset.lgSelectState = 'open';
+      } else if (st.drawerEl.dataset.lgMenuState === 'opening') {
+        st.drawerEl.dataset.lgMenuState = 'open';
+      }
     }
 
     writePopupDomFrame(st);
@@ -1025,11 +1136,14 @@ export function openDetailGlassPopup(drawerEl, opts = {}) {
   if (!st) {
     st = {
       drawerEl,
+      mode: 'inline',
       opening,
       stageEl,
       glassEl,
       listEl,
       originEl,
+      swayEl: originEl,
+      lastSwayY: 0,
       baseRadius,
       openMarginTop,
       open: { x: 0, v: 0 },
@@ -1066,12 +1180,16 @@ export function openDetailGlassPopup(drawerEl, opts = {}) {
       onClosed
     };
     popupStates.set(drawerEl, st);
+    allPopups.add(drawerEl);
   } else {
+    st.mode = 'inline';
     st.opening = opening;
     st.stageEl = stageEl;
     st.glassEl = glassEl;
     st.listEl = listEl;
     st.originEl = originEl;
+    st.swayEl = originEl;
+    st.lastSwayY = 0;
     st.baseRadius = baseRadius;
     st.openMarginTop = openMarginTop;
     st.onOpened = onOpened;
@@ -1215,14 +1333,224 @@ export function closeDetailGlassPopup(drawerEl, opts = {}) {
   startPopupLoop();
 }
 
+export function openHeaderGlassPopup(menuEl, opts = {}) {
+  if (!menuEl) return;
+  const {
+    originEl = null,
+    swayEl = originEl,
+    items = [],
+    instant = false,
+    baseRadius = 22,
+    onOpened = null,
+    onClosed = null
+  } = opts;
+
+  let st = popupStates.get(menuEl);
+  if (!st) {
+    st = {
+      drawerEl: menuEl,
+      mode: 'header-popover',
+      opening: 'stretch',
+      stageEl: null,
+      glassEl: null,
+      listEl: null,
+      originEl,
+      swayEl,
+      lastSwayY: 0,
+      baseRadius,
+      openMarginTop: 0,
+      open: { x: 0, v: 0 },
+      bridge: { x: 0, v: 0 },
+      recoil: { x: 0, v: 0 },
+      reveal: 0,
+      maxIndex: 0,
+      rec: [],
+      recT: 0,
+      rewind: null,
+      pushed: false,
+      snapped: false,
+      wasJoined: false,
+      out: 0,
+      goal: 0,
+      active: false,
+      a: { left: 0, top: 0, width: 64, height: 30 },
+      c: { left: 12, top: 84, width: 340, height: 220 },
+      baseTop: 84,
+      shape: null,
+      canvas: null,
+      ctx: null,
+      view: null,
+      page: null,
+      snapEpoch: 0,
+      colorsDirty: true,
+      lightTone: false,
+      surface: [12 / 255, 19 / 255, 34 / 255],
+      tint: [18 / 255, 28 / 255, 48 / 255],
+      cardTint: [14 / 255, 22 / 255, 38 / 255],
+      cover: 0.82,
+      cardCover: 0.88,
+      onOpened,
+      onClosed
+    };
+    popupStates.set(menuEl, st);
+    allPopups.add(menuEl);
+  } else {
+    st.mode = 'header-popover';
+    st.opening = 'stretch';
+    st.originEl = originEl;
+    st.swayEl = swayEl;
+    st.lastSwayY = 0;
+    st.baseRadius = baseRadius;
+    st.openMarginTop = 0;
+    st.onOpened = onOpened;
+    if (onClosed) st.onClosed = onClosed;
+  }
+
+  let maxIdx = 0;
+  const rawItems = Array.isArray(items) ? items : [];
+  rawItems.forEach((raw, idx) => {
+    const el = raw && raw.el ? raw.el : raw;
+    if (!el || !el.style) return;
+    const itemIdx = raw && typeof raw.index === 'number' ? raw.index : idx;
+    el.dataset.lgSelectItem = '1';
+    el.style.setProperty('--glass-i', String(itemIdx));
+    if (itemIdx > maxIdx) maxIdx = itemIdx;
+  });
+  st.maxIndex = maxIdx;
+
+  [originEl, swayEl].forEach((el) => {
+    if (el && el.isConnected) {
+      el.dataset.lgMenuTrigger = '1';
+      el.style.translate = '';
+      el.style.scale = '';
+    }
+  });
+
+  const sameReversing = st.goal === 0 && st.rewind !== null && st.open.x > 0.004 && st.originEl === originEl;
+
+  menuEl.dataset.lgSelectPanel = '1';
+  menuEl.dataset.lgDropdownStretch = '1';
+  menuEl.dataset.lgSelectState = 'opening';
+  document.getElementById('appHeader')?.setAttribute('data-lg-popover-active', '1');
+  measurePopupPair(st);
+  st.snapEpoch++;
+  if (st.page) st.page.stale = true;
+  st.colorsDirty = true;
+
+  const engineReady = attachEngineView(st);
+  menuEl.dataset.lgWebglPopup = engineReady ? '1' : '0';
+
+  if (instant || prefersReducedMotion()) {
+    st.goal = 1;
+    st.open.x = 1;
+    measurePopupPair(st);
+    st.shape = computeStretchShape(st);
+    finalizeOpen(st);
+    activePopups.delete(menuEl);
+    return;
+  }
+
+  if (sameReversing) {
+    const at = st.rewind;
+    st.rec = st.rec.filter((f) => f.t <= at);
+    st.recT = at;
+    st.rewind = null;
+    st.open.v = st.bridge.v = st.recoil.v = 0;
+    st.pushed = st.open.x > 0.02;
+    st.out = 1;
+  } else {
+    st.open.x = 0;
+    st.open.v = 0;
+    st.bridge.x = 0;
+    st.bridge.v = 0;
+    st.recoil.x = 0;
+    st.recoil.v = 0;
+    st.reveal = 0;
+    st.out = 1;
+    st.rec = [{ t: 0, open: 0, bridge: 0, rc: 0, reveal: 0, snapped: false }];
+    st.recT = 0;
+    st.rewind = null;
+    st.pushed = false;
+    st.snapped = false;
+    st.wasJoined = false;
+  }
+
+  st.goal = 1;
+  st.active = true;
+  st.shape = computeStretchShape(st);
+  writePopupDomFrame(st);
+  if (st.view) st.view.dirty = true;
+  activePopups.add(menuEl);
+  startPopupLoop();
+}
+
+export function closeHeaderGlassPopup(menuEl, opts = {}) {
+  if (!menuEl) return;
+  const { instant = false, onClosed = null } = opts;
+  const st = popupStates.get(menuEl);
+  if (!st) {
+    menuEl.dataset.lgSelectPanel = '1';
+    menuEl.dataset.lgSelectState = 'closed';
+    menuEl.style.transform = '';
+    menuEl.style.opacity = '';
+    menuEl.style.clipPath = '';
+    if (typeof onClosed === 'function') onClosed();
+    return;
+  }
+
+  if (onClosed) st.onClosed = onClosed;
+
+  if (instant || prefersReducedMotion() || st.open.x <= 0.008) {
+    finalizeClose(st);
+    activePopups.delete(menuEl);
+    return;
+  }
+
+  measurePopupPair(st);
+  if (!st.active && st.rec.length <= 1) {
+    st.rec = buildSyntheticGooeyTape(st.maxIndex, true);
+    st.recT = st.rec[st.rec.length - 1].t;
+  } else if (st.goal === 1 && st.rec.length <= 1) {
+    st.rec.push({
+      t: 0.016,
+      open: Math.max(st.open.x, 0.05),
+      bridge: st.bridge.x,
+      rc: st.recoil.x,
+      reveal: st.reveal,
+      snapped: st.snapped
+    });
+  }
+  if (st.rewind === null && st.rec.length > 1) {
+    const shown = (st.maxIndex + 1) * GOOEY.itemsGap + GOOEY.itemsFade;
+    let i = st.rec.length - 1;
+    const isRested = (f) => f.open >= 0.995 && f.bridge <= 0.02 && f.reveal >= shown;
+    while (i > 0 && isRested(st.rec[i])) i--;
+    st.rewind = st.rec[Math.min(i + 1, st.rec.length - 1)].t;
+  }
+
+  st.goal = 0;
+  st.active = true;
+  menuEl.dataset.lgSelectState = 'closing';
+  const engineReady = attachEngineView(st);
+  menuEl.dataset.lgWebglPopup = engineReady ? '1' : '0';
+  activePopups.add(menuEl);
+  startPopupLoop();
+}
+
 export function setDetailGlassPopupSolidMode(isSolid) {
   solidMode = Boolean(isSolid);
-  activePopups.forEach((drawerEl) => {
-    const st = popupStates.get(drawerEl);
+  allPopups.forEach((el) => {
+    if (!el.isConnected) {
+      allPopups.delete(el);
+      return;
+    }
+    const st = popupStates.get(el);
     if (!st) return;
-    drawerEl.dataset.lgWebglPopup = solidMode || !getGlassEngine() ? '0' : '1';
+    el.dataset.lgWebglPopup = solidMode || !getGlassEngine() ? '0' : '1';
     if (solidMode) {
       detachEngineView(st);
+    } else if (st.active || el.dataset.lgMenuState === 'open' || el.dataset.lgSelectState === 'open') {
+      attachEngineView(st);
     }
   });
 }

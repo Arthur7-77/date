@@ -22,6 +22,8 @@ import { attachGlassSwitch } from './glass-switch.js';
 import {
   openDetailGlassPopup,
   closeDetailGlassPopup,
+  openHeaderGlassPopup,
+  closeHeaderGlassPopup,
   setDetailGlassPopupSolidMode
 } from './glass-popup.js';
 
@@ -1213,7 +1215,7 @@ function syncNeighborColorBleed() {
 
 function attachGelButtonPhysics() {
   if (typeof document === 'undefined') return;
-  const selector = '.lg-btn-gem, .lg-btn-dark, .lg-btn-light-primary:not(#menuVoteBtn):not(#menuCheckBtn), .lg-btn-light-subtle:not(.rb-detail-edit-btn), #roleSwitcherPillBtn, #headerDateModule, #headerLogoBadge, .rb-map-circle-tool';
+  const selector = '.lg-btn-gem, .lg-btn-dark, .lg-btn-light-primary:not(#menuVoteBtn):not(#menuCheckBtn), .lg-btn-light-subtle:not(.rb-detail-edit-btn), #headerLogoBadge, .rb-map-circle-tool';
   const gelStates = new WeakMap();
   const activeAnimSet = new Set();
   const supportsHover = Boolean(hoverMediaQuery?.matches);
@@ -2017,6 +2019,10 @@ function startGlassSelectLoop() {
 
 export function openGlassSelect(panelEl, opts = {}) {
   if (!panelEl) return;
+  if (panelEl.classList.contains('rb-header-popover') || opts.mode === 'popover') {
+    openHeaderGlassPopup(panelEl, opts);
+    return;
+  }
   const {
     originEl = null,
     swayEl = originEl,
@@ -2140,6 +2146,10 @@ export function openGlassSelect(panelEl, opts = {}) {
 
 export function closeGlassSelect(panelEl, opts = {}) {
   if (!panelEl) return;
+  if (panelEl.classList.contains('rb-header-popover') || panelEl.dataset.lgWebglPopup !== undefined) {
+    closeHeaderGlassPopup(panelEl, opts);
+    return;
+  }
   const { instant = false, onClosed = null } = opts;
   const st = glassSelectStates.get(panelEl);
 

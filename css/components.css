@@ -4856,8 +4856,9 @@ body.is-memory-mode #headerPopoverPortal .rb-header-popover {
 #headerPopoverBackdrop {
   z-index: 58 !important;
 }
-#appHeader.has-open-dropdown {
-  z-index: 64 !important;
+#appHeader.has-open-dropdown,
+#appHeader[data-lg-popover-active="1"] {
+  z-index: 66 !important;
 }
 #headerPopoverPortal {
   z-index: 65 !important;
@@ -8569,8 +8570,33 @@ html[data-theme="dark"] .rb-spot-action-sep {
 /* 1. 頂部氣泡（角色切換 / 日曆）交由 60Hz JS GOOEY 彈簧接管，禁用 CSS transition 搶控並支援原路倒轉收合 */
 #headerPopoverPortal .rb-header-popover[data-lg-select-panel="1"],
 #headerPopoverPortal .rb-header-popover[data-lg-select-panel="1"].is-open {
+  position: fixed !important;
+  z-index: 2;
+  transform: translate3d(-50%, 0, 0);
   transition: none !important;
   transform-origin: 50% 50% !important;
+}
+.rb-header-popup-canvas {
+  position: fixed;
+  z-index: 0;
+  max-width: none;
+  pointer-events: none;
+}
+#headerPopoverPortal .rb-header-popover[data-lg-webgl-popup="1"] {
+  background: transparent !important;
+  border-color: transparent !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  box-shadow: none !important;
+}
+#headerPopoverPortal .rb-header-popover[data-lg-webgl-popup="1"][data-lg-select-state="open"] {
+  box-shadow: 0 20px 44px -8px rgba(15, 23, 42, 0.18) !important;
+}
+html[data-theme="dark"] #headerPopoverPortal .rb-header-popover[data-lg-webgl-popup="1"][data-lg-select-state="open"] {
+  box-shadow: 0 22px 52px -8px rgba(2, 6, 23, 0.56) !important;
+}
+#headerPopoverPortal .rb-header-popover[data-lg-webgl-popup="1"]::before {
+  display: none !important;
 }
 #headerPopoverPortal .rb-header-popover[data-lg-select-panel="1"][data-lg-select-state="opening"] {
   visibility: visible !important;
@@ -8595,7 +8621,7 @@ html[data-theme="dark"] .rb-spot-action-sep {
   -webkit-backdrop-filter: none !important;
   will-change: auto;
 }
-#headerPopoverPortal .rb-header-popover[data-lg-select-panel="1"] > * {
+#headerPopoverPortal .rb-header-popover[data-lg-select-panel="1"] > :not([data-lg-select-item="1"]) {
   opacity: 1;
   transform: none;
   transition: none !important;
@@ -8606,7 +8632,9 @@ html[data-theme="dark"] .rb-spot-action-sep {
   transition-property: background-color, border-color, color, box-shadow !important;
 }
 [data-lg-select-panel="1"][data-lg-select-state="opening"] [data-lg-select-item="1"],
-[data-lg-select-panel="1"][data-lg-select-state="closing"] [data-lg-select-item="1"] {
+[data-lg-select-panel="1"][data-lg-select-state="closing"] [data-lg-select-item="1"],
+#headerPopoverPortal .rb-header-popover[data-lg-select-panel="1"][data-lg-select-state="opening"] [data-lg-select-item="1"],
+#headerPopoverPortal .rb-header-popover[data-lg-select-panel="1"][data-lg-select-state="closing"] [data-lg-select-item="1"] {
   --glass-in: clamp(0, calc((var(--glass-items, 0) - var(--glass-i, 0) * var(--glass-gap, 0.06)) / var(--glass-fade, 0.22)), 1);
   opacity: calc(var(--glass-out, 1) * var(--glass-in));
   translate: 0 calc((1 - var(--glass-in)) * 6px);
@@ -8648,7 +8676,8 @@ html[data-theme="dark"] .rb-spot-action-sep {
   visibility: visible;
   pointer-events: auto;
 }
-#detailActionMenuDrawer[data-lg-menu-state="open"] {
+#detailActionMenuDrawer[data-lg-menu-state="open"],
+#previewWeeklyHoursDrawer[data-lg-menu-state="open"] {
   margin-top: 12px;
 }
 .rb-detail-inline-drawer[data-lg-menu-state="closing"] {
