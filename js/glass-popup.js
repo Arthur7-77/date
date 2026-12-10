@@ -711,8 +711,11 @@ function writePopupDomFrame(st) {
   if (!s) return;
 
   const isHeaderMode = mode === 'header-popover';
+  const settledOpen = isHeaderMode
+    ? drawerEl.dataset.lgSelectState === 'open'
+    : drawerEl.dataset.lgMenuState === 'open';
   const t = s.t;
-  if (!isHeaderMode) {
+  if (!isHeaderMode && !settledOpen) {
     const drawerH = Math.max(0, s.far - st.baseTop);
     const curMt = openMarginTop * t;
     drawerEl.style.height = `${Math.min(st.c.height, Math.max(0, drawerH - curMt)).toFixed(2)}px`;
@@ -738,15 +741,26 @@ function writePopupDomFrame(st) {
     const boxW = Math.max(2, hx * 2);
     const boxH = Math.max(2, hy * 2);
     if (glassEl && !isHeaderMode) {
-      glassEl.style.transform = 'none';
-      glassEl.style.right = 'auto';
-      glassEl.style.bottom = 'auto';
-      glassEl.style.left = `${(cx - hx - s.c.left).toFixed(2)}px`;
-      glassEl.style.top = `${(cy - hy - s.c.top).toFixed(2)}px`;
-      glassEl.style.width = `${boxW.toFixed(2)}px`;
-      glassEl.style.height = `${boxH.toFixed(2)}px`;
-      glassEl.style.borderRadius = `${r.toFixed(2)}px`;
-      glassEl.style.opacity = smooth(0, 0.05, t).toFixed(3);
+      if (settledOpen) {
+        glassEl.style.transform = '';
+        glassEl.style.opacity = '';
+      } else {
+        const cCx = s.c.left + s.c.width / 2;
+        const cCy = s.c.top + s.c.height / 2;
+        const dx = cx - cCx;
+        const dy = cy - cCy;
+        const sx = Math.max(0.08, boxW / Math.max(s.c.width, 1));
+        const sy = Math.max(0.08, boxH / Math.max(s.c.height, 1));
+        glassEl.style.left = '';
+        glassEl.style.top = '';
+        glassEl.style.right = '';
+        glassEl.style.bottom = '';
+        glassEl.style.width = '';
+        glassEl.style.height = '';
+        glassEl.style.borderRadius = '';
+        glassEl.style.transform = `translate3d(${dx.toFixed(2)}px, ${dy.toFixed(2)}px, 0) scale(${sx.toFixed(4)}, ${sy.toFixed(4)})`;
+        glassEl.style.opacity = smooth(0, 0.08, t).toFixed(3);
+      }
     }
 
     const inTop = Math.max(0, (cy - hy) - s.c.top);
@@ -777,17 +791,24 @@ function writePopupDomFrame(st) {
           st.headerGlassEl.style.opacity = alpha.toFixed(3);
         }
       }
-      const settledOpen = drawerEl.dataset.lgSelectState === 'open';
-      drawerEl.style.transform = (!settledOpen && Math.abs(s.rideY) > 0.02)
+      const headerSettledOpen = drawerEl.dataset.lgSelectState === 'open';
+      drawerEl.style.transform = (!headerSettledOpen && Math.abs(s.rideY) > 0.02)
         ? `translate3d(-50%, ${s.rideY.toFixed(2)}px, 0)`
         : 'translate3d(-50%, 0px, 0)';
-      drawerEl.style.opacity = settledOpen ? '' : st.out.toFixed(3);
-      drawerEl.style.clipPath = settledOpen ? '' : clipExpr;
+      drawerEl.style.opacity = headerSettledOpen ? '' : st.out.toFixed(3);
+      drawerEl.style.clipPath = headerSettledOpen ? '' : clipExpr;
     } else if (listEl) {
-      listEl.style.transform = Math.abs(s.rideY) > 0.02 ? `translate3d(0, ${s.rideY.toFixed(2)}px, 0)` : '';
-      listEl.style.opacity = st.out.toFixed(3);
-      listEl.style.clipPath = clipExpr;
-      listEl.style.filter = '';
+      if (settledOpen) {
+        listEl.style.transform = '';
+        listEl.style.opacity = '';
+        listEl.style.clipPath = '';
+        listEl.style.filter = '';
+      } else {
+        listEl.style.transform = Math.abs(s.rideY) > 0.02 ? `translate3d(0, ${s.rideY.toFixed(2)}px, 0)` : '';
+        listEl.style.opacity = st.out.toFixed(3);
+        listEl.style.clipPath = clipExpr;
+        listEl.style.filter = '';
+      }
     }
 
     drawerEl.style.setProperty('--glass-items', st.reveal.toFixed(3));
@@ -799,15 +820,26 @@ function writePopupDomFrame(st) {
     const boxW = Math.max(2, hx * 2);
     const boxH = Math.max(2, hy * 2);
     if (glassEl) {
-      glassEl.style.transform = 'none';
-      glassEl.style.right = 'auto';
-      glassEl.style.bottom = 'auto';
-      glassEl.style.left = `${(cx - hx - s.c.left).toFixed(2)}px`;
-      glassEl.style.top = `${(cy - hy - s.c.top).toFixed(2)}px`;
-      glassEl.style.width = `${boxW.toFixed(2)}px`;
-      glassEl.style.height = `${boxH.toFixed(2)}px`;
-      glassEl.style.borderRadius = `${Math.min(r, Math.min(boxW, boxH) / 2).toFixed(2)}px`;
-      glassEl.style.opacity = smooth(0, 0.04, t).toFixed(3);
+      if (settledOpen) {
+        glassEl.style.transform = '';
+        glassEl.style.opacity = '';
+      } else {
+        const cCx = s.c.left + s.c.width / 2;
+        const cCy = s.c.top + s.c.height / 2;
+        const dx = cx - cCx;
+        const dy = cy - cCy;
+        const sx = Math.max(0.08, boxW / Math.max(s.c.width, 1));
+        const sy = Math.max(0.08, boxH / Math.max(s.c.height, 1));
+        glassEl.style.left = '';
+        glassEl.style.top = '';
+        glassEl.style.right = '';
+        glassEl.style.bottom = '';
+        glassEl.style.width = '';
+        glassEl.style.height = '';
+        glassEl.style.borderRadius = '';
+        glassEl.style.transform = `translate3d(${dx.toFixed(2)}px, ${dy.toFixed(2)}px, 0) scale(${sx.toFixed(4)}, ${sy.toFixed(4)})`;
+        glassEl.style.opacity = smooth(0, 0.08, t).toFixed(3);
+      }
     }
 
     const inTop = Math.max(0, (cy - hy) - s.c.top);
@@ -817,14 +849,21 @@ function writePopupDomFrame(st) {
     const needClip = st.out > 0.001 && (inTop > 0.5 || inRight > 0.5 || inBottom > 0.5 || inLeft > 0.5);
 
     if (listEl) {
-      listEl.style.transform = '';
-      listEl.style.opacity = st.out.toFixed(3);
-      listEl.style.clipPath = needClip
-        ? `inset(${inTop.toFixed(1)}px ${inRight.toFixed(1)}px ${inBottom.toFixed(1)}px ${inLeft.toFixed(1)}px round ${r.toFixed(1)}px)`
-        : '';
-      const dpr = (typeof window !== 'undefined' ? window.devicePixelRatio : 1) || 1;
-      const soft = st.out > 0.005 && st.out < 0.995 ? MENU.contentBlur * (1 - st.out) : 0;
-      listEl.style.filter = soft * dpr >= SOFT_MIN ? `blur(${soft.toFixed(1)}px)` : '';
+      if (settledOpen) {
+        listEl.style.transform = '';
+        listEl.style.opacity = '';
+        listEl.style.clipPath = '';
+        listEl.style.filter = '';
+      } else {
+        listEl.style.transform = '';
+        listEl.style.opacity = st.out.toFixed(3);
+        listEl.style.clipPath = needClip
+          ? `inset(${inTop.toFixed(1)}px ${inRight.toFixed(1)}px ${inBottom.toFixed(1)}px ${inLeft.toFixed(1)}px round ${r.toFixed(1)}px)`
+          : '';
+        const dpr = (typeof window !== 'undefined' ? window.devicePixelRatio : 1) || 1;
+        const soft = st.out > 0.005 && st.out < 0.995 ? MENU.contentBlur * (1 - st.out) : 0;
+        listEl.style.filter = soft * dpr >= SOFT_MIN ? `blur(${soft.toFixed(1)}px)` : '';
+      }
     }
   }
 }
@@ -1172,6 +1211,18 @@ function stepActivePopups(dtRaw) {
           }
         }
       } else if (st.drawerEl.dataset.lgMenuState === 'opening') {
+        st.drawerEl.style.height = 'auto';
+        st.drawerEl.style.marginTop = `${st.openMarginTop}px`;
+        if (st.glassEl) {
+          st.glassEl.style.transform = '';
+          st.glassEl.style.opacity = '';
+        }
+        if (st.listEl) {
+          st.listEl.style.transform = '';
+          st.listEl.style.opacity = '';
+          st.listEl.style.clipPath = '';
+          st.listEl.style.filter = '';
+        }
         st.drawerEl.dataset.lgMenuState = 'open';
         scheduleInlineDetach(st);
       }
@@ -1350,8 +1401,8 @@ export function openDetailGlassPopup(drawerEl, opts = {}) {
   if (st.page) st.page.stale = true;
   st.colorsDirty = true;
 
-  const engineReady = attachEngineView(st);
-  drawerEl.dataset.lgWebglPopup = engineReady ? '1' : '0';
+  if (st.view) detachEngineView(st);
+  drawerEl.dataset.lgWebglPopup = '0';
 
   if (instant || prefersReducedMotion()) {
     st.goal = 1;
@@ -1451,8 +1502,8 @@ export function closeDetailGlassPopup(drawerEl, opts = {}) {
   st.goal = 0;
   st.active = true;
   drawerEl.dataset.lgMenuState = 'closing';
-  const engineReady = attachEngineView(st);
-  drawerEl.dataset.lgWebglPopup = engineReady ? '1' : '0';
+  if (st.view) detachEngineView(st);
+  drawerEl.dataset.lgWebglPopup = '0';
   activePopups.add(drawerEl);
   startPopupLoop();
 }
