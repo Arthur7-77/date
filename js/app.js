@@ -5413,6 +5413,7 @@ function updateMobileSheetSummary() {
       }
       openGlassMenu(drawer, {
         mode: 'inline',
+        opening: 'grow',
         stageEl: stage,
         glassEl: glass,
         listEl: inner,
@@ -9274,14 +9275,17 @@ function updateMobileSheetSummary() {
       const voteVotersInline = document.getElementById('menuVoteVotersInline');
       const voteInfo = getSpotVoteInfo(spot);
       if (voteBtn) {
+        const iVoted = Boolean(voteInfo.hasVoted);
         const hasAnyVote = voteInfo.count > 0;
         const isMutual = voteInfo.count >= 2;
+        const partnerOnly = hasAnyVote && !iVoted;
         const chips = voteInfo.voterChips || [];
-        voteBtn.classList.toggle('rb-vote-pill-liked', voteInfo.hasVoted || isMutual);
-        voteBtn.classList.toggle('is-tinted-coral', voteInfo.hasVoted || isMutual);
-        voteBtn.classList.toggle('lg-btn-tint-coral', voteInfo.hasVoted || isMutual);
-        voteBtn.classList.toggle('rb-toggle-off', !voteInfo.hasVoted && !isMutual);
-        voteBtn.setAttribute('aria-pressed', voteInfo.hasVoted ? 'true' : 'false');
+        voteBtn.classList.toggle('rb-vote-pill-liked', iVoted);
+        voteBtn.classList.toggle('is-tinted-coral', iVoted);
+        voteBtn.classList.toggle('lg-btn-tint-coral', iVoted);
+        voteBtn.classList.toggle('is-partner-voted', partnerOnly);
+        voteBtn.classList.toggle('rb-toggle-off', !hasAnyVote);
+        voteBtn.setAttribute('aria-pressed', iVoted ? 'true' : 'false');
         voteBtn.title = voteInfo.voterNames.length > 0
           ? `已投票成員：${voteInfo.voterNames.join('、')}`
           : '點擊投下想去票';
@@ -9290,16 +9294,16 @@ function updateMobileSheetSummary() {
           voteSvg.classList.toggle('text-[var(--ink-secondary)]', !hasAnyVote);
         }
         if (voteHeartPath) {
-          voteHeartPath.setAttribute('fill', hasAnyVote ? 'currentColor' : 'none');
+          voteHeartPath.setAttribute('fill', iVoted ? 'currentColor' : 'none');
         }
-        // 左側文案永久鎖死「想去」零位移；旅伴姓名／雙方色點只在右側獨立槽顯示，內容變動時接上票數滾輪動畫
         if (voteLabel) {
-          if (voteLabel.textContent !== '想去') voteLabel.textContent = '想去';
+          const targetVoteText = iVoted ? '已想去' : '想去';
+          if (voteLabel.textContent !== targetVoteText) voteLabel.textContent = targetVoteText;
         }
         if (voteVotersInline) {
           const nextVoterKey = chips.length === 0
             ? ''
-            : (chips.length === 1 ? `1:${chips[0].name}` : `${chips.length}:both`);
+            : (chips.length === 1 ? `1:${chips[0].name}` : `${chips.length}:both:${chips.slice(0, 2).map((c) => c.colorHex).join(',')}`);
           if (voteVotersInline.dataset.voterKey !== nextVoterKey) {
             const sameSpotAsLast = voteVotersInline.dataset.spotId === spot.id;
             const prevCount = Number(voteVotersInline.dataset.chipCount || 0);
@@ -9307,7 +9311,8 @@ function updateMobileSheetSummary() {
               const c = chips[0];
               voteVotersInline.innerHTML = `<span class="rb-voter-chip whitespace-nowrap opacity-90"><span class="rb-voter-chip-dot" style="background:${c.colorHex}" aria-hidden="true"></span><span class="rb-card-voter-name">${escapeHtml(c.name)}</span></span>`;
             } else if (chips.length >= 2) {
-              voteVotersInline.innerHTML = `<span class="rb-voter-chip whitespace-nowrap opacity-95"><span>雙方</span></span>`;
+              const dotsHtml = chips.slice(0, 2).map((c) => `<span class="rb-voter-chip-dot" style="background:${c.colorHex}" aria-hidden="true"></span>`).join('');
+              voteVotersInline.innerHTML = `<span class="rb-voter-chip whitespace-nowrap opacity-95">${dotsHtml}<span>雙方</span></span>`;
             } else {
               voteVotersInline.replaceChildren();
             }
@@ -9331,6 +9336,7 @@ function updateMobileSheetSummary() {
         checkBtn.classList.toggle('is-tinted-emerald', Boolean(spot.checked));
         checkBtn.classList.toggle('lg-btn-tint-emerald', Boolean(spot.checked));
         checkBtn.classList.toggle('rb-toggle-off', !spot.checked);
+        if (spot.checked) checkBtn.classList.remove('is-mutual-nudge');
         checkBtn.setAttribute('aria-pressed', spot.checked ? 'true' : 'false');
         if (checkSvg) {
           checkSvg.classList.toggle('text-[var(--status-ok)]', Boolean(spot.checked));
@@ -9344,7 +9350,7 @@ function updateMobileSheetSummary() {
           checkTick.setAttribute('opacity', spot.checked ? '1' : '0');
         }
         if (checkLabel) {
-          checkLabel.textContent = spot.checked ? '已排入路線' : '加入路線';
+          checkLabel.textContent = spot.checked ? '已排入' : '排入路線';
         }
       }
 
@@ -10785,6 +10791,7 @@ function updateMobileSheetSummary() {
         if (prefersReducedMotion()) return;
         const btn = e.target && typeof e.target.closest === 'function' ? e.target.closest('.rb-toggle-btn') : null;
         if (!btn || btn.disabled || typeof btn.animate !== 'function') return;
+        if (btn.id === 'menuVoteBtn' || btn.id === 'menuCheckBtn') return;
         releasePress();
         btn.getAnimations().forEach((a) => a.cancel());
         pressedBtn = btn;
@@ -10818,17 +10825,21 @@ function updateMobileSheetSummary() {
       const isIncluded = spot.checked;
       triggerHaptic('damped');
       if (isIncluded) recordLocalActor('include-spot', spot);
+      triggerHaptic(isIncluded ? 'medium' : 'selection');
       renderAll();
       saveState();
       const escId = cssEscapeId(id);
       const cardCheckboxWrap = document.querySelector(`#spotList [data-spot-id="${escId}"] .rb-checkbox-wrap`);
       const cardCbInput = cardCheckboxWrap ? cardCheckboxWrap.querySelector('input.rb-spot-checkbox') : null;
       const cardTickPath = cardCheckboxWrap ? cardCheckboxWrap.querySelector('.rb-check-tick') : null;
-      const detailCheckBtn = state.selectedId === id ? document.getElementById('menuCheckBtn') : null;
-      const detailCheckSvg = detailCheckBtn ? document.getElementById('menuCheckSvg') : null;
-      const detailTickPath = detailCheckBtn ? document.getElementById('menuCheckTick') : null;
       playMicroMotion('toggle', cardCheckboxWrap, { iconEl: cardCbInput, isOn: isIncluded, colorVar: 'var(--status-ok)', checkPathEl: cardTickPath });
-      playMicroMotion('toggle', detailCheckBtn, { iconEl: detailCheckSvg, isOn: isIncluded, colorVar: 'var(--status-ok)', checkPathEl: detailTickPath });
+      const detailCheckBtn = state.selectedId === id ? document.getElementById('menuCheckBtn') : null;
+      if (detailCheckBtn && isIncluded) {
+        detailCheckBtn.classList.remove('is-mutual-nudge');
+      }
+      if (isIncluded) {
+        dismissStatusMicroPillByTag('mutual-include');
+      }
     }
 
     function toggleMenuSpotCheck() {
@@ -10970,11 +10981,40 @@ function updateMobileSheetSummary() {
       const detailVoteBtn = state.selectedId === id ? document.getElementById('menuVoteBtn') : null;
       const detailHeartSvg = detailVoteBtn ? document.getElementById('menuVoteSvg') : null;
       playMicroMotion('toggle', cardVoteBtn, { iconEl: cardHeartSvg, isOn: added, colorVar: 'var(--accent-primary)', checkPathEl: null });
-      playMicroMotion('toggle', detailVoteBtn, { iconEl: detailHeartSvg, isOn: added, colorVar: 'var(--accent-primary)', checkPathEl: null });
+      if (detailHeartSvg && !prefersReducedMotion() && typeof detailHeartSvg.animate === 'function') {
+        detailHeartSvg.getAnimations().forEach((a) => a.cancel());
+        detailHeartSvg.animate(
+          [
+            { transform: 'scale(1)' },
+            { transform: added ? 'scale(1.28)' : 'scale(0.86)', offset: 0.42 },
+            { transform: 'scale(1)' }
+          ],
+          { duration: 220, easing: 'cubic-bezier(0.22, 1, 0.36, 1)', fill: 'none' }
+        );
+      }
       const detailVoteSlot = detailVoteBtn ? document.getElementById('menuVoteVotersInline') : null;
       if (detailVoteSlot) animateVoteCountOdometer(detailVoteSlot, added ? 1 : -1);
       if (added && spot.votes >= 2 && !spot.checked) {
-        maybeShowMutualIncludePill(spot);
+        const viewingThisSpotDetail = state.selectedId === id
+          && (isMobileSheetViewport() ? (getMobileExpandedPane() === 'detail' && getMobileSheetDetent() !== 'peek') : true);
+        if (viewingThisSpotDetail) {
+          const checkBtn = document.getElementById('menuCheckBtn');
+          if (checkBtn) {
+            if (mutualIncludeNudgeTimer) {
+              clearTimeout(mutualIncludeNudgeTimer);
+              mutualIncludeNudgeTimer = null;
+            }
+            checkBtn.classList.remove('is-mutual-nudge');
+            void checkBtn.offsetWidth;
+            checkBtn.classList.add('is-mutual-nudge');
+            mutualIncludeNudgeTimer = setTimeout(() => {
+              mutualIncludeNudgeTimer = null;
+              checkBtn.classList.remove('is-mutual-nudge');
+            }, 1800);
+          }
+        } else {
+          maybeShowMutualIncludePill(spot);
+        }
       }
     }
 
@@ -11148,12 +11188,22 @@ function updateMobileSheetSummary() {
         if (altMapLabel) altMapLabel.textContent = getNavProvider() === 'apple' ? '改用 Google 地圖開啟' : '改用 Apple 地圖開啟';
         detailDrawer.setAttribute('aria-hidden', 'false');
         detailDrawer.classList.add('is-open');
+        const detailListEl = document.getElementById('detailActionMenuList');
+        const visibleMenuItems = detailListEl
+          ? Array.from(detailListEl.querySelectorAll('[role="menuitem"], .rb-spot-action-sep')).filter((item) => !item.classList.contains('hidden'))
+          : [];
+        visibleMenuItems.forEach((item, idx) => {
+          item.setAttribute('data-glass-item', '');
+          item.style.setProperty('--glass-i', String(idx));
+        });
         openGlassMenu(detailDrawer, {
           mode: 'inline',
+          opening: 'stretch',
           stageEl: document.getElementById('detailActionMenuStage'),
           glassEl: document.getElementById('detailActionMenuGlass'),
-          listEl: document.getElementById('detailActionMenuList'),
+          listEl: detailListEl,
           originEl: triggerEl,
+          items: visibleMenuItems,
           baseRadius: 18,
           openMarginTop: 8,
           isFramelessTrigger: false
@@ -14194,6 +14244,12 @@ function updateMobileSheetSummary() {
     // 已顯示時就地微脈衝換字換圖，不重播進出場
     // ==========================================
     let statusPillTimer = null;
+    let statusPillDurationMs = 0;
+    let statusPillStartedAt = 0;
+    let statusPillRemainingMs = 0;
+    let statusPillPaused = false;
+    let statusPillSwipeDismissing = false;
+    let mutualIncludeNudgeTimer = null;
     let islandOpenP = 0;
     let islandIsVisible = false;
     let activeStatusPillTag = '';
@@ -14278,23 +14334,70 @@ function updateMobileSheetSummary() {
       return renderIcon('check-draw', { className: 'w-4 h-4 text-[#34D399]', strokeWidth: 2.2 });
     }
 
-    function dismissStatusMicroPill(immediate) {
+    function pauseStatusMicroPillTimer() {
+      if (!islandIsVisible || statusPillPaused) return;
+      statusPillPaused = true;
+      if (statusPillTimer) {
+        clearTimeout(statusPillTimer);
+        statusPillTimer = null;
+      }
+      if (statusPillStartedAt > 0 && statusPillRemainingMs > 0) {
+        const elapsed = Date.now() - statusPillStartedAt;
+        statusPillRemainingMs = Math.max(250, statusPillRemainingMs - elapsed);
+      }
+      const bar = document.getElementById('statusMicroPillProgress');
+      if (bar && typeof bar.getAnimations === 'function') {
+        bar.getAnimations().forEach((a) => {
+          try { if (a.playState === 'running') a.pause(); } catch (_) {}
+        });
+      }
+    }
+
+    function resumeStatusMicroPillTimer() {
+      if (!islandIsVisible || !statusPillPaused || statusPillSwipeDismissing) return;
+      statusPillPaused = false;
+      const bar = document.getElementById('statusMicroPillProgress');
+      if (bar && typeof bar.getAnimations === 'function') {
+        bar.getAnimations().forEach((a) => {
+          try { if (a.playState === 'paused') a.play(); } catch (_) {}
+        });
+      }
+      if (statusPillTimer) clearTimeout(statusPillTimer);
+      if (statusPillRemainingMs > 0) {
+        statusPillStartedAt = Date.now();
+        statusPillTimer = setTimeout(() => {
+          statusPillTimer = null;
+          dismissStatusMicroPill(false);
+        }, statusPillRemainingMs);
+      }
+    }
+
+    function dismissStatusMicroPill(immediate, exitOpts) {
       const el = document.getElementById('statusMicroPill');
       if (statusPillTimer) {
         clearTimeout(statusPillTimer);
         statusPillTimer = null;
       }
+      statusPillPaused = false;
+      statusPillRemainingMs = 0;
+      statusPillStartedAt = 0;
       activeStatusPillActionHandler = null;
       activeStatusPillTag = '';
       syncStatusPillProgressBar(false, 0);
       if (!el) return;
+      el.classList.remove('is-swiping');
       if (!islandIsVisible && !el.classList.contains('is-visible')) return;
       islandIsVisible = false;
       islandSpring.stop();
 
+      const swipedExit = Boolean(exitOpts && exitOpts.swiped);
+      statusPillSwipeDismissing = swipedExit;
+
       if (immediate || prefersReducedMotion()) {
+        statusPillSwipeDismissing = false;
         if (typeof el.getAnimations === 'function') el.getAnimations().forEach((a) => a.cancel());
-        el.classList.remove('is-visible');
+        el.style.filter = '';
+        el.classList.remove('is-visible', 'is-swiping');
         applyIslandMorphFrame(0, true);
         refreshShellGlass(el);
         return;
@@ -14302,19 +14405,37 @@ function updateMobileSheetSummary() {
       const isDI = document.documentElement.classList.contains('is-dynamic-island');
       if (!isDI && typeof el.animate === 'function') {
         const finishHide = () => {
+          statusPillSwipeDismissing = false;
           if (islandIsVisible) return;
-          el.classList.remove('is-visible');
+          el.style.filter = '';
+          el.classList.remove('is-visible', 'is-swiping');
           applyIslandMorphFrame(0, true);
           refreshShellGlass(el);
         };
         el.getAnimations().forEach((a) => a.cancel());
-        const exitAnim = el.animate(
-          [
-            { transform: el.style.transform || 'translate3d(-50%, 0px, 0) scale(1)', opacity: Number(el.style.opacity || 1) },
-            { transform: 'translate3d(-50%, 0px, 0) scale(1.03)', opacity: 0 }
-          ],
-          { duration: 150, easing: 'ease-out', fill: 'forwards' }
-        );
+        const startTransform = el.style.transform || 'translate3d(-50%, 0px, 0) scale(1)';
+        const startOpacity = Number(el.style.opacity === '' ? 1 : el.style.opacity);
+        let keyframes;
+        let timing;
+        if (swipedExit) {
+          const dx = Number(exitOpts.dx || 0);
+          const dy = Number(exitOpts.dy || 0);
+          const horizontalDominant = Math.abs(dx) > Math.abs(dy) && Math.abs(dx) > 12;
+          const endX = horizontalDominant ? dx + (dx >= 0 ? 56 : -56) : dx;
+          const endY = horizontalDominant ? dy : Math.min(-42, dy - 28);
+          keyframes = [
+            { transform: startTransform, opacity: startOpacity },
+            { transform: `translate3d(calc(-50% + ${endX.toFixed(1)}px), ${endY.toFixed(1)}px, 0) scale(0.94)`, opacity: 0 }
+          ];
+          timing = { duration: 180, easing: 'cubic-bezier(0.32, 0.72, 0, 1)', fill: 'forwards' };
+        } else {
+          keyframes = [
+            { transform: startTransform, opacity: startOpacity, filter: 'blur(0px)' },
+            { transform: 'translate3d(-50%, 0px, 0) scale(1.03)', opacity: 0, filter: 'blur(3px)' }
+          ];
+          timing = { duration: 150, easing: 'ease-out', fill: 'forwards' };
+        }
+        const exitAnim = el.animate(keyframes, timing);
         exitAnim.onfinish = () => {
           exitAnim.cancel();
           finishHide();
@@ -14329,7 +14450,9 @@ function updateMobileSheetSummary() {
         damping: 34,
         onHighFreq: (val) => applyIslandMorphFrame(val, true),
         onSettle: () => {
-          el.classList.remove('is-visible');
+          statusPillSwipeDismissing = false;
+          el.style.filter = '';
+          el.classList.remove('is-visible', 'is-swiping');
           applyIslandMorphFrame(0, true);
           refreshShellGlass(el);
         }
@@ -14465,6 +14588,13 @@ function updateMobileSheetSummary() {
         });
       }
 
+      statusPillSwipeDismissing = false;
+      statusPillDurationMs = duration;
+      statusPillRemainingMs = duration;
+      statusPillStartedAt = Date.now();
+      statusPillPaused = false;
+      el.classList.remove('is-swiping');
+      el.style.filter = '';
       if (statusPillTimer) clearTimeout(statusPillTimer);
       statusPillTimer = setTimeout(() => {
         statusPillTimer = null;
@@ -16301,18 +16431,132 @@ function updateMobileSheetSummary() {
         }
       });
 
-      // 3. 頂部微狀態膠囊支援上滑立即關閉
+      // 3. 頂部微狀態膠囊：按住／懸停暫停倒數、1:1 上滑或左右滑關閉、純通知點擊即收合
       const pill = document.getElementById('statusMicroPill');
       if (pill) {
-        let pillTouchStartY = 0;
-        pill.addEventListener('touchstart', (e) => {
-          if (e.touches && e.touches.length === 1) pillTouchStartY = e.touches[0].clientY;
-        }, { passive: true });
-        pill.addEventListener('touchmove', (e) => {
-          if (e.touches && e.touches.length === 1 && (e.touches[0].clientY - pillTouchStartY) < -12) {
-            dismissStatusMicroPill();
+        let dragState = null;
+        const resetSwipeDrag = (animateSnapBack) => {
+          const st = dragState;
+          dragState = null;
+          pill.classList.remove('is-swiping');
+          if (!st || !islandIsVisible) return;
+          if (animateSnapBack && !prefersReducedMotion() && typeof pill.animate === 'function' && st.moved) {
+            const curTransform = pill.style.transform || 'translate3d(-50%, 0px, 0)';
+            const curOpacity = Number(pill.style.opacity === '' ? 1 : pill.style.opacity);
+            pill.style.transform = 'translate3d(-50%, 0px, 0)';
+            pill.style.opacity = '1';
+            pill.animate(
+              [
+                { transform: curTransform, opacity: curOpacity },
+                { transform: 'translate3d(-50%, 0px, 0)', opacity: 1 }
+              ],
+              { duration: 200, easing: 'cubic-bezier(0.22, 1, 0.36, 1)', fill: 'none' }
+            );
+          } else {
+            pill.style.transform = 'translate3d(-50%, 0px, 0)';
+            pill.style.opacity = '1';
           }
-        }, { passive: true });
+          resumeStatusMicroPillTimer();
+        };
+
+        pill.addEventListener('pointerenter', (e) => {
+          if (e.pointerType === 'mouse' && islandIsVisible && !dragState) {
+            pauseStatusMicroPillTimer();
+          }
+        });
+        pill.addEventListener('pointerleave', (e) => {
+          if (e.pointerType === 'mouse' && islandIsVisible && !dragState) {
+            resumeStatusMicroPillTimer();
+          }
+        });
+
+        pill.addEventListener('pointerdown', (e) => {
+          if (!islandIsVisible || statusPillSwipeDismissing) return;
+          if (e.button !== undefined && e.button !== 0) return;
+          if (e.target && typeof e.target.closest === 'function' && e.target.closest('#statusMicroPillActionBtn')) {
+            return;
+          }
+          pauseStatusMicroPillTimer();
+          const now = performance.now();
+          dragState = {
+            pointerId: e.pointerId,
+            captured: false,
+            moved: false,
+            startX: e.clientX,
+            startY: e.clientY,
+            lastX: e.clientX,
+            lastY: e.clientY,
+            lastT: now,
+            dx: 0,
+            dy: 0,
+            vx: 0,
+            vy: 0
+          };
+        });
+
+        pill.addEventListener('pointermove', (e) => {
+          if (!dragState || e.pointerId !== dragState.pointerId) return;
+          const now = performance.now();
+          const dt = Math.max(8, now - dragState.lastT);
+          dragState.dx = e.clientX - dragState.startX;
+          dragState.dy = e.clientY - dragState.startY;
+          dragState.vx = (e.clientX - dragState.lastX) / dt;
+          dragState.vy = (e.clientY - dragState.lastY) / dt;
+          dragState.lastX = e.clientX;
+          dragState.lastY = e.clientY;
+          dragState.lastT = now;
+
+          const dist = Math.hypot(dragState.dx, dragState.dy);
+          if (!dragState.moved && dist > 4) {
+            dragState.moved = true;
+            pill.classList.add('is-swiping');
+            if (!dragState.captured && typeof pill.setPointerCapture === 'function') {
+              try {
+                pill.setPointerCapture(e.pointerId);
+                dragState.captured = true;
+              } catch (_) {}
+            }
+          }
+          if (dragState.moved) {
+            const visualDy = dragState.dy > 0 ? Math.min(18, dragState.dy * 0.25) : dragState.dy;
+            const fade = Math.max(0.32, 1 - Math.max(-dragState.dy / 72, Math.abs(dragState.dx) / 140));
+            pill.style.transform = `translate3d(calc(-50% + ${dragState.dx.toFixed(1)}px), ${visualDy.toFixed(1)}px, 0)`;
+            pill.style.opacity = fade.toFixed(3);
+          }
+        });
+
+        pill.addEventListener('pointerup', (e) => {
+          if (!dragState || e.pointerId !== dragState.pointerId) return;
+          const st = dragState;
+          const dist = Math.hypot(st.dx, st.dy);
+          const shouldDismiss = st.dy < -18 || Math.abs(st.dx) > 44 || st.vy < -0.35 || Math.abs(st.vx) > 0.42;
+          if (st.captured && typeof pill.releasePointerCapture === 'function') {
+            try { pill.releasePointerCapture(e.pointerId); } catch (_) {}
+          }
+          if (shouldDismiss) {
+            dragState = null;
+            triggerHaptic('selection');
+            const visualDy = st.dy > 0 ? Math.min(18, st.dy * 0.25) : st.dy;
+            dismissStatusMicroPill(false, { swiped: true, dx: st.dx, dy: visualDy, vx: st.vx, vy: st.vy });
+            return;
+          }
+          if (dist < 6 && !pill.classList.contains('has-action')) {
+            dragState = null;
+            pill.classList.remove('is-swiping');
+            triggerHaptic('selection');
+            dismissStatusMicroPill(false);
+            return;
+          }
+          resetSwipeDrag(true);
+        });
+
+        pill.addEventListener('pointercancel', (e) => {
+          if (!dragState || e.pointerId !== dragState.pointerId) return;
+          if (dragState.captured && typeof pill.releasePointerCapture === 'function') {
+            try { pill.releasePointerCapture(e.pointerId); } catch (_) {}
+          }
+          resetSwipeDrag(true);
+        });
       }
     }
 

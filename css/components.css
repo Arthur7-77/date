@@ -158,10 +158,53 @@ body.is-memory-mode .rb-ghost-icon-btn[aria-expanded="true"] {
 }
 
 /* 統一開關狀態語言：三段折射水晶琉璃膠囊 ＋ 內圈光澤掃描 ＋ 票數垂直滾輪（Odometer） */
-/* 解除 CSS :active 縮放：改由 pointerdown 輕壓接單段 WAAPI 釋放，避免手機端兩段回彈 */
-.rb-btn.rb-toggle-btn:active:not(:disabled) {
+/* 解除清單卡片 .rb-toggle-btn 舊 CSS :active 縮放（改由 WAAPI）；#menuVoteBtn 採清爽單段點按縮放；#menuCheckBtn 保留 WebGL2 Switch 透鏡溢出視野 */
+.rb-btn.rb-toggle-btn:not(#menuVoteBtn):not(#menuCheckBtn):active:not(:disabled) {
   transform: none !important;
   transition: none !important;
+}
+#menuVoteBtn.rb-btn:active:not(:disabled) {
+  transform: scale(0.975) !important;
+  transition: transform 90ms ease-out !important;
+}
+#menuCheckBtn {
+  overflow: visible !important;
+}
+#menuCheckBtn::before {
+  border-radius: inherit;
+}
+#menuCheckBtn.rb-btn:active:not(:disabled) {
+  transform: none !important;
+}
+#menuVoteBtn.is-partner-voted:not(.is-tinted-coral) {
+  border-color: rgba(244, 63, 94, 0.34) !important;
+  background:
+    radial-gradient(95% 85% at 15% 50%, rgba(244, 63, 94, 0.08) 0%, rgba(244, 63, 94, 0) 70%),
+    var(--lg-light-primary-bg) !important;
+}
+html[data-theme="dark"] #menuVoteBtn.is-partner-voted:not(.is-tinted-coral) {
+  border-color: rgba(251, 113, 133, 0.42) !important;
+  background:
+    radial-gradient(95% 85% at 15% 50%, rgba(251, 113, 133, 0.14) 0%, rgba(251, 113, 133, 0) 72%),
+    var(--lg-light-primary-bg) !important;
+}
+@keyframes rbMutualNudgePulse {
+  0%, 100% {
+    box-shadow: var(--lg-light-primary-shadow), 0 0 0 0 rgba(16, 185, 129, 0);
+  }
+  45% {
+    box-shadow: var(--lg-light-primary-shadow), 0 0 0 3px rgba(16, 185, 129, 0.44);
+  }
+}
+#menuCheckBtn.is-mutual-nudge {
+  border-color: rgba(16, 185, 129, 0.62) !important;
+  animation: rbMutualNudgePulse 900ms cubic-bezier(0.22, 1, 0.36, 1) 2;
+}
+@media (prefers-reduced-motion: reduce) {
+  #menuCheckBtn.is-mutual-nudge {
+    animation: none !important;
+    box-shadow: var(--lg-light-primary-shadow), 0 0 0 2px rgba(16, 185, 129, 0.56) !important;
+  }
 }
 
 .rb-toggle-btn {
@@ -1264,8 +1307,10 @@ body.is-sorting-spots #mobileSheetScrollBody {
   transition: none;
 }
 
-/* 詳情頁：鎖定單行 36px 不換行資訊與工具整合列（0/1/2 票切換下方按鈕 Y 座標 100% 鎖死零跳位） */
+/* 詳情頁：鎖定單行 36px 不換行資訊與工具整合列（z-index: 6 確保兩枚行內展開玻璃永遠自按鈕後方自然湧出） */
 .rb-detail-meta-toolbar {
+  position: relative;
+  z-index: 6;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -1482,7 +1527,14 @@ html[data-theme="dark"] .rb-detail-edit-btn[aria-expanded="true"] {
 }
 #statusMicroPill.is-visible {
   visibility: visible;
-  pointer-events: none !important;
+  pointer-events: auto !important;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  cursor: grab;
+}
+#statusMicroPill.is-visible.is-swiping {
+  cursor: grabbing;
 }
 .lg-island-icon {
   position: relative;
@@ -3156,7 +3208,16 @@ html.is-lg-scrubbing #spotModalScrollBody {
     opacity: 1 !important;
   }
 
-  /* 抽屜頂部固定吸頂結構（Zero-Reflow ＋ 輕量 Scroll Edge 羽化，無全幅 mask-image） */
+  /* 抽屜頂部固定吸頂結構（Zero-Reflow ＋ 與抽屜外殼同寬內縮之輕量 Scroll Edge 羽化） */
+  #spotListSection {
+    --sheet-inset-x: 10px;
+  }
+  #spotListSection[data-detent="half"] {
+    --sheet-inset-x: 6px;
+  }
+  #spotListSection[data-detent="full"] {
+    --sheet-inset-x: 0px;
+  }
   #mobileSheetStickyTop {
     position: relative;
     z-index: 20;
@@ -3169,8 +3230,8 @@ html.is-lg-scrubbing #spotModalScrollBody {
     content: '';
     display: block;
     position: absolute;
-    left: 0;
-    right: 0;
+    left: var(--sheet-inset-x, 0px);
+    right: var(--sheet-inset-x, 0px);
     top: 100%;
     height: 14px;
     pointer-events: none;
@@ -3189,7 +3250,9 @@ html.is-lg-scrubbing #spotModalScrollBody {
     user-select: none;
     flex-shrink: 0;
     min-height: 56px;
-    padding: 9px 20px 4px;
+    margin-left: var(--sheet-inset-x, 0px);
+    margin-right: var(--sheet-inset-x, 0px);
+    padding: 9px calc(20px - var(--sheet-inset-x, 0px)) 4px;
     background: transparent;
     border-radius: var(--radius-sheet) var(--radius-sheet) 0 0;
     border-bottom: 1px solid transparent;
@@ -3298,20 +3361,10 @@ html.is-lg-scrubbing #spotModalScrollBody {
       inset 0 1px 0 rgba(255, 255, 255, 0.22),
       0 4px 12px -2px rgba(2, 6, 23, 0.56);
   }
+  /* 停用舊版操作列後方漸層色帶（改由 #mobileSheetScrollBody 原生 mask-image 隔離，杜絕半開態溢出抽屜邊框） */
   #mobileSheetFloatHeader::before {
-    content: '';
-    position: absolute;
-    inset: 0;
-    z-index: -1;
-    pointer-events: none;
-    opacity: var(--float-back-op, 0);
-    background: linear-gradient(
-      180deg,
-      rgba(235, 241, 250, 0.78) 0%,
-      rgba(235, 241, 250, 0.52) 78%,
-      rgba(235, 241, 250, 0) 100%
-    );
-    will-change: opacity;
+    display: none !important;
+    content: none !important;
   }
 
   /* 固定高度操作鈕插槽（54px，四邊陰影由外層 padding: 8px 16px 8px 完整保護，零裁切） */
@@ -3693,7 +3746,7 @@ html.is-lg-scrubbing #spotModalScrollBody {
     display: flex;
     flex-direction: column;
     gap: 10px;
-    padding: 0 20px 8px;
+    padding: 4px 20px 8px;
   }
   #previewHeaderBlock {
     padding: 4px 20px 14px !important;
@@ -4665,55 +4718,54 @@ html.is-lg-scrubbing #spotModalScrollBody {
   }
 }
 
-/* === R4-DETAIL-TOGGLE-HIERARCHY === */
+/* === R4-DETAIL-TOGGLE-HIERARCHY (WebGL2 GlassSwitch size="sm" 50.23×22px + 純 CSS 降級備援) === */
 .rb-route-switch-track {
   position: relative;
-  width: 28px;
-  height: 16px;
-  border-radius: 999px;
-  background: rgba(15, 23, 42, 0.14);
+  width: 50.233px;
+  height: 22px;
+  border-radius: 9999px;
+  background: #c6c5c9;
+  --glass-surface: #f4f8fe;
   flex-shrink: 0;
-  transition: background-color 220ms var(--ease-ios-fluid);
+  overflow: visible;
+  touch-action: none;
+  transition: background-color 180ms var(--ease-out);
+}
+html[data-theme="dark"] .rb-route-switch-track {
+  background: #34353b;
+  --glass-surface: #131c2e;
+}
+body.is-memory-mode .rb-route-switch-track {
+  --glass-surface: #fbf7f0;
+}
+html[data-theme="dark"] body.is-memory-mode .rb-route-switch-track {
+  --glass-surface: #221910;
+}
+.rb-route-switch-track.is-glass-switch-ready {
+  background: transparent !important;
 }
 .rb-route-switch-knob {
   position: absolute;
-  top: 2px;
-  left: 2px;
-  width: 12px;
-  height: 12px;
-  border-radius: 999px;
-  background: rgba(255, 255, 255, 0.96);
+  top: 1.65px;
+  left: 1.65px;
+  width: 29.7px;
+  height: 18.7px;
+  border-radius: 9999px;
+  background: linear-gradient(180deg, #ffffff 0%, #e9ebef 100%);
   border: none;
   box-shadow: 0 1px 3px rgba(15, 23, 42, 0.22);
   transform: translate3d(0, 0, 0) scale(1);
-  transition: transform 220ms var(--ease-snappy), background-color 140ms ease;
+  transition: transform 200ms var(--ease-ios-fluid), opacity 120ms ease;
 }
-.rb-route-switch-knob::after {
-  content: '';
-  position: absolute;
-  inset: -1px;
-  border-radius: inherit;
-  border: 1px solid rgba(255, 255, 255, 0.92);
-  box-shadow: inset 0 1px 1px rgba(255, 255, 255, 0.96), 0 4px 10px rgba(15, 23, 42, 0.16);
+.rb-route-switch-track.is-glass-switch-ready .rb-route-switch-knob {
   opacity: 0;
   pointer-events: none;
-  transition: opacity 120ms ease;
 }
-.rb-route-switch-knob.is-liquefying {
-  background: rgba(255, 255, 255, 0.14);
-  transform: translate3d(0, 0, 0) scale(1.38);
-}
-.rb-route-switch-knob.is-liquefying::after {
-  opacity: 1;
-}
-#menuCheckBtn[aria-pressed="true"] .rb-route-switch-track {
-  background: var(--lg-emerald);
+#menuCheckBtn[aria-pressed="true"] .rb-route-switch-track:not(.is-glass-switch-ready) {
+  background: #10B981;
 }
 #menuCheckBtn[aria-pressed="true"] .rb-route-switch-knob {
-  transform: translate3d(12px, 0, 0) scale(1);
-}
-#menuCheckBtn[aria-pressed="true"] .rb-route-switch-knob.is-liquefying {
-  transform: translate3d(12px, 0, 0) scale(1.38);
+  transform: translate3d(17.2px, 0, 0) scale(1);
 }
 
 /* === R5-INSET-GROUPED-POPOVER === */
@@ -4869,16 +4921,6 @@ body.is-memory-mode #headerPopoverPortal .rb-header-popover {
   #mobileSheetScrollBody,
   .sheet-scroll-viewport {
     padding-bottom: calc(var(--sheet-scroll-pad, 0px) + 28px + env(safe-area-inset-bottom, 0px));
-  }
-  /* 強化未摺疊時操作群組後方保護漸層，消除「清單｜詳情」背後透出捲動文字鬼影 */
-  #mobileSheetFloatHeader::before {
-    inset: 0 0 -14px 0;
-    background: linear-gradient(
-      180deg,
-      rgba(229, 235, 243, 0.98) 0%,
-      rgba(229, 235, 243, 0.96) 86%,
-      rgba(229, 235, 243, 0) 100%
-    );
   }
 }
 
@@ -5197,6 +5239,23 @@ body.is-sorting-spots #mobileSheetTuckedRim {
   #spotListSection[data-detent="peek"] .sheet-scroll-viewport {
     --sheet-scroll-pad: 0px !important;
   }
+  /* 未摺疊態：於浮動操作列（--action-bar-h）下緣 14px 柔和羽化消隱，徹底隔絕按鈕與分頁列背後之捲動鬼影，並保留完整清透液態玻璃 */
+  #mobileSheetSurface:not(.is-actions-tucked) #mobileSheetScrollBody {
+    -webkit-mask-image: linear-gradient(
+      to bottom,
+      transparent 0px,
+      transparent calc(var(--action-bar-h, 110px) - 12px),
+      #000 calc(var(--action-bar-h, 110px) + 2px),
+      #000 100%
+    );
+    mask-image: linear-gradient(
+      to bottom,
+      transparent 0px,
+      transparent calc(var(--action-bar-h, 110px) - 12px),
+      #000 calc(var(--action-bar-h, 110px) + 2px),
+      #000 100%
+    );
+  }
   #mobileSheetSurface.is-actions-tucked #mobileSheetScrollBody {
     -webkit-mask-image: linear-gradient(to bottom, transparent 0px, #000 10px, #000 100%);
     mask-image: linear-gradient(to bottom, transparent 0px, #000 10px, #000 100%);
@@ -5441,14 +5500,6 @@ body.is-memory-mode #mobileSheetHandle {
 }
 body.is-memory-mode #mobileSheetHandle.has-scrolled {
   background: linear-gradient(180deg, rgba(255, 251, 244, 0.26) 0%, rgba(255, 251, 244, 0) 100%) !important;
-}
-body.is-memory-mode #mobileSheetFloatHeader::before {
-  background: linear-gradient(
-    180deg,
-    rgba(251, 247, 240, 0.98) 0%,
-    rgba(251, 247, 240, 0.96) 86%,
-    rgba(251, 247, 240, 0) 100%
-  ) !important;
 }
 body.is-memory-mode #mobileExpandedSegmented .lg-dual-pill-trough,
 body.is-memory-mode .rb-segmented.rb-ios-track::before {
@@ -7143,13 +7194,18 @@ body.is-memory-mode #lgScrubPickerPopover #lgScrubHighlightPill.lg-scrub-pill {
   canvas.rb-glass-switch-canvas {
     display: none !important;
   }
-  .rb-push-switch-track.is-glass-switch-ready {
+  .rb-push-switch-track.is-glass-switch-ready,
+  .rb-route-switch-track.is-glass-switch-ready {
     background: #c6c5c9 !important;
   }
   #rolePushToggleBtn[aria-checked="true"] .rb-push-switch-track.is-glass-switch-ready {
     background: #3291FF !important;
   }
-  .rb-push-switch-track.is-glass-switch-ready .rb-push-switch-knob {
+  #menuCheckBtn[aria-pressed="true"] .rb-route-switch-track.is-glass-switch-ready {
+    background: #10B981 !important;
+  }
+  .rb-push-switch-track.is-glass-switch-ready .rb-push-switch-knob,
+  .rb-route-switch-track.is-glass-switch-ready .rb-route-switch-knob {
     opacity: 1 !important;
   }
   [data-glass-host][data-glass-moving] > [data-glass-highlight] {
@@ -7176,13 +7232,18 @@ body.is-memory-mode #lgScrubPickerPopover #lgScrubHighlightPill.lg-scrub-pill {
   canvas.rb-glass-switch-canvas {
     display: none !important;
   }
-  .rb-push-switch-track.is-glass-switch-ready {
+  .rb-push-switch-track.is-glass-switch-ready,
+  .rb-route-switch-track.is-glass-switch-ready {
     background: #c6c5c9 !important;
   }
   #rolePushToggleBtn[aria-checked="true"] .rb-push-switch-track.is-glass-switch-ready {
     background: #3291FF !important;
   }
-  .rb-push-switch-track.is-glass-switch-ready .rb-push-switch-knob {
+  #menuCheckBtn[aria-pressed="true"] .rb-route-switch-track.is-glass-switch-ready {
+    background: #10B981 !important;
+  }
+  .rb-push-switch-track.is-glass-switch-ready .rb-push-switch-knob,
+  .rb-route-switch-track.is-glass-switch-ready .rb-route-switch-knob {
     opacity: 1 !important;
   }
   #mobileExpandedSegmented #mobileExpandedTabIndicator > .rb-lens-glass::before,
@@ -7419,10 +7480,12 @@ body.is-memory-mode .rb-push-switch-track {
   canvas.rb-glass-switch-canvas {
     display: none !important;
   }
-  .rb-push-switch-track.is-glass-switch-ready {
+  .rb-push-switch-track.is-glass-switch-ready,
+  .rb-route-switch-track.is-glass-switch-ready {
     background: CanvasText !important;
   }
-  .rb-push-switch-track.is-glass-switch-ready .rb-push-switch-knob {
+  .rb-push-switch-track.is-glass-switch-ready .rb-push-switch-knob,
+  .rb-route-switch-track.is-glass-switch-ready .rb-route-switch-knob {
     opacity: 1 !important;
     background: Canvas !important;
   }
@@ -7632,21 +7695,11 @@ html[data-theme="dark"] body.is-memory-mode .rb-date-countdown-tag {
     background: linear-gradient(180deg, rgba(15, 23, 42, 0.42) 0%, rgba(15, 23, 42, 0) 100%) !important;
     border-bottom-color: rgba(255, 255, 255, 0.10);
   }
-  html[data-theme="dark"] #mobileSheetFloatHeader::before {
-    background: linear-gradient(
-      180deg,
-      rgba(14, 21, 36, 0.72) 0%,
-      rgba(14, 21, 36, 0.48) 78%,
-      rgba(14, 21, 36, 0) 100%
-    ) !important;
+  html[data-theme="dark"] #mobileSheetStickyTop::after {
+    background: linear-gradient(180deg, rgba(14, 21, 36, 0.62) 0%, rgba(14, 21, 36, 0) 100%) !important;
   }
-  html[data-theme="dark"] body.is-memory-mode #mobileSheetFloatHeader::before {
-    background: linear-gradient(
-      180deg,
-      rgba(26, 19, 13, 0.74) 0%,
-      rgba(26, 19, 13, 0.50) 78%,
-      rgba(26, 19, 13, 0) 100%
-    ) !important;
+  html[data-theme="dark"] body.is-memory-mode #mobileSheetStickyTop::after {
+    background: linear-gradient(180deg, rgba(26, 19, 13, 0.64) 0%, rgba(26, 19, 13, 0) 100%) !important;
   }
   html[data-theme="dark"] #mobileSheetActionRow #mobileOptimizeRouteBtn,
   html[data-theme="dark"] #spotListSection[data-detent="half"] #mobileSheetActionRow #mobileOptimizeRouteBtn,
@@ -8707,11 +8760,25 @@ html[data-theme="dark"] body.is-memory-mode .rb-detail-inline-glass {
 }
 .rb-detail-inline-drawer[data-lg-menu-state="opening"] .rb-detail-inline-glass,
 .rb-detail-inline-drawer[data-lg-menu-state="closing"] .rb-detail-inline-glass {
-  will-change: transform, opacity;
+  will-change: opacity;
 }
 .rb-detail-inline-drawer[data-lg-menu-state="opening"] .rb-detail-inline-content,
 .rb-detail-inline-drawer[data-lg-menu-state="closing"] .rb-detail-inline-content {
   will-change: opacity, clip-path, filter;
+}
+/* GlassDropdownMenu Stretch 項目階梯浮現與搶先退場（70ms） */
+.rb-detail-inline-drawer[data-lg-dropdown-stretch="1"] [data-glass-item] {
+  transition-property: background-color, border-color, color, box-shadow !important;
+}
+.rb-detail-inline-drawer[data-lg-dropdown-stretch="1"][data-lg-menu-state="opening"] [data-glass-item],
+.rb-detail-inline-drawer[data-lg-dropdown-stretch="1"][data-lg-menu-state="closing"] [data-glass-item] {
+  --glass-in: clamp(0, calc((var(--glass-items, 0) - var(--glass-i, 0) * var(--glass-gap, 0.06)) / var(--glass-fade, 0.22)), 1);
+  opacity: calc(var(--glass-out, 1) * var(--glass-in));
+  translate: 0 calc((1 - var(--glass-in)) * 6px);
+}
+.rb-detail-inline-drawer[data-lg-dropdown-stretch="1"][data-lg-menu-state="open"] [data-glass-item] {
+  opacity: 1;
+  translate: 0 0;
 }
 
 /* 一週營業時間液態玻璃卡內部結構（對齊詳情卡光學質感與焦散高亮列） */

@@ -57,7 +57,7 @@ const smoothstep = (t) => {
 
 // 水平切頁／垂直拖曳共用的排除目標（輪播區 ＋ 互動控制項 ＋ 頂部回地圖膠囊按鈕）
 const CAROUSEL_ZONE_SELECTOR = '.detail-carousel-stage, .detail-carousel-wrap, .detail-spot-rail';
-const INTERACTIVE_EXCLUDE_SELECTOR = '[data-drag-grip], .rb-drag-handle, #mobileSheetHandleHint, input, textarea, select, .rb-dropdown-panel.is-open';
+const INTERACTIVE_EXCLUDE_SELECTOR = '[data-drag-grip], .rb-drag-handle, #mobileSheetHandleHint, #menuCheckBtn, .rb-route-switch-track, input, textarea, select, .rb-dropdown-panel.is-open';
 
 function resolveTargetSheetDetent(currentY, vy, startDetent, metrics, startY) {
   const m = metrics;
@@ -944,20 +944,21 @@ export function createBottomSheetController(deps) {
     const backOn = st > 4;
     let nextTucked = null;
 
-    if (detent === 'peek' || st <= 12) {
+    if (detent === 'peek' || st <= 14) {
       if (actionsTucked) nextTucked = false;
       tuckDownAccum = 0;
       tuckUpAccum = 0;
     } else if (delta > 0) {
       tuckDownAccum += delta;
       tuckUpAccum = 0;
-      // 僅於 FULL 態捲動時自動收折操作列（HALF 態詳情自動對焦由 setActionsTucked 顯式控制，避免誤收）
-      if (detent === 'full' && !actionsTucked && st > 28 && tuckDownAccum >= 18) nextTucked = true;
+      // iOS 27 克制收折：半開與全開皆於向下瀏覽內容時順暢收折操作列，立即釋放 +110px 閱讀空間
+      if (detent !== 'peek' && !actionsTucked && st > 24 && tuckDownAccum >= 18) nextTucked = true;
     } else if (delta < 0) {
       tuckUpAccum += -delta;
       tuckDownAccum = 0;
-      // 僅在實際需要判斷是否觸底回彈時才讀取 scrollHeight，且置於任何 DOM 寫入之前避免強制重排
-      if (actionsTucked && tuckUpAccum >= 20) {
+      // 提高向上回呼門檻（半開需刻意上捲 >= 96px、全開 >= 56px），防止微調閱讀位置時誤召喚蓋住畫面
+      const upThreshold = detent === 'half' ? 96 : 56;
+      if (actionsTucked && tuckUpAccum >= upThreshold) {
         const maxScroll = n.scrollBody.scrollHeight - n.scrollBody.clientHeight;
         if (st < maxScroll - 12) nextTucked = false;
       }
@@ -1297,8 +1298,10 @@ export function createBottomSheetController(deps) {
     const prevDetent = detent;
     const detentChanged = prevDetent !== nextDetent;
     detent = nextDetent;
-    // 離開 FULL（回 HALF 或 PEEK）立即恢復操作列，避免半開態操作列與分頁列消失
-    if (nextDetent !== 'full') setActionsTucked(false);
+    const n = getNodes();
+    // 僅於回到 PEEK 或內容位於頂端時展開操作列；FULL → HALF 若已在中段瀏覽則維持收折，避免重新蓋住畫面
+    const curScrollTop = n.scrollBody ? Math.max(0, n.scrollBody.scrollTop) : 0;
+    if (nextDetent === 'peek' || curScrollTop <= 14) setActionsTucked(false);
     if (detentChanged && !opts.immediate) {
       triggerHaptic(nextDetent === 'full' ? 'medium' : 'soft', { syncGesture: Boolean(opts.fromUserGesture) });
     }
@@ -1308,7 +1311,6 @@ export function createBottomSheetController(deps) {
       return;
     }
 
-    const n = getNodes();
     const m = opts.metrics || getDetentMetrics();
     const targetY = getDetentY(nextDetent, m);
     syncDetailPortal();

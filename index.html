@@ -732,23 +732,23 @@
             <div id="detailActionMenuStage" class="rb-detail-inline-stage rb-detail-action-stage" role="menu" aria-label="站點操作選單">
               <div id="detailActionMenuGlass" class="rb-detail-inline-glass" aria-hidden="true"></div>
               <div id="detailActionMenuList" class="rb-detail-inline-content rb-spot-action-list">
-                <button type="button" role="menuitem" onclick="handleSpotActionMenuEdit()" class="rb-spot-action-item rb-btn">
+                <button type="button" role="menuitem" data-glass-item="" style="--glass-i: 0" onclick="handleSpotActionMenuEdit()" class="rb-spot-action-item rb-btn">
                   <svg class="w-3.5 h-3.5 shrink-0 text-[var(--ink-secondary)]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                     <path d="M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497z" />
                   </svg>
                   <span>編輯地點</span>
                 </button>
-                <span class="rb-spot-action-sep" aria-hidden="true"></span>
-                <button type="button" role="menuitem" onclick="handleSpotActionMenuRefresh()" class="rb-spot-action-item rb-btn">
+                <span class="rb-spot-action-sep" data-glass-item="" style="--glass-i: 0" aria-hidden="true"></span>
+                <button type="button" role="menuitem" data-glass-item="" style="--glass-i: 1" onclick="handleSpotActionMenuRefresh()" class="rb-spot-action-item rb-btn">
                   <svg class="w-3.5 h-3.5 shrink-0 text-[var(--ink-secondary)]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8" /><path d="M21 3v5h-5" /><path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16" /><path d="M8 16H3v5" /></svg>
                   <span>更新店家資訊</span>
                 </button>
-                <button type="button" role="menuitem" id="detailActionMenuAltMapBtn" onclick="handleSpotActionMenuAltMap()" class="rb-spot-action-item rb-btn hidden">
+                <button type="button" role="menuitem" data-glass-item="" style="--glass-i: 2" id="detailActionMenuAltMapBtn" onclick="handleSpotActionMenuAltMap()" class="rb-spot-action-item rb-btn hidden">
                   <svg class="w-3.5 h-3.5 shrink-0 text-[var(--ink-secondary)]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 17 17 7" /><path d="M7 7h10v10" /></svg>
                   <span id="detailActionMenuAltMapLabel">改用 Google 地圖開啟</span>
                 </button>
-                <span class="rb-spot-action-sep" aria-hidden="true"></span>
-                <button type="button" role="menuitem" onclick="handleSpotActionMenuDelete()" class="rb-spot-action-item is-danger rb-btn">
+                <span class="rb-spot-action-sep" data-glass-item="" style="--glass-i: 2" aria-hidden="true"></span>
+                <button type="button" role="menuitem" data-glass-item="" style="--glass-i: 3" onclick="handleSpotActionMenuDelete()" class="rb-spot-action-item is-danger rb-btn">
                   <svg class="w-3.5 h-3.5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                     <path d="M3 6h18" /><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6" /><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2" />
                   </svg>
@@ -778,7 +778,7 @@
                   </span>
                   <span id="menuVoteVotersInline" class="inline-flex items-center justify-end gap-1 min-w-[20px] shrink-0 text-[11.5px]"></span>
                 </button>
-                <button type="button" id="menuCheckBtn" onclick="toggleMenuSpotCheck()" aria-pressed="false" class="rb-btn rb-toggle-btn rb-toggle-off lg-btn-light-primary w-full min-w-0 h-11 px-3.5 rounded-[14px] text-xs font-semibold flex items-center justify-between gap-2 cursor-pointer whitespace-nowrap">
+                <button type="button" id="menuCheckBtn" onclick="toggleMenuSpotCheck()" aria-pressed="false" class="rb-btn rb-toggle-btn rb-toggle-off lg-btn-light-primary w-full min-w-0 h-11 px-3 rounded-[14px] text-xs font-semibold flex items-center justify-between gap-1.5 cursor-pointer whitespace-nowrap">
                   <span class="inline-flex items-center gap-1.5 min-w-0">
                     <span class="rb-toggle-icon-wrap hidden" data-ripple-tone="ok" aria-hidden="true">
                       <span class="rb-toggle-ripple" aria-hidden="true"></span>
@@ -787,7 +787,7 @@
                         <path id="menuCheckTick" d="m8.8 12.2 2.2 2.2 4.3-4.6" stroke="#FFFFFF" stroke-width="2.1" opacity="0" />
                       </svg>
                     </span>
-                    <span id="menuCheckLabel">加入路線</span>
+                    <span id="menuCheckLabel">排入路線</span>
                   </span>
                   <span class="rb-route-switch-track" aria-hidden="true"><span class="rb-route-switch-knob"></span></span>
                 </button>

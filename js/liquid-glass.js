@@ -1208,7 +1208,7 @@ function syncNeighborColorBleed() {
 
 function attachGelButtonPhysics() {
   if (typeof document === 'undefined') return;
-  const selector = '.lg-btn-gem, .lg-btn-dark, .lg-btn-light-primary, .lg-btn-light-subtle, #roleSwitcherPillBtn, #headerDateModule, #previewOpeningHours, #headerLogoBadge, .rb-map-circle-tool';
+  const selector = '.lg-btn-gem, .lg-btn-dark, .lg-btn-light-primary:not(#menuVoteBtn):not(#menuCheckBtn), .lg-btn-light-subtle, #roleSwitcherPillBtn, #headerDateModule, #previewOpeningHours, #headerLogoBadge, .rb-map-circle-tool';
   const gelStates = new WeakMap();
   const activeAnimSet = new Set();
   const supportsHover = Boolean(hoverMediaQuery?.matches);
@@ -2247,6 +2247,7 @@ function restoreGlassMenuTriggerStyles(st) {
   }
   if (st.originEl && st.originEl.isConnected) {
     st.originEl.style.opacity = '';
+    st.originEl.style.translate = '';
     st.originEl.style.scale = '';
     delete st.originEl.dataset.lgMenuTrigger;
   }
@@ -2254,14 +2255,27 @@ function restoreGlassMenuTriggerStyles(st) {
 
 function clearGlassMenuSurfaceStyles(st) {
   if (st.glassEl) {
+    st.glassEl.style.left = '';
+    st.glassEl.style.top = '';
+    st.glassEl.style.right = '';
+    st.glassEl.style.bottom = '';
+    st.glassEl.style.width = '';
+    st.glassEl.style.height = '';
     st.glassEl.style.transform = '';
     st.glassEl.style.borderRadius = '';
     st.glassEl.style.opacity = '';
   }
   if (st.listEl) {
+    st.listEl.style.transform = '';
     st.listEl.style.opacity = '';
     st.listEl.style.clipPath = '';
     st.listEl.style.filter = '';
+  }
+  if (st.popoverEl) {
+    st.popoverEl.style.removeProperty('--glass-items');
+    st.popoverEl.style.removeProperty('--glass-out');
+    st.popoverEl.style.removeProperty('--glass-gap');
+    st.popoverEl.style.removeProperty('--glass-fade');
   }
 }
 
@@ -2288,7 +2302,16 @@ function measureGlassMenuLayout(st) {
   if (originEl && originEl.isConnected) {
     const r = originEl.getBoundingClientRect();
     if (r.width > 0 && r.height > 0) {
-      st.a = { left: r.left, top: r.top, width: r.width, height: r.height };
+      const oW = originEl.offsetWidth || r.width;
+      const oH = originEl.offsetHeight || r.height;
+      const oCx = r.left + r.width / 2;
+      const oCy = r.top + r.height / 2;
+      st.a = {
+        left: oCx - oW / 2,
+        top: oCy - oH / 2,
+        width: oW,
+        height: oH
+      };
       return;
     }
   }
@@ -2300,8 +2323,27 @@ function measureGlassMenuLayout(st) {
   };
 }
 
+function computeStretchJoinMetrics(st, stageTopNow) {
+  const { a, c } = st;
+  const small = 1 - gsSmooth(2, 2.4, a.width / Math.max(a.height, 1));
+  const bClamp = gsClamp(st.bridge.x, 0, 1.1);
+  const yClamp = gsClamp(st.open.x, -0.04, 1.08);
+  const tClamp = gsClamp(yClamp, 0, 1);
+  const aBottom = a.top + a.height;
+  const near = gsLerp(aBottom - 6, stageTopNow - GLASS_SELECT_GOOEY.neckPull * bClamp, gsSmooth(0, GLASS_SELECT_NEAR_EDGE, tClamp));
+  const far = gsLerp(aBottom - 1, stageTopNow + c.height, yClamp);
+  const hold = bClamp * gsSmooth(0, 0.6, tClamp);
+  const bodyCy = a.top + a.height / 2 + GLASS_SELECT_GOOEY.triggerSag * hold;
+  const bodyHy = a.height / 2 + hold - 2 * st.recoil.x;
+  const k = Math.max(
+    gsLerp(GLASS_SELECT_GOOEY.neckSoftness, GLASS_SELECT_GOOEY.smallNeckSoftness, small) * bClamp * gsSmooth(0, 90, far - aBottom),
+    0.05
+  );
+  return k > 2 * Math.max(near - (bodyCy + bodyHy), 0);
+}
+
 function applyGlassMenuFrame(st) {
-  const { popoverEl, glassEl, listEl, isFramelessTrigger, a, c, baseRadius, mode, openMarginTop } = st;
+  const { popoverEl, glassEl, listEl, originEl, isFramelessTrigger, a, c, baseRadius, mode, opening, openMarginTop } = st;
   if (!glassEl || !listEl) return;
 
   const isInline = mode === 'inline';
@@ -2309,6 +2351,74 @@ function applyGlassMenuFrame(st) {
   const aCy = a.top + a.height / 2;
   const aHx = Math.max(a.width / 2, 1);
   const aHy = Math.max(a.height / 2, 1);
+
+  if (isInline && opening === 'stretch') {
+    const t = gsClamp(st.open.x, 0, 1);
+    const y = gsClamp(st.open.x, -0.04, 1.08);
+    const b = gsClamp(st.bridge.x, 0, 1.1);
+    const curMt = openMarginTop * t;
+    const stageTopNow = c.top - (openMarginTop - curMt);
+    const cBottomNow = stageTopNow + c.height;
+    const rc = Math.round(st.recoil.x * 128) / 128;
+    const hold = b * gsSmooth(0, 0.6, t);
+
+    if (originEl && originEl.isConnected) {
+      const swayY = GLASS_SELECT_GOOEY.triggerSag * hold - 6 * rc;
+      const swaySx = (1 + (3.2 * rc - 1.5 * hold) / Math.max(aHx, 1)) * st.swScale.x;
+      const swaySy = (1 + (hold - 2 * rc) / Math.max(aHy, 1)) * st.swScale.x;
+      originEl.style.translate = Math.abs(swayY) > 0.01 ? `0px ${swayY.toFixed(2)}px` : '';
+      originEl.style.scale =
+        Math.abs(swaySx - 1) > 1e-4 || Math.abs(swaySy - 1) > 1e-4
+          ? `${swaySx.toFixed(4)} ${swaySy.toFixed(4)}`
+          : '';
+    }
+
+    const jolt = 6 * rc * gsSmooth(0, 0.35, t);
+    const edge = a.top + a.height;
+    const near = gsLerp(edge - 6, stageTopNow - GLASS_SELECT_GOOEY.neckPull * b, gsSmooth(0, GLASS_SELECT_NEAR_EDGE, t)) + jolt;
+    const far = gsLerp(edge - 1, cBottomNow, y) + jolt * 0.5;
+    const curW = Math.max(2, gsLerp(a.width * 0.6, c.width, y) * (1 - 0.012 * rc));
+    const curH = Math.max(far - near, 1);
+    const curCx = gsLerp(aCx, c.left + c.width / 2, t);
+    const curR = Math.min(gsLerp(baseRadius, baseRadius * 1.8, b), curW / 2, curH / 2);
+
+    const targetDrawerH = Math.max(0, far - stageTopNow);
+    const drawerH = targetDrawerH * gsSmooth(0, 0.06, t);
+    popoverEl.style.height = `${drawerH.toFixed(2)}px`;
+    popoverEl.style.marginTop = `${curMt.toFixed(2)}px`;
+
+    // 採用真實無縮放盒尺寸定位：徹底消滅 135°/315° 鏡面亮邊與圓角在高寬比變化時的畸變擠壓
+    glassEl.style.transform = 'none';
+    glassEl.style.right = 'auto';
+    glassEl.style.bottom = 'auto';
+    glassEl.style.left = `${(curCx - curW / 2 - c.left).toFixed(2)}px`;
+    glassEl.style.top = `${(near - stageTopNow).toFixed(2)}px`;
+    glassEl.style.width = `${curW.toFixed(2)}px`;
+    glassEl.style.height = `${curH.toFixed(2)}px`;
+    glassEl.style.borderRadius = `${curR.toFixed(2)}px`;
+    glassEl.style.opacity = gsSmooth(0, 0.05, t).toFixed(3);
+
+    const rideY = 0.75 * 6 * rc * gsSmooth(0, 0.35, t);
+    const inTop = Math.max(0, near - stageTopNow);
+    const inRight = Math.max(0, (c.left + c.width) - (curCx + curW / 2));
+    const inBottom = Math.max(0, cBottomNow - far);
+    const inLeft = Math.max(0, (curCx - curW / 2) - c.left);
+    const needClip = st.out > 0.001 && (inTop > 0.5 || inRight > 0.5 || inBottom > 0.5 || inLeft > 0.5);
+
+    listEl.style.transform = Math.abs(rideY) > 0.02 ? `translate3d(0, ${rideY.toFixed(2)}px, 0)` : '';
+    listEl.style.opacity = st.out.toFixed(3);
+    listEl.style.clipPath = needClip
+      ? `inset(${inTop.toFixed(1)}px ${inRight.toFixed(1)}px ${inBottom.toFixed(1)}px ${inLeft.toFixed(1)}px round ${curR.toFixed(1)}px)`
+      : '';
+    listEl.style.filter = '';
+
+    popoverEl.style.setProperty('--glass-items', st.reveal.toFixed(3));
+    popoverEl.style.setProperty('--glass-out', st.out.toFixed(3));
+    popoverEl.style.setProperty('--glass-gap', String(GLASS_SELECT_GOOEY.itemsGap));
+    popoverEl.style.setProperty('--glass-fade', String(GLASS_SELECT_GOOEY.itemsFade));
+    return;
+  }
+
   const cCx = c.left + c.width / 2;
   const cHx = Math.max(c.width / 2, 1);
   const cHy = Math.max(c.height / 2, 1);
@@ -2340,29 +2450,41 @@ function applyGlassMenuFrame(st) {
   const cx = gsLerp(aCx, cCx, px);
   const cy = gsLerp(aCy, cCy, py);
 
-  const sx = Math.max(hx / cHx, 0.04);
-  const sy = Math.max(hy / cHy, 0.04);
-  const tx = cx - cCx;
-  const ty = cy - cCy;
+  const half = Math.min(hx, hy);
+  const far = pClamped;
+  const own = gsLerp(Math.min(aHx, aHy), Math.min(baseRadius, half), far);
+  const roundR = Math.min(half, Math.max(own, 2 * GLASS_MENU_GROW.round * half));
+  const r = Math.min(half, gsLerp(own, roundR, 1 - gsSmooth(GLASS_MENU_GROW.roundFrom, GLASS_MENU_GROW.roundUntil, far)));
 
   if (isInline) {
     const targetDrawerH = Math.max(0, (cy + hy) - stageTopNow);
     const drawerH = targetDrawerH * gsSmooth(0, 0.06, pClamped);
     popoverEl.style.height = `${drawerH.toFixed(2)}px`;
     popoverEl.style.marginTop = `${curMt.toFixed(2)}px`;
+
+    // GlassMenu Grow 行內抽屜同步改採無縮放真實盒尺寸：邊框亮環與圓角於任意高度全程 1:1 銳利不變形
+    const boxW = Math.max(2, hx * 2);
+    const boxH = Math.max(2, hy * 2);
+    glassEl.style.transform = 'none';
+    glassEl.style.right = 'auto';
+    glassEl.style.bottom = 'auto';
+    glassEl.style.left = `${(cx - hx - c.left).toFixed(2)}px`;
+    glassEl.style.top = `${(cy - hy - stageTopNow).toFixed(2)}px`;
+    glassEl.style.width = `${boxW.toFixed(2)}px`;
+    glassEl.style.height = `${boxH.toFixed(2)}px`;
+    glassEl.style.borderRadius = `${r.toFixed(2)}px`;
+    glassEl.style.opacity = gsSmooth(0, 0.04, far).toFixed(3);
+  } else {
+    const sx = Math.max(hx / cHx, 0.04);
+    const sy = Math.max(hy / cHy, 0.04);
+    const tx = cx - cCx;
+    const ty = cy - cCy;
+    const rx = r / sx;
+    const ry = r / sy;
+    glassEl.style.transform = `translate3d(${tx.toFixed(2)}px, ${ty.toFixed(2)}px, 0) scale(${sx.toFixed(4)}, ${sy.toFixed(4)})`;
+    glassEl.style.borderRadius = `${rx.toFixed(2)}px / ${ry.toFixed(2)}px`;
+    glassEl.style.opacity = (isFramelessTrigger ? gsSmooth(0, 0.08, far) : gsSmooth(0, 0.04, far)).toFixed(3);
   }
-
-  const half = Math.min(hx, hy);
-  const far = pClamped;
-  const own = gsLerp(Math.min(aHx, aHy), Math.min(baseRadius, half), far);
-  const roundR = Math.min(half, Math.max(own, 2 * GLASS_MENU_GROW.round * half));
-  const r = Math.min(half, gsLerp(own, roundR, 1 - gsSmooth(GLASS_MENU_GROW.roundFrom, GLASS_MENU_GROW.roundUntil, far)));
-  const rx = r / sx;
-  const ry = r / sy;
-
-  glassEl.style.transform = `translate3d(${tx.toFixed(2)}px, ${ty.toFixed(2)}px, 0) scale(${sx.toFixed(4)}, ${sy.toFixed(4)})`;
-  glassEl.style.borderRadius = `${rx.toFixed(2)}px / ${ry.toFixed(2)}px`;
-  glassEl.style.opacity = (isFramelessTrigger ? gsSmooth(0, 0.08, far) : gsSmooth(0, 0.04, far)).toFixed(3);
 
   const inTop = Math.max(0, (cy - hy) - stageTopNow);
   const inRight = Math.max(0, (c.left + c.width) - (cx + hx));
@@ -2383,13 +2505,22 @@ function finalizeGlassMenuOpen(st) {
   clearGlassMenuSurfaceStyles(st);
   st.open.x = 1;
   st.open.v = 0;
+  st.bridge.x = 0;
+  st.bridge.v = 0;
+  st.recoil.x = 0;
+  st.recoil.v = 0;
   st.out = 1;
+  st.reveal = (st.maxIndex + 1) * GLASS_SELECT_GOOEY.itemsGap + GLASS_SELECT_GOOEY.itemsFade + 0.05;
   st.settleTimer = 0;
   if (st.mode === 'inline') {
     st.popoverEl.style.height = 'auto';
     st.popoverEl.style.marginTop = `${st.openMarginTop}px`;
   } else {
     refreshShellGlass(st.glassEl);
+  }
+  if (st.originEl && st.originEl.isConnected && st.opening === 'stretch') {
+    st.originEl.style.translate = '';
+    st.originEl.style.scale = '';
   }
   st.popoverEl.dataset.lgMenuState = 'open';
   st.active = false;
@@ -2404,7 +2535,18 @@ function finalizeGlassMenuClose(st, opts = {}) {
   clearGlassMenuSurfaceStyles(st);
   st.open.x = 0;
   st.open.v = 0;
+  st.bridge.x = 0;
+  st.bridge.v = 0;
+  st.recoil.x = 0;
+  st.recoil.v = 0;
   st.out = 0;
+  st.reveal = 0;
+  st.rec = [];
+  st.recT = 0;
+  st.rewind = null;
+  st.pushed = false;
+  st.snapped = false;
+  st.wasJoined = false;
   if (st.mode === 'inline') {
     st.popoverEl.style.height = '0px';
     st.popoverEl.style.marginTop = '0px';
@@ -2418,6 +2560,7 @@ function finalizeGlassMenuClose(st, opts = {}) {
   }
   if (st.originEl && st.originEl.isConnected) {
     st.originEl.style.opacity = '';
+    st.originEl.style.translate = '';
   }
   if (!opts.keepGreeting) {
     restoreGlassMenuTriggerStyles(st);
@@ -2430,6 +2573,142 @@ function finalizeGlassMenuClose(st, opts = {}) {
     const fn = st.onClosed;
     st.onClosed = null;
     fn();
+  }
+}
+
+function stepStretchMenuFrame(st, dt) {
+  const { c, openMarginTop } = st;
+  const maxReveal = (st.maxIndex + 1) * GLASS_SELECT_GOOEY.itemsGap + GLASS_SELECT_GOOEY.itemsFade + 0.05;
+  const weight = Math.max(GLASS_SELECT_GOOEY.weight, 0.1);
+  const kick = GLASS_SELECT_GOOEY.kick / weight;
+  const small = 1 - gsSmooth(2, 2.4, st.a.width / Math.max(st.a.height, 1));
+  const dtEff = dt * (st.goal === 1 ? GLASS_SELECT_QUICK.open : GLASS_SELECT_QUICK.close);
+
+  if (st.goal === 1 && st.rewind === null) {
+    const subSteps = Math.max(1, Math.min(8, Math.ceil(dtEff / 0.012)));
+    const subDt = dtEff / subSteps;
+    let m1 = false;
+    let m2 = false;
+    let m3 = false;
+    let m4 = false;
+    for (let si = 0; si < subSteps; si++) {
+      const stageTopSub = c.top - openMarginTop * (1 - gsClamp(st.open.x, 0, 1));
+      const aBottom = st.a.top + st.a.height;
+      const bSub = gsClamp(st.bridge.x, 0, 1.1);
+      const ySub = gsClamp(st.open.x, -0.04, 1.08);
+      const tSub = gsClamp(ySub, 0, 1);
+      const nearSub = gsLerp(aBottom - 6, stageTopSub - GLASS_SELECT_GOOEY.neckPull * bSub, gsSmooth(0, GLASS_SELECT_NEAR_EDGE, tSub));
+      const farSub = gsLerp(aBottom - 1, stageTopSub + c.height, ySub);
+      const holdSub = bSub * gsSmooth(0, 0.6, tSub);
+      const bodyCySub = st.a.top + st.a.height / 2 + GLASS_SELECT_GOOEY.triggerSag * holdSub;
+      const bodyHySub = st.a.height / 2 + holdSub - 2 * st.recoil.x;
+      const kSub = Math.max(
+        gsLerp(GLASS_SELECT_GOOEY.neckSoftness, GLASS_SELECT_GOOEY.smallNeckSoftness, small) * bSub * gsSmooth(0, 90, farSub - aBottom),
+        0.05
+      );
+      const joinedSub = kSub > 2 * Math.max(nearSub - (bodyCySub + bodyHySub), 0);
+
+      m1 = stepSpring(st.open, 1, { omega: GLASS_SELECT_GOOEY.openSpeed, zeta: GLASS_SELECT_GOOEY.openDamping }, subDt);
+      if (m1 && Math.abs(st.open.x - 1) < 0.003 && Math.abs(st.open.v) < 0.02) {
+        st.open.x = 1;
+        st.open.v = 0;
+        m1 = false;
+      }
+      const attached = st.open.x < GLASS_SELECT_GOOEY.detachAt;
+      m2 = stepSpring(
+        st.bridge,
+        attached ? 1 : 0,
+        attached ? GLASS_SELECT_ATTACH : st.snapped ? GLASS_SELECT_LET_GO : { omega: GLASS_SELECT_GOOEY.snapSpeed, zeta: 1 },
+        subDt
+      );
+      if (!attached && m2 && Math.abs(st.bridge.x) < 0.012 && Math.abs(st.bridge.v) < 0.05) {
+        st.bridge.x = 0;
+        st.bridge.v = 0;
+        m2 = false;
+      }
+
+      if (!st.pushed && st.open.x > 0.02) {
+        st.pushed = true;
+        st.recoil.v += kick * 0.5;
+      }
+      if (st.wasJoined && !joinedSub && !st.snapped) {
+        st.snapped = true;
+        st.recoil.v += kick;
+      }
+      st.wasJoined = joinedSub;
+
+      m3 = stepSpring(
+        st.recoil,
+        0,
+        { omega: GLASS_SELECT_GOOEY.recoilSpeed / Math.sqrt(weight), zeta: Math.min(GLASS_SELECT_GOOEY.recoilDamping, 0.999) },
+        subDt
+      );
+      if (m3 && Math.abs(st.recoil.x) < 0.02 && Math.abs(st.recoil.v) < 0.05) {
+        st.recoil.x = st.recoil.v = 0;
+        m3 = false;
+      }
+
+      st.out = 1;
+      m4 = false;
+      if (st.open.x > GLASS_SELECT_GOOEY.itemsAt && st.reveal < maxReveal) {
+        st.reveal = Math.min(st.reveal + subDt, maxReveal);
+        m4 = st.reveal < maxReveal;
+      }
+    }
+
+    const panelMoving = m1 || m2 || m4;
+    if (panelMoving && st.rec.length < 1500) {
+      st.recT += dtEff;
+      st.rec.push({
+        t: st.recT,
+        open: st.open.x,
+        bridge: st.bridge.x,
+        rc: st.recoil.x,
+        reveal: st.reveal,
+        snapped: st.snapped
+      });
+    }
+    applyGlassMenuFrame(st);
+    if (!panelMoving && !m3) {
+      finalizeGlassMenuOpen(st);
+      activeGlassMenuPopovers.delete(st.popoverEl);
+    } else if (!panelMoving && st.popoverEl.dataset.lgMenuState === 'opening') {
+      st.popoverEl.dataset.lgMenuState = 'open';
+    }
+    return;
+  }
+
+  if (st.goal === 0 && st.rewind !== null) {
+    st.rewind -= dtEff * (GLASS_SELECT_GOOEY.closeSpeed / GLASS_SELECT_GOOEY.openSpeed);
+    st.out = Math.max(0, st.out - dtEff / GLASS_SELECT_LIST_OUT);
+
+    if (st.rewind <= 0) {
+      finalizeGlassMenuClose(st, { keepGreeting: true });
+      if (st.originEl && st.originEl.isConnected) {
+        st.settleTimer = GLASS_MENU_GROW.settleSec;
+        st.swScale.x = 1;
+        st.swScale.v = 0.6;
+      } else {
+        restoreGlassMenuTriggerStyles(st);
+        st.active = false;
+        activeGlassMenuPopovers.delete(st.popoverEl);
+      }
+      return;
+    }
+
+    let j = st.rec.length - 2;
+    while (j > 0 && st.rec[j].t > st.rewind) j--;
+    const f0 = st.rec[j];
+    const f1 = st.rec[j + 1] || f0;
+    const u = gsClamp((st.rewind - f0.t) / Math.max(f1.t - f0.t, 1e-4), 0, 1);
+    st.open.x = gsLerp(f0.open, f1.open, u);
+    st.bridge.x = gsLerp(f0.bridge, f1.bridge, u);
+    st.recoil.x = gsLerp(f0.rc, f1.rc, u);
+    st.reveal = gsLerp(f0.reveal, f1.reveal, u);
+    st.snapped = f0.snapped;
+    const stageTopNow = c.top - openMarginTop * (1 - gsClamp(st.open.x, 0, 1));
+    st.wasJoined = computeStretchJoinMetrics(st, stageTopNow);
+    applyGlassMenuFrame(st);
   }
 }
 
@@ -2493,6 +2772,11 @@ function startGlassMenuLoop() {
         return;
       }
 
+      if (st.opening === 'stretch') {
+        stepStretchMenuFrame(st, dt);
+        return;
+      }
+
       const spring = st.goal === 1
         ? { omega: (2 * Math.PI) / GLASS_MENU_GROW.openPeriod, zeta: 1 - GLASS_MENU_GROW.openBounce }
         : { omega: (2 * Math.PI) / GLASS_MENU_GROW.closePeriod, zeta: 1 - GLASS_MENU_GROW.closeBounce };
@@ -2541,10 +2825,12 @@ export function openGlassMenu(popoverEl, opts = {}) {
   if (!popoverEl) return;
   const {
     mode = 'popover',
+    opening = 'grow',
     stageEl = null,
     glassEl = document.getElementById('spotActionMenuGlass'),
     listEl = document.getElementById('spotActionMenuList'),
     originEl = null,
+    items = [],
     baseRadius = 16,
     openMarginTop = 8,
     isFramelessTrigger = false,
@@ -2559,6 +2845,7 @@ export function openGlassMenu(popoverEl, opts = {}) {
     st = {
       popoverEl,
       mode,
+      opening,
       stageEl,
       glassEl,
       listEl,
@@ -2568,6 +2855,16 @@ export function openGlassMenu(popoverEl, opts = {}) {
       baseRadius,
       openMarginTop,
       open: { x: 0, v: 0 },
+      bridge: { x: 0, v: 0 },
+      recoil: { x: 0, v: 0 },
+      reveal: 0,
+      maxIndex: 0,
+      rec: [],
+      recT: 0,
+      rewind: null,
+      pushed: false,
+      snapped: false,
+      wasJoined: false,
       out: 0,
       goal: 0,
       active: false,
@@ -2584,6 +2881,7 @@ export function openGlassMenu(popoverEl, opts = {}) {
       restoreGlassMenuTriggerStyles(st);
     }
     st.mode = mode;
+    st.opening = opening;
     st.stageEl = stageEl;
     st.glassEl = glassEl;
     st.listEl = listEl;
@@ -2596,12 +2894,34 @@ export function openGlassMenu(popoverEl, opts = {}) {
     if (onClosed) st.onClosed = onClosed;
   }
 
-  const sameTriggerReversing = st.goal === 0 && st.open.x > 0.004 && st.originEl === originEl;
+  let stretchMaxIndex = 0;
+  if (opening === 'stretch') {
+    popoverEl.dataset.lgDropdownStretch = '1';
+    const rawItems = Array.isArray(items) && items.length > 0
+      ? items
+      : Array.from(listEl.children).filter((el) => !el.classList.contains('hidden'));
+    rawItems.forEach((raw, idx) => {
+      const el = raw && raw.el ? raw.el : raw;
+      if (!el || !el.style) return;
+      const itemIdx = raw && typeof raw.index === 'number' ? raw.index : idx;
+      el.dataset.glassItem = '1';
+      el.style.setProperty('--glass-i', String(itemIdx));
+      if (itemIdx > stretchMaxIndex) stretchMaxIndex = itemIdx;
+    });
+  } else {
+    delete popoverEl.dataset.lgDropdownStretch;
+  }
+  st.maxIndex = stretchMaxIndex;
+
+  const sameTriggerReversing = opening === 'stretch'
+    ? (st.goal === 0 && st.rewind !== null && st.open.x > 0.004 && st.originEl === originEl)
+    : (st.goal === 0 && st.open.x > 0.004 && st.originEl === originEl);
   st.settleTimer = 0;
   st.swScale.x = 1;
   st.swScale.v = 0;
   if (originEl && originEl.isConnected) {
     originEl.dataset.lgMenuTrigger = '1';
+    originEl.style.translate = '';
     originEl.style.scale = '';
   }
 
@@ -2614,10 +2934,31 @@ export function openGlassMenu(popoverEl, opts = {}) {
     return;
   }
 
-  if (!sameTriggerReversing) {
+  if (sameTriggerReversing) {
+    if (opening === 'stretch') {
+      const at = st.rewind;
+      st.rec = st.rec.filter((f) => f.t <= at);
+      st.recT = at;
+      st.rewind = null;
+      st.open.v = st.bridge.v = st.recoil.v = 0;
+      st.pushed = st.open.x > 0.02;
+      st.out = 1;
+    }
+  } else {
     st.open.x = 0;
     st.open.v = 0;
-    st.out = 0;
+    st.bridge.x = 0;
+    st.bridge.v = 0;
+    st.recoil.x = 0;
+    st.recoil.v = 0;
+    st.reveal = 0;
+    st.out = opening === 'stretch' ? 1 : 0;
+    st.rec = [{ t: 0, open: 0, bridge: 0, rc: 0, reveal: 0, snapped: false }];
+    st.recT = 0;
+    st.rewind = null;
+    st.pushed = false;
+    st.snapped = false;
+    st.wasJoined = false;
   }
   st.goal = 1;
   st.active = true;
@@ -2657,6 +2998,28 @@ export function closeGlassMenu(popoverEl, opts = {}) {
   }
 
   measureGlassMenuLayout(st);
+  if (st.opening === 'stretch') {
+    if (!st.active && st.rec.length <= 1) {
+      st.rec = buildSyntheticGooeyTape(st.maxIndex);
+      st.recT = st.rec[st.rec.length - 1].t;
+    } else if (st.goal === 1 && st.rec.length <= 1) {
+      st.rec.push({
+        t: 0.016,
+        open: Math.max(st.open.x, 0.05),
+        bridge: st.bridge.x,
+        rc: st.recoil.x,
+        reveal: st.reveal,
+        snapped: st.snapped
+      });
+    }
+    if (st.rewind === null && st.rec.length > 1) {
+      const shown = (st.maxIndex + 1) * GLASS_SELECT_GOOEY.itemsGap + GLASS_SELECT_GOOEY.itemsFade;
+      let i = st.rec.length - 1;
+      const isRested = (f) => f.open >= 0.995 && f.bridge <= 0.02 && f.reveal >= shown;
+      while (i > 0 && isRested(st.rec[i])) i--;
+      st.rewind = st.rec[Math.min(i + 1, st.rec.length - 1)].t;
+    }
+  }
   st.goal = 0;
   st.active = true;
   popoverEl.dataset.lgMenuState = 'closing';
@@ -2720,12 +3083,22 @@ export function initLiquidGlassEngine() {
     document.getElementById('mobileTabIndicator')
   );
 
-  attachSwitchLiquefy(
-    document.getElementById('menuCheckBtn'),
-    '.rb-route-switch-track',
-    '.rb-route-switch-knob',
-    (btn) => btn.getAttribute('aria-pressed') === 'true'
-  );
+  const routeCheckBtn = document.getElementById('menuCheckBtn');
+  if (routeCheckBtn) {
+    const routeSwitchCtrl = attachGlassSwitch(routeCheckBtn, {
+      trackSelector: '.rb-route-switch-track',
+      size: 'sm',
+      color: () => (document.body.classList.contains('is-memory-mode') ? '#C47F35' : '#10B981'),
+      readChecked: (el) => el.getAttribute('aria-pressed') === 'true',
+      isReadOnly: () => document.body.classList.contains('is-memory-mode'),
+      onToggle: () => {
+        if (typeof window.toggleMenuSpotCheck === 'function') {
+          window.toggleMenuSpotCheck();
+        }
+      }
+    });
+    if (routeSwitchCtrl) glassSwitchControllers.set(routeCheckBtn, routeSwitchCtrl);
+  }
   const rolePushBtn = document.getElementById('rolePushToggleBtn');
   if (rolePushBtn) {
     const switchCtrl = attachGlassSwitch(rolePushBtn, {

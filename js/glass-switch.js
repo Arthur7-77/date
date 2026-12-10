@@ -55,7 +55,8 @@ export function attachGlassSwitch(buttonEl, options = {}) {
   const lensScale = typeof options.lensScale === 'number' ? options.lensScale : DEFAULT_OPT.lensScale;
   const refraction = typeof options.refraction === 'number' ? options.refraction : DEFAULT_OPT.refraction;
   const knobBounce = typeof options.knobBounce === 'number' ? options.knobBounce : DEFAULT_OPT.knobBounce;
-  const accentColor = options.color || '';
+  const accentColorOption = options.color || '';
+  const isReadOnlyFn = typeof options.isReadOnly === 'function' ? options.isReadOnly : null;
 
   const readChecked = typeof options.readChecked === 'function'
     ? () => Boolean(options.readChecked(buttonEl))
@@ -118,6 +119,7 @@ export function attachGlassSwitch(buttonEl, options = {}) {
       return a || b;
     },
     draw(bg, _fg, tokens) {
+      const resolvedAccent = (typeof accentColorOption === 'function' ? accentColorOption() : accentColorOption) || tokens.accent;
       drawTrack(bg, {
         x: MARGIN.x * unit,
         y: (MARGIN.top + TRACK.h / 2) * unit,
@@ -125,7 +127,7 @@ export function attachGlassSwitch(buttonEl, options = {}) {
         height: h,
         fillEnd: (MARGIN.x + TRACK.w) * unit,
         track: tokens.track,
-        accent: accentColor || tokens.accent,
+        accent: resolvedAccent,
         fillOpacity: saturate(sim.pos.x)
       });
       const k = (KNOB.h * lensScale) / 120;
@@ -204,7 +206,7 @@ export function attachGlassSwitch(buttonEl, options = {}) {
   const localX = (e) => e.clientX - trackEl.getBoundingClientRect().left;
 
   const onPointerDown = (e) => {
-    if (disposed || solidMode || buttonEl.disabled || e.button !== 0 || drag) return;
+    if (disposed || solidMode || buttonEl.disabled || (isReadOnlyFn && isReadOnlyFn()) || e.button !== 0 || drag) return;
     const x = localX(e);
     if (typeof buttonEl.setPointerCapture === 'function') {
       try {
@@ -298,7 +300,7 @@ export function attachGlassSwitch(buttonEl, options = {}) {
 
   const attrObserver = new MutationObserver((mutations) => {
     for (const m of mutations) {
-      if (m.attributeName === 'aria-checked') {
+      if (m.attributeName === 'aria-checked' || m.attributeName === 'aria-pressed') {
         syncFromDom();
         break;
       }
@@ -309,7 +311,7 @@ export function attachGlassSwitch(buttonEl, options = {}) {
       }
     }
   });
-  attrObserver.observe(buttonEl, { attributes: true, attributeFilter: ['aria-checked', 'disabled'] });
+  attrObserver.observe(buttonEl, { attributes: true, attributeFilter: ['aria-checked', 'aria-pressed', 'disabled'] });
 
   return {
     sync: syncFromDom,
