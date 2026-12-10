@@ -14101,15 +14101,16 @@ function updateMobileSheetSummary() {
           originEl: btn,
           swayEl: btn,
           mode: 'popover',
-          baseRadius: 22,
+          baseRadius: 26,
           items: collectGlassSelectItems(key, menu),
           instant: lastInputWasKey,
-          onOpened: key === 'roleSwitcher'
-            ? () => {
-                syncRoleNavSlider(false);
-                syncRoleThemeSlider(false);
-              }
-            : undefined
+          onOpened: () => {
+            refreshShellGlass(menu);
+            if (key === 'roleSwitcher') {
+              syncRoleNavSlider(false);
+              syncRoleThemeSlider(false);
+            }
+          }
         });
       } else {
         menu.style.transformOrigin = `${originX}px top`;

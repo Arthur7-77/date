@@ -214,13 +214,13 @@ function readPopupColors(st, engine) {
     if (lightTone) {
       st.tint = [245 / 255, 248 / 255, 253 / 255];
       st.cardTint = isMem ? [252 / 255, 246 / 255, 236 / 255] : [244 / 255, 248 / 255, 254 / 255];
-      st.cover = 0.68;
-      st.cardCover = 0.78;
+      st.cover = 0.50;
+      st.cardCover = 0.58;
     } else {
       st.tint = isMem ? [42 / 255, 30 / 255, 20 / 255] : [20 / 255, 32 / 255, 56 / 255];
       st.cardTint = isMem ? [36 / 255, 25 / 255, 16 / 255] : [14 / 255, 22 / 255, 38 / 255];
-      st.cover = 0.64;
-      st.cardCover = 0.76;
+      st.cover = 0.44;
+      st.cardCover = 0.52;
     }
   } else if (lightTone) {
     st.tint = [1, 1, 1];
@@ -417,10 +417,10 @@ function buildLensDescriptor(st, engine, refresh) {
         grad.addColorStop(0.68, '#d4e1f6');
         grad.addColorStop(1, '#f4f8ff');
       } else {
-        grad.addColorStop(0, '#2a416b');
-        grad.addColorStop(0.35, '#111b30');
-        grad.addColorStop(0.72, '#0a1120');
-        grad.addColorStop(1, '#1e3154');
+        grad.addColorStop(0, '#3a6b8c');
+        grad.addColorStop(0.35, '#11223b');
+        grad.addColorStop(0.72, '#0b162a');
+        grad.addColorStop(1, '#254d6c');
       }
       back.fillStyle = grad;
       back.fillRect(0, 0, box.W, box.H);
@@ -842,6 +842,13 @@ function finalizeOpen(st) {
     const fn = st.onOpened;
     st.onOpened = null;
     fn();
+  }
+  if (st.mode === 'header-popover') {
+    requestAnimationFrame(() => {
+      if (st.drawerEl.dataset.lgSelectState === 'open' && !st.active) {
+        detachEngineView(st);
+      }
+    });
   }
 }
 
@@ -1545,6 +1552,8 @@ export function closeHeaderGlassPopup(menuEl, opts = {}) {
   menuEl.dataset.lgSelectState = 'closing';
   const engineReady = attachEngineView(st);
   menuEl.dataset.lgWebglPopup = engineReady ? '1' : '0';
+  st.shape = computeStretchShape(st);
+  if (st.view) st.view.dirty = true;
   if (st.canvas) st.canvas.style.zIndex = '0';
   menuEl.style.zIndex = '1';
   activePopups.add(menuEl);

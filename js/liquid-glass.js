@@ -116,20 +116,20 @@ const SHELL_PRESETS = Object.freeze({
     mapSize: 96
   }),
   popover: Object.freeze({
-    frost: 5.5,
-    saturate: 1.78,
-    strength: 0.115,
-    depth: 0.34,
-    curvature: 0.24,
-    bend: 0.92,
-    bendWidth: 0.28,
+    frost: 3.6,
+    saturate: 1.96,
+    strength: 0.145,
+    depth: 0.42,
+    curvature: 0.30,
+    bend: 0.94,
+    bendWidth: 0.30,
     dispersion: 0,
-    specular: 1.34,
-    sheen: 0.66,
-    sheenWidth: 3.5,
-    sheenFalloff: 1.4,
+    specular: 1.48,
+    sheen: 0.78,
+    sheenWidth: 3.6,
+    sheenFalloff: 1.35,
     sheenAngle: 45,
-    glow: 0.14,
+    glow: 0.18,
     glowSpread: 1,
     glowFalloff: 0.5,
     sheenDark: false,
@@ -665,7 +665,7 @@ function isElementVisibleForGlass(el) {
   if (!el || !el.isConnected) return false;
   if (el.classList.contains('hidden')) return false;
   if (el.getAttribute('aria-hidden') === 'true') return false;
-  if (el.classList.contains('rb-header-popover') && !el.classList.contains('is-open') && el.dataset.lgSelectState !== 'closing') return false;
+  if (el.classList.contains('rb-header-popover') && (!el.classList.contains('is-open') || (el.dataset.lgWebglPopup === '1' && el.dataset.lgSelectState !== 'open'))) return false;
   if (el.id === 'spotActionMenuGlass') {
     const pop = document.getElementById('spotActionMenuPopover');
     if (!pop || pop.dataset.lgMenuState !== 'open') return false;
