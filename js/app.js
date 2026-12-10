@@ -744,7 +744,7 @@ function updateMobileSheetSummary() {
       if (res && res.outcome === 'accepted') {
         showStatusPill('已加入主畫面，離線也能秒開', 2200, 'ok');
       } else if (res && res.outcome === 'ios-hint') {
-        showStatusPill('點底部「分享」→「加入主畫面」即可全螢幕使用', 4200, 'neutral');
+        showStatusPill('點分享並「加入主畫面」全螢幕使用', 4000, 'neutral', { tag: 'pwa-ios-hint' });
       }
     }
 
@@ -1191,10 +1191,12 @@ function updateMobileSheetSummary() {
       const firstSpot = state.spots.find((s) => s && s.id === ids[0]) || null;
       const firstShort = firstSpot ? smartShortSpotName(firstSpot.name) : '新收藏地點';
       const msg = ids.length === 1
-        ? `已收進《${firstShort}》`
-        : `已收進《${firstShort}》等 ${ids.length} 站`;
+        ? `已加入「${firstShort}」`
+        : `已加入「${firstShort}」等 ${ids.length} 站`;
 
-      showStatusPill(msg, 4600, 'ok', {
+      showStatusPill(msg, 4200, 'ok', {
+        tag: 'wakeup-added',
+        showProgress: true,
         actionLabel: '查看',
         onAction() {
           if (firstSpot && state.spots.some((s) => s && s.id === firstSpot.id)) {
@@ -1333,10 +1335,7 @@ function updateMobileSheetSummary() {
     }
 
     function isProtectedStatusPillActive() {
-      if (!islandIsVisible) return false;
-      return activeStatusPillTag === 'undo-delete'
-        || activeStatusPillTag === 'undo-optimize'
-        || activeStatusPillTag === 'pwa-update';
+      return islandStack.some((it) => it && !it.exiting && it.protected);
     }
 
     function focusSpotFromPartnerToast(spotId, action) {
@@ -1361,10 +1360,10 @@ function updateMobileSheetSummary() {
     function maybeShowMutualIncludePill(spot) {
       if (!spot || spot.checked || isMemoryReadOnly()) return false;
       if (getSpotVoteInfo(spot).count < 2) return false;
-      if (isProtectedStatusPillActive() || (quickImportState && quickImportState.active)) return false;
+      if (quickImportState && quickImportState.active) return false;
       const shortName = smartShortSpotName(spot.name || '').slice(0, 14);
       const targetSpotId = spot.id;
-      showStatusPill(`兩人都想去「${shortName}」`, 2800, 'ok', {
+      showStatusPill(`兩人都想去「${shortName}」`, 3800, 'ok', {
         tag: 'mutual-include',
         actionLabel: '排入路線',
         showProgress: true,
@@ -1385,7 +1384,7 @@ function updateMobileSheetSummary() {
       lastSeenRemoteActorTs = ts;
       if (!remoteActor.clientId || remoteActor.clientId === LOCAL_CLIENT_ID) return;
       if (document.hidden || (Date.now() - ts) > 15000) return;
-      if (isMotionBusy() || isReorderLocked() || isProtectedStatusPillActive() || (quickImportState && quickImportState.active)) return;
+      if (isMotionBusy() || isReorderLocked() || (quickImportState && quickImportState.active)) return;
       const modalBackdrop = document.getElementById('spotModal');
       if (modalBackdrop && modalBackdrop.classList.contains('is-open')) return;
 
@@ -1407,19 +1406,19 @@ function updateMobileSheetSummary() {
 
       let message = '';
       if (action === 'add-spot') {
-        message = `${actorLabel} 新增了「${spotName}」`;
+        message = `${actorLabel} 新增「${spotName}」`;
       } else if (action === 'include-spot') {
-        message = `${actorLabel} 將「${spotName}」排入路線`;
+        message = `${actorLabel} 排入「${spotName}」`;
       } else if (action === 'comment-spot') {
-        message = `${actorLabel} 在「${spotName}」留了言`;
+        message = `${actorLabel} 留言「${spotName}」`;
       } else if (action === 'vote-spot') {
         message = `${actorLabel} 想去「${spotName}」`;
       }
       if (!message) return;
 
       const targetSpotId = targetSpot.id;
-      showStatusPill(message, 2800, 'neutral', {
-        tag: 'partner-activity',
+      showStatusPill(message, 3600, 'neutral', {
+        tag: `partner-activity:${targetSpotId}:${action}`,
         actionLabel: '查看',
         showProgress: true,
         onAction: () => focusSpotFromPartnerToast(targetSpotId, action)
@@ -2562,9 +2561,10 @@ function updateMobileSheetSummary() {
         triggerHaptic('selection', { syncGesture: true });
         if (!opts.silent) {
           showStatusPill(
-            theme === 'dark' ? '已切換深色液態玻璃' : '已切換淺色液態玻璃',
+            theme === 'dark' ? '深色外觀' : '淺色外觀',
             1500,
-            'ok'
+            'ok',
+            { tag: 'theme-switch' }
           );
         }
       }
@@ -2682,7 +2682,8 @@ function updateMobileSheetSummary() {
           showStatusPill(
             provider === 'apple' ? '預設導航：Apple 地圖' : '預設導航：Google 地圖',
             1600,
-            'ok'
+            'ok',
+            { tag: 'nav-provider' }
           );
         }
       }
@@ -4100,7 +4101,7 @@ function updateMobileSheetSummary() {
         if (hasDistanceMismatch) {
           hint.innerHTML = `解析完成（<strong>${escapeHtml(finalName || '此地點')}</strong>），但偵測到座標與地點可能有落差（DISTANCE_MISMATCH），請於地圖上確認位置。`;
           hint.className = 'text-[11px] text-amber-800 bg-amber-50 border border-amber-300 rounded-xl px-2.5 py-1.5 mt-1.5 font-medium';
-          showStatusPill('偵測到座標與地點距離異常，請確認地圖位置');
+          showStatusPill('座標位置可能偏移，請確認', 2800, 'warning');
         } else if (finalName) {
           const currentInputVal = (document.getElementById('inputSmartLocation')?.value || '').trim();
           if (!isUrlInput && !isCandidateSelection && currentInputVal && currentInputVal !== finalName) {
@@ -4344,7 +4345,7 @@ function updateMobileSheetSummary() {
       const morphResolveIsland = (msg, tone, durationMs) => {
         islandSettled = true;
         if (isModalOpen && (tone === 'error' || tone === 'warning')) {
-          showStatusPill(msg, durationMs, tone);
+          showStatusPill(msg, durationMs, tone, { tag: 'resolve' });
         }
       };
 
@@ -5295,7 +5296,7 @@ function updateMobileSheetSummary() {
       const spot = state.spots.find(s => s.id === state.selectedId);
       const hasWeekly = spot && spot.weeklyHours && hasWeeklyHoursData(spot.weeklyHours);
       if (!hasWeekly) {
-        showStatusPill('此站點目前僅有單日營業時間，點擊更多操作內的更新店家資訊可重新抓取');
+        showStatusPill('僅有單日時間，可於選單更新', 2600, 'neutral');
         return;
       }
       const nextOpen = !previewWeeklyDrawerOpen;
@@ -5724,7 +5725,7 @@ function updateMobileSheetSummary() {
       }
       const applied = applyScheduleResultToModal(found, true);
       if (applied) {
-        showStatusPill(`已重新讀取店家資訊與 ${dateInfo.weekdayLabel} 營業時間`);
+        showStatusPill('已更新營業時間', 1800, 'ok', { tag: 'hours-refresh' });
       } else {
         hoursHint.textContent = `未查到 ${dateInfo.weekdayLabel} 公開營業時間，歡迎直接手動填寫。`;
         hoursHint.className = 'text-[11px] text-latte mt-1';
@@ -5787,7 +5788,7 @@ function updateMobileSheetSummary() {
       const spot = state.spots.find(s => s.id === state.selectedId);
       if (!spot) return;
       if (hoursFetchingInFlight.has(spot.id)) {
-        showStatusPill('正在查詢店家資訊與營業時間中，請稍候...');
+        showStatusPill('查詢店家資訊中', 8000, 'loading', { tag: 'hours-refresh' });
         return;
       }
 
@@ -5820,14 +5821,14 @@ function updateMobileSheetSummary() {
         }
 
         if (updated && liveSpot) {
-          showStatusPill(`已強制更新「${liveSpot.name}」店家資訊與營業時間`);
+          showStatusPill(`已更新「${smartShortSpotName(liveSpot.name)}」資訊`, 2200, 'ok', { tag: 'hours-refresh' });
         } else if (found && found.networkOrServerError) {
-          showStatusPill('雲端服務暫時無法連線，請稍後再試');
+          showStatusPill('雲端暫時離線', 3200, 'error', { tag: 'hours-refresh' });
         } else {
-          showStatusPill('已重新確認，暫無更多公開資訊，可點擊「✎ 手動補充」填寫');
+          showStatusPill('查無更多資訊，可手動補充', 2600, 'warning', { tag: 'hours-refresh' });
         }
       } catch (e) {
-        showStatusPill('查詢逾時，請稍後再試或手動填寫');
+        showStatusPill('查詢逾時，請稍後再試', 2800, 'warning', { tag: 'hours-refresh' });
       } finally {
         hoursFetchingInFlight.delete(spot.id);
         hoursAttemptedIds.add(spot.id);
@@ -6235,7 +6236,7 @@ function updateMobileSheetSummary() {
       });
 
       if (checkedIndices.length < 3) {
-        showStatusPill('需至少勾選 3 個約會地點才能自動順路排程喔！');
+        showStatusPill('至少排入 3 站即可順路排程', 2400, 'warning', { tag: 'route-optimize' });
         return;
       }
 
@@ -6243,7 +6244,7 @@ function updateMobileSheetSummary() {
       const opt = computeOptimalSpotOrder(checkedSpots);
 
       if (opt.withCoordsCount < 3) {
-        showStatusPill('目前已完成定位的勾選站點少於 3 站，請稍候定位完成再試！');
+        showStatusPill('定位中，請稍候再排程', 2400, 'warning', { tag: 'route-optimize' });
         return;
       }
 
@@ -6251,7 +6252,7 @@ function updateMobileSheetSummary() {
       const isSameOrder = finalCheckedOrder.every((s, idx) => s.id === checkedSpots[idx].id);
 
       if (isSameOrder) {
-        showStatusPill('目前已經是最順路的約會動線囉');
+        showStatusPill('目前已是最佳動線', 1800, 'neutral', { tag: 'route-optimize' });
         return;
       }
 
@@ -7777,7 +7778,7 @@ function updateMobileSheetSummary() {
       saveState();
       closeSpotModal();
       schedulePostModalRender({
-        toastMessage: `已依序接續匯入 ${createdSpots.length} 個多點路線站點！`,
+        toastMessage: `已匯入 ${createdSpots.length} 個站點`,
         afterClose: () => {
           fitAllMapMarkers();
           if (enrichQueue.length > 0) {
@@ -7946,7 +7947,7 @@ function updateMobileSheetSummary() {
         // 若候選分店清單正在顯示且輸入框仍為未確認的網址，提醒先點選分店
         const pickerBox = document.getElementById('candidatePickerBox');
         if (pickerBox && !pickerBox.classList.contains('hidden') && HAS_ANY_URL_SCHEME_RE.test(rawInput)) {
-          showStatusPill('請先從下方候選清單點選正確的分店再送出喔！');
+          showStatusPill('請先選擇下方分店', 2400, 'warning');
           triggerShake(pickerBox);
           return;
         }
@@ -7973,7 +7974,7 @@ function updateMobileSheetSummary() {
           : ((!isAppleMeaninglessTitle(resolvedName) && resolvedName) || rawInput);
 
         if (!finalName) {
-          showStatusPill('請輸入地點名稱或貼上 Google / Apple 地圖連結');
+          showStatusPill('請輸入店名或貼上地圖連結', 2400, 'warning');
           triggerShake(document.getElementById('inputSmartLocation'));
           return;
         }
@@ -9599,7 +9600,7 @@ function updateMobileSheetSummary() {
       activeMapEngine = 'leaflet';
       lastFocusedSpotId = null;
       if (!silent) {
-        showStatusPill('向量地圖暫時無法載入，已自動切換為高清備援地圖');
+        showStatusPill('已切換備援地圖', 2000, 'warning');
       }
       renderInteractiveMap();
     }
@@ -10600,7 +10601,7 @@ function updateMobileSheetSummary() {
         return;
       }
       if (btn) btn.classList.add('is-locating');
-      showStatusPill('正在鎖定位置…', 1800, 'neutral');
+      showStatusPill('定位中', 8000, 'loading', { tag: 'locate-me' });
       navigator.geolocation.getCurrentPosition(
         (pos) => {
           if (btn) btn.classList.remove('is-locating');
@@ -10621,7 +10622,7 @@ function updateMobileSheetSummary() {
             }
             panMapToLatLngSmart(map, [lat, lng], 15.5);
           }
-          showStatusPill('已定位目前位置', 1800, 'ok');
+          showStatusPill('已定位目前位置', 1500, 'ok', { tag: 'locate-me' });
         },
         () => {
           if (btn) btn.classList.remove('is-locating');
@@ -11326,7 +11327,7 @@ function updateMobileSheetSummary() {
       renderAll();
 
       const shortRemoved = smartShortSpotName(removed.name);
-      showStatusPill(`已刪除《${shortRemoved}》`, 5000, 'neutral', {
+      showStatusPill(`已刪除「${shortRemoved}」`, 5200, 'neutral', {
         tag: 'undo-delete',
         showProgress: true,
         actionLabel: '復原',
@@ -11355,7 +11356,7 @@ function updateMobileSheetSummary() {
       renderAll();
 
       const shortName = smartShortSpotName(snap.spot.name);
-      showStatusPill(`已復原《${shortName}》`, 1500, 'success');
+      showStatusPill(`已復原「${shortName}」`, 1600, 'success', { tag: 'undo-delete' });
     }
 
     function addComment(e) {
@@ -11515,9 +11516,9 @@ function updateMobileSheetSummary() {
         const url = buildAppleMapsRouteUrl(routeStops, state.travelMode, unified);
         if (!url) return;
         if (routeStops.length > 2 && !unified) {
-          showStatusPill('偵測到舊版系統，已開啟起終點導航；升級 iOS 18.4+ 可支援多停靠點', 4200);
+          showStatusPill('已開啟起終點導航（iOS 18.4+ 支援多站）', 4200, 'neutral');
         } else if (routeStops.length >= 3 && unified && String(state.travelMode || 'transit').toLowerCase() !== 'driving') {
-          showStatusPill(`Apple 地圖多站僅支援開車模式，已自動切換顯示全部 ${routeStops.length} 站`, 3200);
+          showStatusPill(`Apple 地圖已切換開車顯示 ${routeStops.length} 站`, 3400, 'neutral');
         }
         openUrl(url);
         return;
@@ -11559,7 +11560,7 @@ function updateMobileSheetSummary() {
       } else if (res.outcome === 'copied') {
         triggerHaptic('tick');
         playLiquidPulse(document.getElementById('shareRoomLinkBtn'), { holdSec: 0.14, maxGrowPx: 4 });
-        showStatusPill('已複製共編連結', 1650, 'ok');
+        showStatusPill('已複製連結', 1500, 'ok', { tag: 'copy-link' });
       } else if (res.outcome === 'failed') {
         showStatusPill('無法自動複製連結，請手動複製網址', 2200, 'warn');
       }
@@ -11583,7 +11584,7 @@ function updateMobileSheetSummary() {
             setMobileExpandedPane('list');
           }
           showStatusPill(
-            ordered.length === 0 ? '目前行程尚無站點' : '請先勾選至少 1 個站點納入路線',
+            ordered.length === 0 ? '尚無站點' : '請先排入至少 1 站',
             2000,
             'neutral'
           );
@@ -11646,7 +11647,7 @@ function updateMobileSheetSummary() {
     async function copyItineraryText() {
       const checked = state.spots.filter(s => s.checked);
       if (checked.length === 0) {
-        showStatusPill('請先勾選至少 1 個約會地點再複製行程文字');
+        showStatusPill('請先排入至少 1 站', 2200, 'warning');
         return;
       }
       const dateInfo = getPlannedDateInfo(state.plannedDate);
@@ -11691,7 +11692,7 @@ function updateMobileSheetSummary() {
         triggerHaptic('tick');
       } else if (res.outcome === 'copied') {
         triggerHaptic('tick');
-        showStatusPill('已複製完整約會行程文字', 1800, 'success');
+        showStatusPill('已複製行程', 1500, 'success', { tag: 'copy-itinerary' });
       } else if (res.outcome === 'failed') {
         showStatusPill('無法自動複製，請手動複製行程', 2200, 'warning');
       }
@@ -11974,10 +11975,10 @@ function updateMobileSheetSummary() {
         } else if (res && (res.reason === 'perm_timeout' || res.reason === 'prompt_suppressed')) {
           if (res.browser === 'samsung' && res.standalone) {
             pushLastFailureHint = '三星主畫面版未彈出授權 · 請改於三星分頁或 Chrome 開啟';
-            showStatusPill('三星主畫面捷徑未彈出授權，請改用三星瀏覽器一般分頁開啟，或改用 Chrome 安裝', 4400, 'warn');
+            showStatusPill('請以 Chrome 或一般分頁開啟通知', 3800, 'warn', { tag: 'push-perm' });
           } else if (res.browser === 'samsung') {
             pushLastFailureHint = '三星瀏覽器未彈出授權 · 請檢查網站與手機通知設定';
-            showStatusPill('三星瀏覽器未彈出通知授權，請檢查「設定 › 網站和下載 › 通知」與手機系統通知後重試', 4200, 'warn');
+            showStatusPill('請於瀏覽器與系統設定開啟通知', 3800, 'warn', { tag: 'push-perm' });
           } else {
             const code = res.errorCode || 'PERM_TIMEOUT';
             pushLastFailureHint = '瀏覽器未彈出授權 · 請確認手機與網站通知設定';
@@ -12330,9 +12331,10 @@ function updateMobileSheetSummary() {
       syncMemoryModeUI();
       renderSpotList();
       showStatusPill(
-        state.memoryEditUnlocked ? '已暫時解鎖回憶行程編輯' : '已恢復回憶唯讀檢視',
+        state.memoryEditUnlocked ? '已解鎖回憶編輯' : '已恢復回憶唯讀',
         1500,
-        'ok'
+        'ok',
+        { tag: 'memory-edit' }
       );
     }
 
@@ -13532,7 +13534,7 @@ function updateMobileSheetSummary() {
               deferredSortCommitTimer = null;
               flushSortCommit();
             }, 380);
-            showStatusPill('已更新站點順序並重算路線', 1450, 'ok');
+            showStatusPill('已更新順序', 1500, 'ok', { tag: 'reorder' });
           }
         } catch {
           hardUnlock();
@@ -14264,223 +14266,584 @@ function updateMobileSheetSummary() {
     }
 
     // ==========================================
-    // 黑曜石動態島狀態引擎（Obsidian Dynamic Island — VRR Spring stiffness:420, damping:28）
-    // 已顯示時就地微脈衝換字換圖，不重播進出場
+    // 黑曜石動態島多通知卡匣引擎 v2（Obsidian Dynamic Island Deck）
+    // 支援：3 拍翡翠綠勾勾繪製、載入就地變形、保護釘選 Undo、智慧併入與垂直扇展
     // ==========================================
-    let statusPillTimer = null;
-    let statusPillDurationMs = 0;
-    let statusPillStartedAt = 0;
-    let statusPillRemainingMs = 0;
-    let statusPillPaused = false;
-    let statusPillSwipeDismissing = false;
+    const ISLAND_MAX_VISIBLE = 3;
+    const islandStack = [];
+    let islandExpanded = false;
+    let islandNextId = 1;
+    let islandDocOutsideBound = false;
     let mutualIncludeNudgeTimer = null;
-    let islandOpenP = 0;
-    let islandIsVisible = false;
-    let activeStatusPillTag = '';
 
-    function syncStatusPillProgressBar(active, durationMs) {
-      const bar = document.getElementById('statusMicroPillProgress');
+    function resolveIslandTone(msg, explicitTone) {
+      if (explicitTone === 'ok' || explicitTone === 'success') return 'success';
+      if (explicitTone === 'loading' || explicitTone === 'sync') return 'loading';
+      if (explicitTone === 'error') return 'error';
+      if (explicitTone === 'warn' || explicitTone === 'warning') return 'warning';
+      if (explicitTone === 'neutral') return 'neutral';
+      if (/讀取|同步中|載入|定位中|查詢店家資訊|解析地點|解析中/.test(msg)) return 'loading';
+      if (/失敗|錯誤|無法連線|離線|異常/.test(msg)) return 'error';
+      if (/注意|逾時|尚未|公休|待補|無法|請先|剪貼簿|分店|補充|至少|排程/.test(msg)) return 'warning';
+      if (/已刪除|已復原|已還原|已收回|已取消|已移至候選|暫時移出|已從本機|已關閉/.test(msg)) return 'neutral';
+      return 'success';
+    }
+
+    function resolveIslandIconKind(tone, msg, tag) {
+      if (tone === 'loading') return 'spinner';
+      if (tone === 'error') return 'error-island';
+      if (tone === 'warning') return 'warning-island';
+      if (tone === 'neutral') {
+        if (tag === 'undo-delete' || /刪除|復原|還原|收回|取消|移出|移除|關閉/.test(msg)) {
+          return 'rotate-ccw';
+        }
+        return 'info-dot';
+      }
+      return 'check-island';
+    }
+
+    function resolveIslandDuration(tone, hasAction, msg, explicitMs, tag) {
+      if (typeof explicitMs === 'number' && explicitMs >= 800) {
+        return explicitMs;
+      }
+      if (tone === 'loading') return 8000;
+      if (tag === 'pwa-update') return 6500;
+      if (tag === 'undo-delete' || tag === 'undo-optimize') return 5200;
+      if (hasAction) return 4000;
+      if (tone === 'error') return 3600;
+      if (tone === 'warning') return 2800;
+      if (msg.length > 13) return 2400;
+      return 1600;
+    }
+
+    function buildIslandIconSvg(iconKind) {
+      if (iconKind === 'spinner') {
+        return renderIcon('spinner', { strokeWidth: 2.1 });
+      }
+      if (iconKind === 'error-island') {
+        return renderIcon('error-island', { strokeWidth: 2.2 });
+      }
+      if (iconKind === 'warning-island') {
+        return renderIcon('warning-island', { strokeWidth: 2.3 });
+      }
+      if (iconKind === 'rotate-ccw') {
+        return renderIcon('rotate-ccw', { strokeWidth: 2.0 });
+      }
+      if (iconKind === 'info-dot') {
+        return renderIcon('info-dot', { strokeWidth: 2.0 });
+      }
+      return renderIcon('check-island', { strokeWidth: 2.4 });
+    }
+
+    function startCardProgressAnim(item) {
+      const bar = item && item.el ? item.el.querySelector('.lg-island-progress') : null;
       if (!bar) return;
+      if (item.progressAnim) {
+        try { item.progressAnim.cancel(); } catch (_) {}
+        item.progressAnim = null;
+      }
       if (typeof bar.getAnimations === 'function') {
         bar.getAnimations().forEach((a) => a.cancel());
       }
-      if (!active || !(Number(durationMs) > 0)) {
+      if (!item.showProgress || !(item.durationMs > 0)) {
         bar.style.opacity = '0';
         bar.style.transform = 'scaleX(0)';
         return;
       }
+      const frac = Math.max(0.02, Math.min(1, item.remainingMs / item.durationMs));
       bar.style.opacity = '1';
-      bar.style.transform = 'scaleX(1)';
+      bar.style.transform = `scaleX(${frac.toFixed(4)})`;
       if (prefersReducedMotion() || typeof bar.animate !== 'function') return;
-      bar.animate(
+      item.progressAnim = bar.animate(
         [
-          { transform: 'scaleX(1)' },
+          { transform: `scaleX(${frac.toFixed(4)})` },
           { transform: 'scaleX(0)' }
         ],
-        { duration: Number(durationMs), easing: 'linear', fill: 'forwards' }
+        { duration: Math.max(120, item.remainingMs), easing: 'linear', fill: 'forwards' }
       );
+      if (item.paused) {
+        try { item.progressAnim.pause(); } catch (_) {}
+      }
     }
 
-    function dismissStatusMicroPillByTag(tag) {
-      if (!tag || activeStatusPillTag !== tag) return;
-      dismissStatusMicroPill(false);
+    function pauseIslandCard(item) {
+      if (!item || item.exiting || item.paused) return;
+      item.paused = true;
+      if (item.timerId) {
+        clearTimeout(item.timerId);
+        item.timerId = null;
+      }
+      if (item.startedAt > 0 && item.remainingMs > 0) {
+        const elapsed = Date.now() - item.startedAt;
+        item.remainingMs = Math.max(250, item.remainingMs - elapsed);
+      }
+      if (item.progressAnim) {
+        try { if (item.progressAnim.playState === 'running') item.progressAnim.pause(); } catch (_) {}
+      }
     }
-    const islandSpring = createSpringDriver({
-      stiffness: 420,
-      damping: 28,
-      mass: 1,
-      settlePosEps: 0.002,
-      settleVelEps: 0.005,
-      motionToken: 'obsidian-island'
-    });
 
-    function applyIslandMorphFrame(rawP, isRetracting) {
-      const el = document.getElementById('statusMicroPill');
-      if (!el) return;
-      const p = Math.max(0, Math.min(1.12, Number(rawP) || 0));
-      islandOpenP = p;
+    function resumeIslandCard(item) {
+      if (!item || item.exiting) return;
+      const idx = islandStack.indexOf(item);
+      if (idx !== 0 || islandExpanded) return;
+      item.paused = false;
+      if (item.progressAnim) {
+        try {
+          if (item.progressAnim.playState === 'paused') item.progressAnim.play();
+        } catch (_) {}
+      } else if (item.showProgress) {
+        startCardProgressAnim(item);
+      }
+      if (item.timerId) clearTimeout(item.timerId);
+      if (item.remainingMs > 0) {
+        item.startedAt = Date.now();
+        item.timerId = setTimeout(() => {
+          item.timerId = null;
+          dismissIslandCard(item, false);
+        }, item.remainingMs);
+      }
+    }
+
+    function setIslandStackExpanded(expanded) {
+      const next = Boolean(expanded) && islandStack.length > 1;
+      if (islandExpanded === next) return;
+      islandExpanded = next;
+      const deck = document.getElementById('statusMicroPill');
+      if (deck) deck.classList.toggle('is-expanded', islandExpanded);
+      if (islandExpanded) {
+        islandStack.forEach((it) => pauseIslandCard(it));
+      } else if (islandStack[0]) {
+        resumeIslandCard(islandStack[0]);
+      }
+      syncIslandDeckLayout();
+    }
+
+    function ensureIslandOutsideListener() {
+      if (islandDocOutsideBound) return;
+      islandDocOutsideBound = true;
+      document.addEventListener('pointerdown', (e) => {
+        if (!islandExpanded) return;
+        const deck = document.getElementById('statusMicroPill');
+        if (deck && e.target && typeof deck.contains === 'function' && deck.contains(e.target)) return;
+        setIslandStackExpanded(false);
+      }, { passive: true });
+    }
+
+    function syncIslandDeckLayout() {
+      const deck = document.getElementById('statusMicroPill');
+      if (!deck) return;
+      if (islandStack.length <= 1 && islandExpanded) {
+        islandExpanded = false;
+      }
+      deck.classList.toggle('is-expanded', islandExpanded);
+      const front = islandStack[0] || null;
+      if (front) {
+        deck.setAttribute('data-tone', front.tone);
+        deck.setAttribute('data-stack-count', String(islandStack.length));
+      } else {
+        deck.removeAttribute('data-tone');
+        deck.setAttribute('data-stack-count', '0');
+      }
+
+      islandStack.forEach((item, idx) => {
+        if (!item.el) return;
+        item.el.setAttribute('data-rank', String(idx));
+        const badge = item.el.querySelector('.lg-island-stack-badge');
+        if (badge) {
+          if (idx === 0 && islandStack.length > 1 && !islandExpanded) {
+            badge.textContent = `+${islandStack.length - 1}`;
+            badge.classList.remove('hidden');
+            badge.setAttribute('aria-label', `展開其餘 ${islandStack.length - 1} 則通知`);
+          } else {
+            badge.classList.add('hidden');
+          }
+        }
+        if (idx === 0 && !islandExpanded) {
+          if (item.paused && !item.dragState) resumeIslandCard(item);
+        } else {
+          pauseIslandCard(item);
+        }
+      });
+    }
+
+    function dismissIslandCard(item, immediate, exitOpts) {
+      if (!item || item.exiting) return;
+      item.exiting = true;
+      if (item.timerId) {
+        clearTimeout(item.timerId);
+        item.timerId = null;
+      }
+      if (item.progressAnim) {
+        try { item.progressAnim.cancel(); } catch (_) {}
+        item.progressAnim = null;
+      }
+      const idx = islandStack.indexOf(item);
+      if (idx !== -1) islandStack.splice(idx, 1);
+      syncIslandDeckLayout();
+
+      const el = item.el;
+      if (!el || !el.isConnected) return;
+      el.classList.remove('is-swiping');
+
+      if (immediate || prefersReducedMotion()) {
+        if (typeof el.getAnimations === 'function') el.getAnimations().forEach((a) => a.cancel());
+        el.remove();
+        return;
+      }
+
+      const swipedExit = Boolean(exitOpts && exitOpts.swiped);
       const isDI = document.documentElement.classList.contains('is-dynamic-island');
-      if (isDI) {
-        const sy = 0.48 + 0.52 * p;
-        el.style.transform = `translate3d(-50%, 0, 0) scaleY(${sy.toFixed(4)})`;
-        el.style.opacity = Math.max(0, Math.min(1, p * 1.35)).toFixed(3);
+      if (swipedExit && !isDI && typeof el.animate === 'function') {
+        const dx = Number(exitOpts.dx || 0);
+        const dy = Number(exitOpts.dy || 0);
+        const horizontalDominant = Math.abs(dx) > Math.abs(dy) && Math.abs(dx) > 12;
+        const endX = horizontalDominant ? dx + (dx >= 0 ? 56 : -56) : dx;
+        const endY = horizontalDominant ? dy : Math.min(-42, dy - 28);
+        const curT = el.style.transform || 'translate3d(-50%, 0px, 0)';
+        const curOp = Number(el.style.opacity === '' ? 1 : el.style.opacity);
+        el.getAnimations().forEach((a) => a.cancel());
+        const anim = el.animate(
+          [
+            { transform: curT, opacity: curOp },
+            { transform: `translate3d(calc(-50% + ${endX.toFixed(1)}px), ${endY.toFixed(1)}px, 0) scale(0.92)`, opacity: 0 }
+          ],
+          { duration: 180, easing: 'cubic-bezier(0.32, 0.72, 0, 1)', fill: 'forwards' }
+        );
+        anim.onfinish = () => el.remove();
         return;
       }
-      if (isRetracting) {
-        const sc = 1 + 0.03 * (1 - Math.min(1, p));
-        el.style.transform = `translate3d(-50%, 0px, 0) scale(${sc.toFixed(4)})`;
-        el.style.opacity = Math.max(0, Math.min(1, p)).toFixed(3);
-        return;
-      }
-      const startY = -8;
-      const startS = 0.80;
-      const ty = startY * (1 - Math.min(1, p));
-      const sc = startS + (1 - startS) * p;
-      const op = Math.max(0, Math.min(1, p * 1.45));
-      el.style.transform = `translate3d(-50%, ${ty.toFixed(2)}px, 0) scale(${sc.toFixed(4)})`;
-      el.style.opacity = op.toFixed(3);
+
+      el.classList.add('is-exiting');
+      setTimeout(() => {
+        if (el.isConnected) el.remove();
+      }, 190);
     }
 
-    function buildIslandIconSvg(resolvedTone) {
-      if (resolvedTone === 'loading') {
-        return renderIcon('spinner', { className: 'w-4 h-4 text-[#E2E8F0]', strokeWidth: 2.0 });
+    function attachIslandCardGestures(item) {
+      const card = item.el;
+      if (!card) return;
+      const resetSwipeDrag = (animateSnapBack) => {
+        const st = item.dragState;
+        item.dragState = null;
+        card.classList.remove('is-swiping');
+        if (!st || item.exiting) return;
+        if (animateSnapBack && !prefersReducedMotion() && typeof card.animate === 'function' && st.moved) {
+          const curTransform = card.style.transform || 'translate3d(-50%, 0px, 0)';
+          const curOpacity = Number(card.style.opacity === '' ? 1 : card.style.opacity);
+          card.style.transform = '';
+          card.style.opacity = '';
+          card.animate(
+            [
+              { transform: curTransform, opacity: curOpacity },
+              { transform: st.baseTransform || 'translate3d(-50%, 0px, 0)', opacity: 1 }
+            ],
+            { duration: 200, easing: 'cubic-bezier(0.22, 1, 0.36, 1)', fill: 'none' }
+          );
+        } else {
+          card.style.transform = '';
+          card.style.opacity = '';
+        }
+        if (islandStack[0] === item && !islandExpanded) {
+          resumeIslandCard(item);
+        }
+      };
+
+      card.addEventListener('pointerenter', (e) => {
+        if (e.pointerType === 'mouse' && islandStack[0] === item && !item.dragState && !islandExpanded) {
+          pauseIslandCard(item);
+        }
+      });
+      card.addEventListener('pointerleave', (e) => {
+        if (e.pointerType === 'mouse' && islandStack[0] === item && !item.dragState && !islandExpanded) {
+          resumeIslandCard(item);
+        }
+      });
+
+      card.addEventListener('pointerdown', (e) => {
+        if (item.exiting) return;
+        if (e.button !== undefined && e.button !== 0) return;
+        if (e.target && typeof e.target.closest === 'function') {
+          if (e.target.closest('.lg-island-action-btn') || e.target.closest('.lg-island-stack-badge')) return;
+        }
+        const rankIdx = islandStack.indexOf(item);
+        if (rankIdx > 0 && !islandExpanded) return;
+        pauseIslandCard(item);
+        const now = performance.now();
+        const isDI = document.documentElement.classList.contains('is-dynamic-island');
+        const expandedOffset = islandExpanded ? (rankIdx * (isDI ? 92 : 48)) : 0;
+        item.dragState = {
+          pointerId: e.pointerId,
+          captured: false,
+          moved: false,
+          baseY: expandedOffset,
+          baseTransform: `translate3d(-50%, ${expandedOffset}px, 0)`,
+          startX: e.clientX,
+          startY: e.clientY,
+          lastX: e.clientX,
+          lastY: e.clientY,
+          lastT: now,
+          dx: 0,
+          dy: 0,
+          vx: 0,
+          vy: 0
+        };
+      });
+
+      card.addEventListener('pointermove', (e) => {
+        const st = item.dragState;
+        if (!st || e.pointerId !== st.pointerId) return;
+        const now = performance.now();
+        const dt = Math.max(8, now - st.lastT);
+        st.dx = e.clientX - st.startX;
+        st.dy = e.clientY - st.startY;
+        st.vx = (e.clientX - st.lastX) / dt;
+        st.vy = (e.clientY - st.lastY) / dt;
+        st.lastX = e.clientX;
+        st.lastY = e.clientY;
+        st.lastT = now;
+
+        const dist = Math.hypot(st.dx, st.dy);
+        if (!st.moved && dist > 4) {
+          st.moved = true;
+          card.classList.add('is-swiping');
+          if (!st.captured && typeof card.setPointerCapture === 'function') {
+            try {
+              card.setPointerCapture(e.pointerId);
+              st.captured = true;
+            } catch (_) {}
+          }
+        }
+        if (st.moved) {
+          const visualDy = st.dy > 0 ? Math.min(18, st.dy * 0.25) : st.dy;
+          const fade = Math.max(0.32, 1 - Math.max(-st.dy / 72, Math.abs(st.dx) / 140));
+          card.style.transform = `translate3d(calc(-50% + ${st.dx.toFixed(1)}px), ${(st.baseY + visualDy).toFixed(1)}px, 0)`;
+          card.style.opacity = fade.toFixed(3);
+        }
+      });
+
+      card.addEventListener('pointerup', (e) => {
+        if (!item.dragState) {
+          const rankIdx = islandStack.indexOf(item);
+          if (rankIdx > 0 && !islandExpanded && !(e.target && e.target.closest && e.target.closest('.lg-island-action-btn'))) {
+            triggerHaptic('selection');
+            setIslandStackExpanded(true);
+          }
+          return;
+        }
+        const st = item.dragState;
+        if (e.pointerId !== st.pointerId) return;
+        const dist = Math.hypot(st.dx, st.dy);
+        const shouldDismiss = st.dy < -18 || Math.abs(st.dx) > 44 || st.vy < -0.35 || Math.abs(st.vx) > 0.42;
+        if (st.captured && typeof card.releasePointerCapture === 'function') {
+          try { card.releasePointerCapture(e.pointerId); } catch (_) {}
+        }
+        if (shouldDismiss) {
+          item.dragState = null;
+          triggerHaptic('selection');
+          const visualDy = st.dy > 0 ? Math.min(18, st.dy * 0.25) : st.dy;
+          dismissIslandCard(item, false, { swiped: true, dx: st.dx, dy: visualDy });
+          return;
+        }
+        if (dist < 6 && !item.actionLabel) {
+          item.dragState = null;
+          card.classList.remove('is-swiping');
+          triggerHaptic('selection');
+          dismissIslandCard(item, false);
+          return;
+        }
+        resetSwipeDrag(true);
+      });
+
+      card.addEventListener('pointercancel', (e) => {
+        const st = item.dragState;
+        if (!st || e.pointerId !== st.pointerId) return;
+        if (st.captured && typeof card.releasePointerCapture === 'function') {
+          try { card.releasePointerCapture(e.pointerId); } catch (_) {}
+        }
+        resetSwipeDrag(true);
+      });
+    }
+
+    function updateIslandCard(item, nextOpts) {
+      if (!item || !item.el || item.exiting) return;
+      const { message, tone, iconKind, actionLabel, onAction, showProgress, durationMs, tag, triggerMorphPulse } = nextOpts;
+      const prevIcon = item.iconKind;
+      const prevTone = item.tone;
+
+      if (item.timerId) {
+        clearTimeout(item.timerId);
+        item.timerId = null;
       }
-      if (resolvedTone === 'error') {
-        return renderIcon('alert-triangle', { className: 'w-4 h-4 text-[#FB7185]', strokeWidth: 2.0 });
+      if (item.progressAnim) {
+        try { item.progressAnim.cancel(); } catch (_) {}
+        item.progressAnim = null;
       }
-      if (resolvedTone === 'warning') {
-        return renderIcon('alert-triangle', { className: 'w-4 h-4 text-[#FBBF24]', strokeWidth: 2.0 });
+
+      item.tag = tag;
+      item.message = message;
+      item.tone = tone;
+      item.iconKind = iconKind;
+      item.actionLabel = actionLabel;
+      item.onAction = onAction;
+      item.showProgress = showProgress;
+      item.durationMs = durationMs;
+      item.remainingMs = durationMs;
+      item.startedAt = Date.now();
+      item.paused = false;
+      item.protected = tag === 'undo-delete' || tag === 'undo-optimize' || tag === 'pwa-update';
+
+      item.el.setAttribute('data-tone', tone);
+      const iconEl = item.el.querySelector('.lg-island-icon');
+      if (iconEl && (prevIcon !== iconKind || prevTone !== tone || tone === 'success')) {
+        iconEl.innerHTML = buildIslandIconSvg(iconKind);
       }
-      if (resolvedTone === 'neutral') {
-        return renderIcon('check-draw', { className: 'w-3.5 h-3.5 text-slate-300', strokeWidth: 2.0 });
+      const textEl = item.el.querySelector('.lg-island-text');
+      if (textEl) textEl.textContent = message;
+
+      const actionBtn = item.el.querySelector('.lg-island-action-btn');
+      if (actionBtn) {
+        if (actionLabel && typeof onAction === 'function') {
+          actionBtn.textContent = actionLabel;
+          actionBtn.setAttribute('data-action-kind', (actionLabel === '排入路線' || actionLabel === '套用') ? 'primary' : 'subtle');
+          actionBtn.classList.remove('hidden');
+          item.el.classList.add('has-action');
+        } else {
+          actionBtn.classList.add('hidden');
+          item.el.classList.remove('has-action');
+        }
       }
-      // 成功態（Quiet Jewelry）：純線條翡翠綠勾勒 SVG（#34D399）＋ ::before 玻璃內發光，絕不使用實心綠圓貼紙
-      return renderIcon('check-draw', { className: 'w-4 h-4 text-[#34D399]', strokeWidth: 2.2 });
+
+      syncIslandDeckLayout();
+      if (islandStack[0] === item && !islandExpanded) {
+        startCardProgressAnim(item);
+        item.timerId = setTimeout(() => {
+          item.timerId = null;
+          dismissIslandCard(item, false);
+        }, item.remainingMs);
+        if (triggerMorphPulse && !prefersReducedMotion() && typeof item.el.animate === 'function') {
+          item.el.getAnimations().forEach((a) => a.cancel());
+          item.el.animate(
+            [
+              { transform: 'translate3d(-50%, 0px, 0) scale(1)' },
+              { transform: 'translate3d(-50%, 0px, 0) scale(1.035, 1.015)', offset: 0.42 },
+              { transform: 'translate3d(-50%, 0px, 0) scale(1)' }
+            ],
+            { duration: 220, easing: 'cubic-bezier(0.22, 1, 0.36, 1)', fill: 'none' }
+          );
+        }
+      } else {
+        pauseIslandCard(item);
+      }
+    }
+
+    function createIslandCardItem(opts) {
+      const card = document.createElement('div');
+      card.className = 'lg-island-card is-entering';
+      card.setAttribute('data-tone', opts.tone);
+      card.setAttribute('role', 'status');
+
+      const iconEl = document.createElement('span');
+      iconEl.className = 'lg-island-icon';
+      iconEl.setAttribute('aria-hidden', 'true');
+      iconEl.innerHTML = buildIslandIconSvg(opts.iconKind);
+
+      const textEl = document.createElement('span');
+      textEl.className = 'lg-island-text';
+      textEl.textContent = opts.message;
+
+      const stackBadge = document.createElement('button');
+      stackBadge.type = 'button';
+      stackBadge.className = 'lg-island-stack-badge hidden';
+
+      const actionBtn = document.createElement('button');
+      actionBtn.type = 'button';
+      actionBtn.className = 'lg-island-action-btn hidden';
+
+      const progressEl = document.createElement('span');
+      progressEl.className = 'lg-island-progress';
+      progressEl.setAttribute('aria-hidden', 'true');
+
+      card.appendChild(iconEl);
+      card.appendChild(textEl);
+      card.appendChild(stackBadge);
+      card.appendChild(actionBtn);
+      card.appendChild(progressEl);
+
+      const item = {
+        id: islandNextId++,
+        tag: opts.tag,
+        message: opts.message,
+        tone: opts.tone,
+        iconKind: opts.iconKind,
+        actionLabel: opts.actionLabel,
+        onAction: opts.onAction,
+        showProgress: opts.showProgress,
+        durationMs: opts.durationMs,
+        remainingMs: opts.durationMs,
+        startedAt: Date.now(),
+        paused: false,
+        timerId: null,
+        protected: opts.protected,
+        el: card,
+        progressAnim: null,
+        dragState: null,
+        exiting: false,
+        createdAt: Date.now()
+      };
+
+      stackBadge.addEventListener('click', (e) => {
+        e.stopPropagation();
+        triggerHaptic('selection');
+        setIslandStackExpanded(!islandExpanded);
+      });
+
+      actionBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        const fn = item.onAction;
+        dismissIslandCard(item, false);
+        if (typeof fn === 'function') {
+          try { fn(); } catch (_) {}
+        }
+      });
+
+      if (opts.actionLabel && typeof opts.onAction === 'function') {
+        actionBtn.textContent = opts.actionLabel;
+        actionBtn.setAttribute('data-action-kind', (opts.actionLabel === '排入路線' || opts.actionLabel === '套用') ? 'primary' : 'subtle');
+        actionBtn.classList.remove('hidden');
+        card.classList.add('has-action');
+      }
+
+      attachIslandCardGestures(item);
+      return item;
     }
 
     function pauseStatusMicroPillTimer() {
-      if (!islandIsVisible || statusPillPaused) return;
-      statusPillPaused = true;
-      if (statusPillTimer) {
-        clearTimeout(statusPillTimer);
-        statusPillTimer = null;
-      }
-      if (statusPillStartedAt > 0 && statusPillRemainingMs > 0) {
-        const elapsed = Date.now() - statusPillStartedAt;
-        statusPillRemainingMs = Math.max(250, statusPillRemainingMs - elapsed);
-      }
-      const bar = document.getElementById('statusMicroPillProgress');
-      if (bar && typeof bar.getAnimations === 'function') {
-        bar.getAnimations().forEach((a) => {
-          try { if (a.playState === 'running') a.pause(); } catch (_) {}
-        });
-      }
+      if (islandStack[0]) pauseIslandCard(islandStack[0]);
     }
 
     function resumeStatusMicroPillTimer() {
-      if (!islandIsVisible || !statusPillPaused || statusPillSwipeDismissing) return;
-      statusPillPaused = false;
-      const bar = document.getElementById('statusMicroPillProgress');
-      if (bar && typeof bar.getAnimations === 'function') {
-        bar.getAnimations().forEach((a) => {
-          try { if (a.playState === 'paused') a.play(); } catch (_) {}
-        });
-      }
-      if (statusPillTimer) clearTimeout(statusPillTimer);
-      if (statusPillRemainingMs > 0) {
-        statusPillStartedAt = Date.now();
-        statusPillTimer = setTimeout(() => {
-          statusPillTimer = null;
-          dismissStatusMicroPill(false);
-        }, statusPillRemainingMs);
-      }
+      if (islandStack[0] && !islandExpanded) resumeIslandCard(islandStack[0]);
     }
 
     function dismissStatusMicroPill(immediate, exitOpts) {
-      const el = document.getElementById('statusMicroPill');
-      if (statusPillTimer) {
-        clearTimeout(statusPillTimer);
-        statusPillTimer = null;
-      }
-      statusPillPaused = false;
-      statusPillRemainingMs = 0;
-      statusPillStartedAt = 0;
-      activeStatusPillActionHandler = null;
-      activeStatusPillTag = '';
-      syncStatusPillProgressBar(false, 0);
-      if (!el) return;
-      el.classList.remove('is-swiping');
-      if (!islandIsVisible && !el.classList.contains('is-visible')) return;
-      islandIsVisible = false;
-      islandSpring.stop();
+      if (islandStack.length === 0) return;
+      dismissIslandCard(islandStack[0], immediate, exitOpts);
+    }
 
-      const swipedExit = Boolean(exitOpts && exitOpts.swiped);
-      statusPillSwipeDismissing = swipedExit;
+    function dismissStatusMicroPillByTag(tag) {
+      if (!tag) return;
+      const target = islandStack.find((it) => it && it.tag === tag);
+      if (target) dismissIslandCard(target, false);
+    }
 
-      if (immediate || prefersReducedMotion()) {
-        statusPillSwipeDismissing = false;
-        if (typeof el.getAnimations === 'function') el.getAnimations().forEach((a) => a.cancel());
-        el.style.filter = '';
-        el.classList.remove('is-visible', 'is-swiping');
-        applyIslandMorphFrame(0, true);
-        refreshShellGlass(el);
-        return;
+    function handleStatusPillAction() {
+      const front = islandStack[0];
+      if (!front) return;
+      const fn = front.onAction;
+      dismissIslandCard(front, false);
+      if (typeof fn === 'function') {
+        try { fn(); } catch (_) {}
       }
-      const isDI = document.documentElement.classList.contains('is-dynamic-island');
-      if (!isDI && typeof el.animate === 'function') {
-        const finishHide = () => {
-          statusPillSwipeDismissing = false;
-          if (islandIsVisible) return;
-          el.style.filter = '';
-          el.classList.remove('is-visible', 'is-swiping');
-          applyIslandMorphFrame(0, true);
-          refreshShellGlass(el);
-        };
-        el.getAnimations().forEach((a) => a.cancel());
-        const startTransform = el.style.transform || 'translate3d(-50%, 0px, 0) scale(1)';
-        const startOpacity = Number(el.style.opacity === '' ? 1 : el.style.opacity);
-        let keyframes;
-        let timing;
-        if (swipedExit) {
-          const dx = Number(exitOpts.dx || 0);
-          const dy = Number(exitOpts.dy || 0);
-          const horizontalDominant = Math.abs(dx) > Math.abs(dy) && Math.abs(dx) > 12;
-          const endX = horizontalDominant ? dx + (dx >= 0 ? 56 : -56) : dx;
-          const endY = horizontalDominant ? dy : Math.min(-42, dy - 28);
-          keyframes = [
-            { transform: startTransform, opacity: startOpacity },
-            { transform: `translate3d(calc(-50% + ${endX.toFixed(1)}px), ${endY.toFixed(1)}px, 0) scale(0.94)`, opacity: 0 }
-          ];
-          timing = { duration: 180, easing: 'cubic-bezier(0.32, 0.72, 0, 1)', fill: 'forwards' };
-        } else {
-          keyframes = [
-            { transform: startTransform, opacity: startOpacity, filter: 'blur(0px)' },
-            { transform: 'translate3d(-50%, 0px, 0) scale(1.03)', opacity: 0, filter: 'blur(3px)' }
-          ];
-          timing = { duration: 150, easing: 'ease-out', fill: 'forwards' };
-        }
-        const exitAnim = el.animate(keyframes, timing);
-        exitAnim.onfinish = () => {
-          exitAnim.cancel();
-          finishHide();
-        };
-        return;
-      }
-      islandSpring.start({
-        from: Math.max(0.05, Math.min(1, islandOpenP)),
-        to: 0,
-        velocity: 0,
-        stiffness: 420,
-        damping: 34,
-        onHighFreq: (val) => applyIslandMorphFrame(val, true),
-        onSettle: () => {
-          statusPillSwipeDismissing = false;
-          el.style.filter = '';
-          el.classList.remove('is-visible', 'is-swiping');
-          applyIslandMorphFrame(0, true);
-          refreshShellGlass(el);
-        }
-      });
     }
 
     // 跨平台環境偵測：
@@ -14509,122 +14872,151 @@ function updateMobileSheetSummary() {
       return { isChromiumBlink, isStandalone, safeTopPx, hasDynamicIsland };
     }
 
-    let activeStatusPillActionHandler = null;
-
-    function handleStatusPillAction() {
-      const fn = activeStatusPillActionHandler;
-      dismissStatusMicroPill();
-      if (typeof fn === 'function') {
-        try { fn(); } catch (_) {}
-      }
-    }
-
     function showStatusPill(message, durationMs, tone, options) {
-      const el = document.getElementById('statusMicroPill');
-      const textEl = document.getElementById('statusMicroPillText');
-      const iconEl = document.getElementById('statusMicroPillIcon');
-      const actionBtn = document.getElementById('statusMicroPillActionBtn');
-      if (!el) return;
+      const deck = document.getElementById('statusMicroPill');
+      if (!deck) return;
+      ensureIslandOutsideListener();
 
       const msg = String(message || '').trim();
       if (!msg) return;
       const opts = options || {};
-      const isIsland = document.documentElement.classList.contains('is-dynamic-island');
+      const tag = opts.tag ? String(opts.tag) : '';
       const hasAction = Boolean(opts.actionLabel && typeof opts.onAction === 'function');
-      const duration = typeof durationMs === 'number' && durationMs >= 800
-        ? durationMs
-        : (hasAction ? 4500 : (isIsland ? 2000 : 1850));
+      const actionLabel = hasAction ? String(opts.actionLabel) : '';
+      const onAction = hasAction ? opts.onAction : null;
+      const resolvedTone = resolveIslandTone(msg, tone);
+      const iconKind = resolveIslandIconKind(resolvedTone, msg, tag);
+      const duration = resolveIslandDuration(resolvedTone, hasAction, msg, durationMs, tag);
+      const showProgress = Boolean(opts.showProgress || (hasAction && duration >= 3200));
+      const protectedFlag = tag === 'undo-delete' || tag === 'undo-optimize' || tag === 'pwa-update';
 
-      let resolvedTone = 'success';
-      if (tone === 'ok' || tone === 'success') {
-        resolvedTone = 'success';
-      } else if (tone === 'loading' || tone === 'sync') {
-        resolvedTone = 'loading';
-      } else if (tone === 'error') {
-        resolvedTone = 'error';
-      } else if (tone === 'warn' || tone === 'warning') {
-        resolvedTone = 'warning';
-      } else if (tone === 'neutral') {
-        resolvedTone = 'neutral';
-      } else if (/讀取|同步中|載入|定位中|解析地點|解析中/.test(msg)) {
-        resolvedTone = 'loading';
-      } else if (/失敗|錯誤|無法連線|異常/.test(msg)) {
-        resolvedTone = 'error';
-      } else if (/注意|逾時|離線|尚未|公休|待補|無法|請先|剪貼簿|分店/.test(msg)) {
-        resolvedTone = 'warning';
-      } else if (/已收回|已取消|已移至候選|暫時移出|已刪除|已還原|已從本機/.test(msg)) {
-        resolvedTone = 'neutral';
-      }
-
-      el.setAttribute('data-tone', resolvedTone);
-      if (iconEl) {
-        iconEl.innerHTML = buildIslandIconSvg(resolvedTone);
-      }
-      if (textEl) textEl.textContent = msg;
-
-      activeStatusPillTag = opts.tag ? String(opts.tag) : '';
-      if (actionBtn) {
-        if (hasAction) {
-          activeStatusPillActionHandler = opts.onAction;
-          actionBtn.textContent = String(opts.actionLabel);
-          actionBtn.classList.remove('hidden');
-          el.classList.add('has-action');
-        } else {
-          activeStatusPillActionHandler = null;
-          actionBtn.classList.add('hidden');
-          el.classList.remove('has-action');
+      // 1. 同 tag 通知原地更新（保護性釘選在 rank 0 時，非保護通知仍守原位）
+      if (tag) {
+        const sameTagItem = islandStack.find((it) => it && !it.exiting && it.tag === tag);
+        if (sameTagItem) {
+          const curIdx = islandStack.indexOf(sameTagItem);
+          const frontLocked = islandStack[0] && islandStack[0] !== sameTagItem && islandStack[0].protected && !protectedFlag;
+          if (!frontLocked && curIdx > 0) {
+            islandStack.splice(curIdx, 1);
+            islandStack.unshift(sameTagItem);
+          }
+          updateIslandCard(sameTagItem, {
+            message: msg,
+            tone: resolvedTone,
+            iconKind,
+            actionLabel,
+            onAction,
+            showProgress,
+            durationMs: duration,
+            tag,
+            triggerMorphPulse: true
+          });
+          return sameTagItem.el;
         }
       }
-      syncStatusPillProgressBar(Boolean(opts.showProgress), duration);
 
-      const alreadyVisible = islandIsVisible && el.classList.contains('is-visible') && islandOpenP > 0.65;
-      islandIsVisible = true;
-      el.classList.add('is-visible');
-      requestAnimationFrame(() => refreshShellGlass(el));
+      // 2. 前景若為 loading，收到非 loading 結果立即就地蛻變（旋轉球 → 綠勾勾／紅叉）
+      const frontItem = islandStack[0];
+      if (frontItem && !frontItem.exiting && frontItem.tone === 'loading' && resolvedTone !== 'loading') {
+        updateIslandCard(frontItem, {
+          message: msg,
+          tone: resolvedTone,
+          iconKind,
+          actionLabel,
+          onAction,
+          showProgress,
+          durationMs: duration,
+          tag,
+          triggerMorphPulse: true
+        });
+        return frontItem.el;
+      }
 
-      if (alreadyVisible) {
-        // 就地更新（In-Place Morph）：不重播進出場，直接微幅脈衝 scaleX(1.04) -> 1
-        if (!prefersReducedMotion() && typeof el.animate === 'function') {
-          el.getAnimations().forEach((a) => a.cancel());
-          el.animate(
-            [
-              { transform: 'translate3d(-50%, 0, 0) scale3d(1, 1, 1)' },
-              { transform: 'translate3d(-50%, 0, 0) scale3d(1.04, 1.01, 1)', offset: 0.42 },
-              { transform: 'translate3d(-50%, 0, 0) scale3d(1, 1, 1)' }
-            ],
-            { duration: 220, easing: 'cubic-bezier(0.22, 1, 0.36, 1)', fill: 'none' }
-          );
-        }
-      } else if (prefersReducedMotion()) {
-        islandSpring.stop();
-        applyIslandMorphFrame(1, false);
+      // 3. 750ms 內重複內容合併防洗版
+      const now = Date.now();
+      const dupItem = islandStack.find((it) => (
+        it && !it.exiting && it.message === msg && it.tone === resolvedTone && (now - it.createdAt) < 750
+      ));
+      if (dupItem) {
+        dupItem.createdAt = now;
+        updateIslandCard(dupItem, {
+          message: msg,
+          tone: resolvedTone,
+          iconKind,
+          actionLabel,
+          onAction,
+          showProgress,
+          durationMs: duration,
+          tag: dupItem.tag || tag,
+          triggerMorphPulse: islandStack[0] === dupItem
+        });
+        return dupItem.el;
+      }
+
+      // 4. 插入新卡（前景為保護性 Undo/更新 且本則非保護時，貼心退居 rank 1 不覆蓋復原鈕）
+      const newItem = createIslandCardItem({
+        tag,
+        message: msg,
+        tone: resolvedTone,
+        iconKind,
+        actionLabel,
+        onAction,
+        showProgress,
+        durationMs: duration,
+        protected: protectedFlag
+      });
+
+      const keepFrontProtected = Boolean(frontItem && !frontItem.exiting && frontItem.protected && !protectedFlag);
+      if (keepFrontProtected) {
+        islandStack.splice(1, 0, newItem);
       } else {
-        if (typeof el.getAnimations === 'function') el.getAnimations().forEach((a) => a.cancel());
-        // 誕生（GlassToast ARRIVE）：omega=16, zeta=0.6 彈簧張開
-        islandSpring.start({
-          from: 0,
-          to: 1,
-          velocity: 0.5,
-          stiffness: 256,
-          damping: 19.2,
-          onHighFreq: (val) => applyIslandMorphFrame(val, false),
-          onSettle: () => applyIslandMorphFrame(1, false)
+        islandStack.unshift(newItem);
+      }
+
+      // 超出 3 層上限時優先淘汰最舊的非保護尾卡
+      while (islandStack.length > ISLAND_MAX_VISIBLE) {
+        let evictIdx = -1;
+        for (let i = islandStack.length - 1; i >= 0; i--) {
+          if (!islandStack[i].protected) {
+            evictIdx = i;
+            break;
+          }
+        }
+        if (evictIdx === -1) evictIdx = islandStack.length - 1;
+        const evicted = islandStack[evictIdx];
+        dismissIslandCard(evicted, false);
+      }
+
+      deck.appendChild(newItem.el);
+      syncIslandDeckLayout();
+
+      if (prefersReducedMotion()) {
+        newItem.el.classList.remove('is-entering');
+      } else {
+        requestAnimationFrame(() => {
+          requestAnimationFrame(() => {
+            if (!newItem.exiting && newItem.el.isConnected) {
+              newItem.el.classList.remove('is-entering');
+            }
+          });
         });
       }
 
-      statusPillSwipeDismissing = false;
-      statusPillDurationMs = duration;
-      statusPillRemainingMs = duration;
-      statusPillStartedAt = Date.now();
-      statusPillPaused = false;
-      el.classList.remove('is-swiping');
-      el.style.filter = '';
-      if (statusPillTimer) clearTimeout(statusPillTimer);
-      statusPillTimer = setTimeout(() => {
-        statusPillTimer = null;
-        dismissStatusMicroPill(false);
-      }, duration);
+      if (islandStack[0] === newItem && !islandExpanded) {
+        startCardProgressAnim(newItem);
+        newItem.timerId = setTimeout(() => {
+          newItem.timerId = null;
+          dismissIslandCard(newItem, false);
+        }, newItem.remainingMs);
+      } else {
+        pauseIslandCard(newItem);
+      }
+
+      return newItem.el;
     }
+
+    window.showStatusPill = showStatusPill;
+    window.dismissStatusMicroPill = dismissStatusMicroPill;
 
     // ==========================================
     // 11.6 原生 PWA share_target 攔截 ＋ 120Hz 極速匯入琉璃卡（含重複防呆與 3 拍落地動畫）
@@ -16455,133 +16847,7 @@ function updateMobileSheetSummary() {
         }
       });
 
-      // 3. 頂部微狀態膠囊：按住／懸停暫停倒數、1:1 上滑或左右滑關閉、純通知點擊即收合
-      const pill = document.getElementById('statusMicroPill');
-      if (pill) {
-        let dragState = null;
-        const resetSwipeDrag = (animateSnapBack) => {
-          const st = dragState;
-          dragState = null;
-          pill.classList.remove('is-swiping');
-          if (!st || !islandIsVisible) return;
-          if (animateSnapBack && !prefersReducedMotion() && typeof pill.animate === 'function' && st.moved) {
-            const curTransform = pill.style.transform || 'translate3d(-50%, 0px, 0)';
-            const curOpacity = Number(pill.style.opacity === '' ? 1 : pill.style.opacity);
-            pill.style.transform = 'translate3d(-50%, 0px, 0)';
-            pill.style.opacity = '1';
-            pill.animate(
-              [
-                { transform: curTransform, opacity: curOpacity },
-                { transform: 'translate3d(-50%, 0px, 0)', opacity: 1 }
-              ],
-              { duration: 200, easing: 'cubic-bezier(0.22, 1, 0.36, 1)', fill: 'none' }
-            );
-          } else {
-            pill.style.transform = 'translate3d(-50%, 0px, 0)';
-            pill.style.opacity = '1';
-          }
-          resumeStatusMicroPillTimer();
-        };
-
-        pill.addEventListener('pointerenter', (e) => {
-          if (e.pointerType === 'mouse' && islandIsVisible && !dragState) {
-            pauseStatusMicroPillTimer();
-          }
-        });
-        pill.addEventListener('pointerleave', (e) => {
-          if (e.pointerType === 'mouse' && islandIsVisible && !dragState) {
-            resumeStatusMicroPillTimer();
-          }
-        });
-
-        pill.addEventListener('pointerdown', (e) => {
-          if (!islandIsVisible || statusPillSwipeDismissing) return;
-          if (e.button !== undefined && e.button !== 0) return;
-          if (e.target && typeof e.target.closest === 'function' && e.target.closest('#statusMicroPillActionBtn')) {
-            return;
-          }
-          pauseStatusMicroPillTimer();
-          const now = performance.now();
-          dragState = {
-            pointerId: e.pointerId,
-            captured: false,
-            moved: false,
-            startX: e.clientX,
-            startY: e.clientY,
-            lastX: e.clientX,
-            lastY: e.clientY,
-            lastT: now,
-            dx: 0,
-            dy: 0,
-            vx: 0,
-            vy: 0
-          };
-        });
-
-        pill.addEventListener('pointermove', (e) => {
-          if (!dragState || e.pointerId !== dragState.pointerId) return;
-          const now = performance.now();
-          const dt = Math.max(8, now - dragState.lastT);
-          dragState.dx = e.clientX - dragState.startX;
-          dragState.dy = e.clientY - dragState.startY;
-          dragState.vx = (e.clientX - dragState.lastX) / dt;
-          dragState.vy = (e.clientY - dragState.lastY) / dt;
-          dragState.lastX = e.clientX;
-          dragState.lastY = e.clientY;
-          dragState.lastT = now;
-
-          const dist = Math.hypot(dragState.dx, dragState.dy);
-          if (!dragState.moved && dist > 4) {
-            dragState.moved = true;
-            pill.classList.add('is-swiping');
-            if (!dragState.captured && typeof pill.setPointerCapture === 'function') {
-              try {
-                pill.setPointerCapture(e.pointerId);
-                dragState.captured = true;
-              } catch (_) {}
-            }
-          }
-          if (dragState.moved) {
-            const visualDy = dragState.dy > 0 ? Math.min(18, dragState.dy * 0.25) : dragState.dy;
-            const fade = Math.max(0.32, 1 - Math.max(-dragState.dy / 72, Math.abs(dragState.dx) / 140));
-            pill.style.transform = `translate3d(calc(-50% + ${dragState.dx.toFixed(1)}px), ${visualDy.toFixed(1)}px, 0)`;
-            pill.style.opacity = fade.toFixed(3);
-          }
-        });
-
-        pill.addEventListener('pointerup', (e) => {
-          if (!dragState || e.pointerId !== dragState.pointerId) return;
-          const st = dragState;
-          const dist = Math.hypot(st.dx, st.dy);
-          const shouldDismiss = st.dy < -18 || Math.abs(st.dx) > 44 || st.vy < -0.35 || Math.abs(st.vx) > 0.42;
-          if (st.captured && typeof pill.releasePointerCapture === 'function') {
-            try { pill.releasePointerCapture(e.pointerId); } catch (_) {}
-          }
-          if (shouldDismiss) {
-            dragState = null;
-            triggerHaptic('selection');
-            const visualDy = st.dy > 0 ? Math.min(18, st.dy * 0.25) : st.dy;
-            dismissStatusMicroPill(false, { swiped: true, dx: st.dx, dy: visualDy, vx: st.vx, vy: st.vy });
-            return;
-          }
-          if (dist < 6 && !pill.classList.contains('has-action')) {
-            dragState = null;
-            pill.classList.remove('is-swiping');
-            triggerHaptic('selection');
-            dismissStatusMicroPill(false);
-            return;
-          }
-          resetSwipeDrag(true);
-        });
-
-        pill.addEventListener('pointercancel', (e) => {
-          if (!dragState || e.pointerId !== dragState.pointerId) return;
-          if (dragState.captured && typeof pill.releasePointerCapture === 'function') {
-            try { pill.releasePointerCapture(e.pointerId); } catch (_) {}
-          }
-          resetSwipeDrag(true);
-        });
-      }
+      // 3. 頂部黑曜石動態島多通知卡匣手勢已由每張 .lg-island-card 的 attachIslandCardGestures 獨立掛載
     }
 
     let pinchZoomGuardBound = false;

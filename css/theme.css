@@ -596,7 +596,7 @@ html[data-theme="dark"] body.is-memory-mode {
   #spotActionMenuGlass,
   #lgScrubPickerPopover,
   #shareQuickImportPanel,
-  #statusMicroPill,
+  #statusMicroPill .lg-island-card,
   #mobileTabNav,
   body > footer,
   .lg-shell-blur {

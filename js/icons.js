@@ -10,6 +10,11 @@ const ICON_PATHS = Object.freeze({
   // 互動與狀態
   'check': '<path d="M20 6 9 17l-5-5" />',
   'check-draw': '<path class="lg-island-check-path" d="M20 6 9 17l-5-5" />',
+  'check-island': '<circle class="lg-island-ring-path" cx="12" cy="12" r="9.25" pathLength="1" /><path class="lg-island-check-stroke" d="M7.6 12.4 10.6 15.4 16.6 9.1" pathLength="1" />',
+  'error-island': '<circle class="lg-island-ring-path" cx="12" cy="12" r="9.25" pathLength="1" /><path class="lg-island-x-a" d="M9.2 9.2 14.8 14.8" pathLength="1" /><path class="lg-island-x-b" d="M14.8 9.2 9.2 14.8" pathLength="1" />',
+  'warning-island': '<path d="M12 8.2v4.6" /><path d="M12 16h.01" />',
+  'rotate-ccw': '<path d="M3 12a9 9 0 1 0 3-6.7L3 8" /><path d="M3 3v5h5" />',
+  'info-dot': '<circle cx="12" cy="12" r="9" /><path d="M12 11.2v4.3" /><path d="M12 8.2h.01" />',
   'x': '<path d="M18 6 6 18" /><path d="m6 6 12 12" />',
   'heart': '<path d="M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z" />',
   'heart-filled': '<path fill="currentColor" d="M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z" />',

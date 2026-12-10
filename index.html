@@ -1430,13 +1430,8 @@
     </div>
   </div>
 
-  <!-- 頂部黑曜石動態島狀態引擎（Obsidian Dynamic Island：鎖定頂部安全區中央，z-index: 9999，外殼觸控穿透防誤擋） -->
-  <div id="statusMicroPill" class="lg-obsidian-island" data-island-engine="obsidian" data-tone="success" role="status" aria-live="polite">
-    <span id="statusMicroPillIcon" class="lg-island-icon" aria-hidden="true"></span>
-    <span id="statusMicroPillText"></span>
-    <button type="button" id="statusMicroPillActionBtn" class="rb-pill-action-btn hidden" onclick="event.stopPropagation(); handleStatusPillAction();">查看</button>
-    <span id="statusMicroPillProgress" class="lg-island-progress" aria-hidden="true"></span>
-  </div>
+  <!-- 頂部黑曜石動態島多通知卡匣（Obsidian Dynamic Island Deck v2：鎖定頂部安全區中央，z-index: 9999，外殼觸控穿透防誤擋） -->
+  <div id="statusMicroPill" class="lg-island-deck" data-island-engine="obsidian-v2" role="region" aria-label="狀態通知" aria-live="polite" aria-atomic="false"></div>
 
   <script defer src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
   <script defer src="https://www.gstatic.com/firebasejs/10.12.2/firebase-database-compat.js"></script>

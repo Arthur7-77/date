@@ -671,7 +671,6 @@ function isElementVisibleForGlass(el) {
     if (!pop || pop.dataset.lgMenuState !== 'open') return false;
   }
   if (el.id === 'lgScrubPickerPopover' && !el.classList.contains('is-open')) return false;
-  if (el.id === 'statusMicroPill' && !el.classList.contains('is-visible')) return false;
   if (el.id === 'shareQuickImportPanel') {
     const modal = document.getElementById('shareQuickImportModal');
     if (!modal || !modal.classList.contains('is-open')) return false;
@@ -3073,8 +3072,7 @@ export function initLiquidGlassEngine() {
     ['#lgScrubPickerPopover', 'popover'],
     ['#spotModal .rb-modal-panel', 'popover'],
     ['#navProviderPromptPanel', 'popover'],
-    ['#shareQuickImportPanel', 'hero'],
-    ['#statusMicroPill', 'obsidian']
+    ['#shareQuickImportPanel', 'hero']
   ];
   shellBindings.forEach(([sel, preset]) => {
     document.querySelectorAll(sel).forEach((el) => registerOuterShell(el, preset));
