@@ -1412,10 +1412,6 @@ html[data-theme="dark"] .rb-detail-edit-btn[aria-expanded="true"] {
   border-color: rgba(255, 255, 255, 0.36) !important;
   color: #FFFFFF !important;
 }
-.rb-detail-edit-btn:active {
-  transform: scale(0.96) !important;
-  transition: transform 88ms ease-out !important;
-}
 
 /* 第三層：俐落 40px 膠囊雙開關（左圖文鎖死零位移 ＋ 右獨立計數槽；解除 CSS :active 搶戲根除手機兩段回彈） */
 #previewActionGrid {
@@ -5008,12 +5004,12 @@ body.is-memory-mode #headerPopoverPortal .rb-header-popover {
     0 3px 10px rgba(15, 23, 42, 0.08);
   transition: none !important;
 }
-#spotActionMenuList.rb-spot-action-list {
+.rb-spot-action-list {
   position: relative;
   z-index: 1;
   display: flex;
   flex-direction: column;
-  padding: 5px;
+  padding: 6px;
   width: 100%;
   box-sizing: border-box;
 }
@@ -5104,8 +5100,10 @@ body.is-memory-mode #headerPopoverPortal .rb-header-popover {
   }
 }
 .rb-spot-action-sep {
+  display: block;
+  flex-shrink: 0;
   height: 1px;
-  margin: 3px 8px;
+  margin: 4px 10px;
   background: rgba(15, 23, 42, 0.065);
   pointer-events: none;
 }
@@ -8616,10 +8614,18 @@ html[data-theme="dark"] .rb-spot-action-sep {
   translate: 0 0;
 }
 
-/* 3. 詳情頁行內 Liquid Glass 展開抽屜（#previewWeeklyHoursDrawer & #detailActionMenuDrawer 共用：GlassMenu Grow ＋ 同步下方避讓，零 nested backdrop-filter） */
+/* 3. 詳情頁行內 Liquid Glass 展開抽屜（WebGL2 GlassDropdownMenu Stretch / GlassMenu Grow ＋ 同步下方避讓） */
+.rb-detail-meta-group {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+  width: 100%;
+  min-width: 0;
+}
 .rb-detail-inline-drawer {
   position: relative;
-  z-index: 4;
+  z-index: 5;
   width: 100%;
   height: 0;
   margin-top: 0;
@@ -8640,6 +8646,9 @@ html[data-theme="dark"] .rb-spot-action-sep {
   visibility: visible;
   pointer-events: auto;
 }
+#detailActionMenuDrawer[data-lg-menu-state="open"] {
+  margin-top: 12px;
+}
 .rb-detail-inline-drawer[data-lg-menu-state="closing"] {
   pointer-events: none;
 }
@@ -8656,9 +8665,40 @@ html[data-theme="dark"] .rb-spot-action-sep {
   box-sizing: border-box;
 }
 .rb-detail-inline-drawer.is-align-end .rb-detail-action-stage {
-  width: 196px;
+  width: 184px;
   max-width: 100%;
   margin-left: auto;
+}
+.rb-detail-popup-canvas {
+  position: absolute;
+  z-index: 0;
+  max-width: none;
+  pointer-events: none;
+}
+.rb-detail-inline-drawer[data-lg-webgl-popup="1"] .rb-detail-inline-glass {
+  background: transparent !important;
+  border-color: transparent !important;
+  box-shadow:
+    0 14px 30px -6px rgba(15, 23, 42, 0.14),
+    0 3px 8px rgba(15, 23, 42, 0.06) !important;
+}
+html[data-theme="dark"] .rb-detail-inline-drawer[data-lg-webgl-popup="1"] .rb-detail-inline-glass {
+  box-shadow:
+    0 16px 34px -6px rgba(2, 6, 23, 0.56),
+    0 3px 10px -1px rgba(2, 6, 23, 0.36) !important;
+}
+body.is-memory-mode .rb-detail-inline-drawer[data-lg-webgl-popup="1"] .rb-detail-inline-glass {
+  box-shadow:
+    0 14px 30px -6px rgba(96, 62, 24, 0.14),
+    0 3px 8px rgba(96, 62, 24, 0.06) !important;
+}
+html[data-theme="dark"] body.is-memory-mode .rb-detail-inline-drawer[data-lg-webgl-popup="1"] .rb-detail-inline-glass {
+  box-shadow:
+    0 16px 34px -6px rgba(12, 8, 4, 0.58),
+    0 3px 10px -1px rgba(12, 8, 4, 0.38) !important;
+}
+.rb-detail-inline-drawer[data-lg-webgl-popup="1"] .rb-detail-inline-glass::after {
+  display: none !important;
 }
 .rb-detail-inline-glass {
   position: absolute;

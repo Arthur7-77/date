@@ -696,70 +696,72 @@
 
           <!-- 詳情主內容區（站點切換時播放克制 220ms 長尾滑行淡入轉場） -->
           <div id="previewDetailAnimBody" class="flex flex-col gap-2.5 w-full min-w-0">
-          <!-- 精煉資訊與工具整合列（固定 36px 單行：分類膠囊 ＋ 營業時間膠囊 ＋ 編輯微鈕，投票者已整併進下方想去大按鈕） -->
-          <div class="rb-detail-meta-toolbar">
-            <div class="rb-detail-meta-left">
-              <span id="previewCategory" class="px-2.5 py-1 rounded-[10px] bg-[var(--bg-canvas)] text-[var(--ink-secondary)] text-[11px] sm:text-xs font-semibold leading-none inline-flex items-center gap-1 shrink-0">景點玩樂</span>
-              <span class="inline-flex items-center gap-1 min-w-0 flex-1">
-                <button type="button" id="previewOpeningHours" onclick="togglePreviewWeeklyHours()" title="點擊展開或收合完整一週營業時間"
-                  class="rb-btn px-2.5 py-1 rounded-full bg-amber-50 text-amber-800 border border-amber-200/80 text-[11px] sm:text-xs font-semibold cursor-pointer text-left leading-none inline-flex items-center gap-1 min-w-0 max-w-full">
-                  <span class="rb-hours-text-fade">營業時間讀取中</span>
-                </button>
+          <!-- 精煉資訊與行內展開抽屜整合群組（共用零雙重間隔容器，徹底消滅按鈕列下方多餘 20px 空隙） -->
+          <div class="rb-detail-meta-group">
+            <div class="rb-detail-meta-toolbar">
+              <div class="rb-detail-meta-left">
+                <span id="previewCategory" class="px-2.5 py-1 rounded-[10px] bg-[var(--bg-canvas)] text-[var(--ink-secondary)] text-[11px] sm:text-xs font-semibold leading-none inline-flex items-center gap-1 shrink-0">景點玩樂</span>
+                <span class="inline-flex items-center gap-1 min-w-0 flex-1">
+                  <button type="button" id="previewOpeningHours" onclick="togglePreviewWeeklyHours()" title="點擊展開或收合完整一週營業時間"
+                    class="rb-btn px-2.5 py-1 rounded-full bg-amber-50 text-amber-800 border border-amber-200/80 text-[11px] sm:text-xs font-semibold cursor-pointer text-left leading-none inline-flex items-center gap-1 min-w-0 max-w-full">
+                    <span class="rb-hours-text-fade">營業時間讀取中</span>
+                  </button>
 
-              </span>
-            </div>
-            <div class="rb-detail-meta-actions">
-              <button type="button" onclick="event.stopPropagation(); openSpotActionMenu(event, null, 'detail')"
-                aria-haspopup="menu" aria-expanded="false" aria-controls="detailActionMenuDrawer" aria-label="地點更多操作" title="編輯或刪除此地點"
-                class="rb-detail-edit-btn rb-edit-only-tool lg-btn-light-subtle">
-                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                  <circle cx="12" cy="12" r="1.25" fill="currentColor" /><circle cx="19" cy="12" r="1.25" fill="currentColor" /><circle cx="5" cy="12" r="1.25" fill="currentColor" />
-                </svg>
-              </button>
-            </div>
-          </div>
-
-          <!-- 可展開的一週營業時間抽屜（inline GlassMenu Grow：玻璃外殼自營業時間膠囊液態生長，下方內容同步避讓） -->
-          <div id="previewWeeklyHoursDrawer" class="rb-detail-inline-drawer" data-lg-menu-state="closed" aria-hidden="true">
-            <div id="previewWeeklyHoursStage" class="rb-detail-inline-stage">
-              <div id="previewWeeklyHoursGlass" class="rb-detail-inline-glass" aria-hidden="true"></div>
-              <div id="previewWeeklyHoursInner" class="rb-detail-inline-content rb-weekly-hours-card text-xs"></div>
-            </div>
-          </div>
-
-          <!-- 詳情頁「⋯」行內液態選單（inline GlassMenu Grow：玻璃外殼自 ⋯ 圓鈕液態生長，下方內容同步避讓） -->
-          <div id="detailActionMenuDrawer" class="rb-detail-inline-drawer is-align-end" data-lg-menu-state="closed" aria-hidden="true">
-            <div id="detailActionMenuStage" class="rb-detail-inline-stage rb-detail-action-stage" role="menu" aria-label="站點操作選單">
-              <div id="detailActionMenuGlass" class="rb-detail-inline-glass" aria-hidden="true"></div>
-              <div id="detailActionMenuList" class="rb-detail-inline-content rb-spot-action-list">
-                <button type="button" role="menuitem" data-glass-item="" style="--glass-i: 0" onclick="handleSpotActionMenuEdit()" class="rb-spot-action-item rb-btn">
-                  <svg class="w-3.5 h-3.5 shrink-0 text-[var(--ink-secondary)]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                    <path d="M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497z" />
+                </span>
+              </div>
+              <div class="rb-detail-meta-actions">
+                <button type="button" onclick="event.stopPropagation(); openSpotActionMenu(event, null, 'detail')"
+                  aria-haspopup="menu" aria-expanded="false" aria-controls="detailActionMenuDrawer" aria-label="地點更多操作" title="編輯或刪除此地點"
+                  class="rb-detail-edit-btn rb-edit-only-tool lg-btn-light-subtle">
+                  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <circle cx="12" cy="12" r="1.25" fill="currentColor" /><circle cx="19" cy="12" r="1.25" fill="currentColor" /><circle cx="5" cy="12" r="1.25" fill="currentColor" />
                   </svg>
-                  <span>編輯地點</span>
                 </button>
-                <span class="rb-spot-action-sep" data-glass-item="" style="--glass-i: 0" aria-hidden="true"></span>
-                <button type="button" role="menuitem" data-glass-item="" style="--glass-i: 1" onclick="handleSpotActionMenuRefresh()" class="rb-spot-action-item rb-btn">
-                  <svg class="w-3.5 h-3.5 shrink-0 text-[var(--ink-secondary)]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8" /><path d="M21 3v5h-5" /><path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16" /><path d="M8 16H3v5" /></svg>
-                  <span>更新店家資訊</span>
-                </button>
-                <button type="button" role="menuitem" data-glass-item="" style="--glass-i: 2" id="detailActionMenuAltMapBtn" onclick="handleSpotActionMenuAltMap()" class="rb-spot-action-item rb-btn hidden">
-                  <svg class="w-3.5 h-3.5 shrink-0 text-[var(--ink-secondary)]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 17 17 7" /><path d="M7 7h10v10" /></svg>
-                  <span id="detailActionMenuAltMapLabel">改用 Google 地圖開啟</span>
-                </button>
-                <span class="rb-spot-action-sep" data-glass-item="" style="--glass-i: 2" aria-hidden="true"></span>
-                <button type="button" role="menuitem" data-glass-item="" style="--glass-i: 3" onclick="handleSpotActionMenuDelete()" class="rb-spot-action-item is-danger rb-btn">
-                  <svg class="w-3.5 h-3.5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                    <path d="M3 6h18" /><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6" /><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2" />
-                  </svg>
-                  <span>刪除地點</span>
-                </button>
+              </div>
+            </div>
+
+            <!-- 可展開的一週營業時間抽屜（inline GlassMenu Grow：WebGL2 玻璃外殼自營業時間膠囊液態生長，下方內容同步避讓） -->
+            <div id="previewWeeklyHoursDrawer" class="rb-detail-inline-drawer" data-lg-menu-state="closed" aria-hidden="true">
+              <div id="previewWeeklyHoursStage" class="rb-detail-inline-stage">
+                <div id="previewWeeklyHoursGlass" class="rb-detail-inline-glass" aria-hidden="true"></div>
+                <div id="previewWeeklyHoursInner" class="rb-detail-inline-content rb-weekly-hours-card text-xs"></div>
+              </div>
+            </div>
+
+            <!-- 詳情頁「⋯」行內液態選單（inline GlassDropdownMenu Stretch：WebGL2 液態頸部拉伸／回捲 ＋ 項目階梯浮現） -->
+            <div id="detailActionMenuDrawer" class="rb-detail-inline-drawer is-align-end" data-lg-menu-state="closed" aria-hidden="true">
+              <div id="detailActionMenuStage" class="rb-detail-inline-stage rb-detail-action-stage" role="menu" aria-label="站點操作選單">
+                <div id="detailActionMenuGlass" class="rb-detail-inline-glass" aria-hidden="true"></div>
+                <div id="detailActionMenuList" class="rb-detail-inline-content rb-spot-action-list">
+                  <button type="button" role="menuitem" data-glass-item="" style="--glass-i: 0" onclick="handleSpotActionMenuEdit()" class="rb-spot-action-item rb-btn">
+                    <svg class="w-3.5 h-3.5 shrink-0 text-[var(--ink-secondary)]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                      <path d="M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497z" />
+                    </svg>
+                    <span>編輯地點</span>
+                  </button>
+                  <span class="rb-spot-action-sep" data-glass-item="" style="--glass-i: 0" aria-hidden="true"></span>
+                  <button type="button" role="menuitem" data-glass-item="" style="--glass-i: 1" onclick="handleSpotActionMenuRefresh()" class="rb-spot-action-item rb-btn">
+                    <svg class="w-3.5 h-3.5 shrink-0 text-[var(--ink-secondary)]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8" /><path d="M21 3v5h-5" /><path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16" /><path d="M8 16H3v5" /></svg>
+                    <span>更新店家資訊</span>
+                  </button>
+                  <button type="button" role="menuitem" data-glass-item="" style="--glass-i: 2" id="detailActionMenuAltMapBtn" onclick="handleSpotActionMenuAltMap()" class="rb-spot-action-item rb-btn hidden">
+                    <svg class="w-3.5 h-3.5 shrink-0 text-[var(--ink-secondary)]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 17 17 7" /><path d="M7 7h10v10" /></svg>
+                    <span id="detailActionMenuAltMapLabel">改用 Google 地圖開啟</span>
+                  </button>
+                  <span class="rb-spot-action-sep" data-glass-item="" style="--glass-i: 2" aria-hidden="true"></span>
+                  <button type="button" role="menuitem" data-glass-item="" style="--glass-i: 3" onclick="handleSpotActionMenuDelete()" class="rb-spot-action-item is-danger rb-btn">
+                    <svg class="w-3.5 h-3.5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                      <path d="M3 6h18" /><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6" /><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2" />
+                    </svg>
+                    <span>刪除地點</span>
+                  </button>
+                </div>
               </div>
             </div>
           </div>
 
           <!-- 投票與決策列上移（設計即引導：投票者直接整合進想去大按鈕，固定高度零跳位） -->
-          <div class="flex flex-col gap-2.5 pt-2.5">
+          <div class="flex flex-col gap-2.5 pt-0.5">
             <div id="previewMetaNoteGroup" class="hidden space-y-1.5">
               <p id="previewNote" class="text-xs text-[var(--ink-secondary)] leading-relaxed"></p>
             </div>

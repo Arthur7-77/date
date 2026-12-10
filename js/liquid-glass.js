@@ -19,6 +19,11 @@ import {
 } from './physics.js';
 import { attachGlassTabsLens } from './glass-lens.js';
 import { attachGlassSwitch } from './glass-switch.js';
+import {
+  openDetailGlassPopup,
+  closeDetailGlassPopup,
+  setDetailGlassPopupSolidMode
+} from './glass-popup.js';
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
 const DISPERSION_SPREAD = 0.22;
@@ -1097,7 +1102,7 @@ export function animateSegmentedTabTo(containerId, activeBtn, opts) {
 // ------------------------------------------------------------
 function attachPointerSpecular() {
   if (typeof document === 'undefined') return;
-  const targetSelector = '.rb-map-circle-tool, .rb-header-chip, .rb-spot-modal-close, .lg-btn-light-primary, .lg-btn-light-subtle, .lg-btn-gem, .lg-btn-dark, #roleSwitcherPillBtn';
+  const targetSelector = '.rb-map-circle-tool, .rb-header-chip, .rb-spot-modal-close, .lg-btn-light-primary, .lg-btn-light-subtle:not(.rb-detail-edit-btn), .lg-btn-gem, .lg-btn-dark, #roleSwitcherPillBtn';
   let activePressedEl = null;
   let hoverTargetEl = null;
   let hoverRafId = 0;
@@ -1208,7 +1213,7 @@ function syncNeighborColorBleed() {
 
 function attachGelButtonPhysics() {
   if (typeof document === 'undefined') return;
-  const selector = '.lg-btn-gem, .lg-btn-dark, .lg-btn-light-primary:not(#menuVoteBtn):not(#menuCheckBtn), .lg-btn-light-subtle, #roleSwitcherPillBtn, #headerDateModule, #previewOpeningHours, #headerLogoBadge, .rb-map-circle-tool';
+  const selector = '.lg-btn-gem, .lg-btn-dark, .lg-btn-light-primary:not(#menuVoteBtn):not(#menuCheckBtn), .lg-btn-light-subtle:not(.rb-detail-edit-btn), #roleSwitcherPillBtn, #headerDateModule, #headerLogoBadge, .rb-map-circle-tool';
   const gelStates = new WeakMap();
   const activeAnimSet = new Set();
   const supportsHover = Boolean(hoverMediaQuery?.matches);
@@ -1282,7 +1287,7 @@ function attachGelButtonPhysics() {
       const dt = Math.min(0.034, Math.max(0.001, elapsed / 1000));
 
       Array.from(activeAnimSet).forEach((st) => {
-        if (!st.el.isConnected || st.el.dataset.lgSelectActive === '1' || st.el.closest?.('#mobileSheetActionRow.is-dock-morphing')) {
+        if (!st.el.isConnected || st.el.dataset.lgSelectActive === '1' || st.el.dataset.lgMenuTrigger === '1' || st.el.closest?.('#mobileSheetActionRow.is-dock-morphing')) {
           clearInlineGel(st);
           return;
         }
@@ -1364,7 +1369,7 @@ function attachGelButtonPhysics() {
         }
       }
       hoveredEl = el || null;
-      if (!el || el.disabled || el.dataset.lgSelectActive === '1' || el.closest('#mobileSheetActionRow.is-dock-morphing')) return;
+      if (!el || el.disabled || el.dataset.lgSelectActive === '1' || el.dataset.lgMenuTrigger === '1' || el.closest('#mobileSheetActionRow.is-dock-morphing')) return;
       const w = el.offsetWidth || 44;
       const h = el.offsetHeight || 44;
       const st = getOrCreateState(el);
@@ -2823,6 +2828,10 @@ function startGlassMenuLoop() {
 
 export function openGlassMenu(popoverEl, opts = {}) {
   if (!popoverEl) return;
+  if (opts.mode === 'inline' || popoverEl.classList.contains('rb-detail-inline-drawer')) {
+    openDetailGlassPopup(popoverEl, opts);
+    return;
+  }
   const {
     mode = 'popover',
     opening = 'grow',
@@ -2973,6 +2982,10 @@ export function openGlassMenu(popoverEl, opts = {}) {
 
 export function closeGlassMenu(popoverEl, opts = {}) {
   if (!popoverEl) return;
+  if (popoverEl.classList.contains('rb-detail-inline-drawer')) {
+    closeDetailGlassPopup(popoverEl, opts);
+    return;
+  }
   const { instant = false, onClosed = null } = opts;
   const st = glassMenuStates.get(popoverEl);
   if (!st) {
@@ -3119,6 +3132,7 @@ export function initLiquidGlassEngine() {
   attachGelButtonPhysics();
 
   // 4. 監聽系統無障礙透明度／對比變化，立即降級回 Tier 0
+  setDetailGlassPopupSolidMode(Boolean(solidMediaQuery?.matches));
   if (solidMediaQuery) {
     const handleA11yChange = () => {
       registeredShells.forEach((entry) => updateSingleShell(entry));
@@ -3126,6 +3140,7 @@ export function initLiquidGlassEngine() {
         trackBLenses.forEach((state) => clearInPlaceLensFilter(state));
         glassTabControllers.forEach((ctrl) => ctrl.forceStop());
       }
+      setDetailGlassPopupSolidMode(Boolean(solidMediaQuery.matches));
       glassSwitchControllers.forEach((ctrl) => ctrl.setSolidMode(solidMediaQuery.matches));
     };
     if (typeof solidMediaQuery.addEventListener === 'function') {

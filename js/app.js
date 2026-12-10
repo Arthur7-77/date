@@ -9384,27 +9384,32 @@ function updateMobileSheetSummary() {
       if (hoursEl) {
         const dayHours = getSpotHoursForPlannedDate(spot);
         const formattedHours = formatSpotHoursDisplay(dayHours);
-        const caretSvg = hasWeekly
-          ? lucideIcon('chevron-down', 'rb-caret w-3 h-3 shrink-0 opacity-75')
-          : '';
-        if (dayHours) {
-          const isMiddayBreak = !formattedHours.isClosed && (String(formattedHours.text || '').match(/\d{1,2}:\d{2}\s*[-–—~～]\s*\d{1,2}:\d{2}/g) || []).length >= 2;
-          if (formattedHours.isClosed) {
-            hoursEl.innerHTML = `${lucideIcon('alert-triangle', 'w-3.5 h-3.5 shrink-0')}<span class="rb-hours-text-fade">${escapeHtml(formattedHours.text)}</span>${caretSvg}`;
-            hoursEl.className = 'rb-btn rb-tint-coral px-2.5 py-1 rounded-full text-xs font-bold cursor-pointer text-left inline-flex items-center gap-1 min-w-0 max-w-full whitespace-nowrap tabular-nums';
-          } else if (isMiddayBreak) {
-            hoursEl.innerHTML = `${lucideIcon('clock', 'w-3.5 h-3.5 shrink-0')}<span class="rb-hours-text-fade">${escapeHtml(formattedHours.text)}</span>${caretSvg}`;
-            hoursEl.className = 'rb-btn rb-tint-amber px-2.5 py-1 rounded-full text-xs font-semibold cursor-pointer text-left inline-flex items-center gap-1 min-w-0 max-w-full whitespace-nowrap tabular-nums';
+        const isFetchingHours = !dayHours && hoursFetchingInFlight.has(spot.id);
+        const renderKey = `${spot.id}|${dayHours ? `${formattedHours.text}|${formattedHours.isClosed ? 1 : 0}` : (isFetchingHours ? 'loading' : 'none')}|${hasWeekly ? 1 : 0}`;
+        if (hoursEl.dataset.hoursRenderKey !== renderKey) {
+          hoursEl.dataset.hoursRenderKey = renderKey;
+          const caretSvg = hasWeekly
+            ? lucideIcon('chevron-down', 'rb-caret w-3 h-3 shrink-0 opacity-75')
+            : '';
+          if (dayHours) {
+            const isMiddayBreak = !formattedHours.isClosed && (String(formattedHours.text || '').match(/\d{1,2}:\d{2}\s*[-–—~～]\s*\d{1,2}:\d{2}/g) || []).length >= 2;
+            if (formattedHours.isClosed) {
+              hoursEl.innerHTML = `${lucideIcon('alert-triangle', 'w-3.5 h-3.5 shrink-0')}<span class="rb-hours-text-fade">${escapeHtml(formattedHours.text)}</span>${caretSvg}`;
+              hoursEl.className = 'rb-btn rb-tint-coral px-2.5 py-1 rounded-full text-xs font-bold cursor-pointer text-left inline-flex items-center gap-1 min-w-0 max-w-full whitespace-nowrap tabular-nums';
+            } else if (isMiddayBreak) {
+              hoursEl.innerHTML = `${lucideIcon('clock', 'w-3.5 h-3.5 shrink-0')}<span class="rb-hours-text-fade">${escapeHtml(formattedHours.text)}</span>${caretSvg}`;
+              hoursEl.className = 'rb-btn rb-tint-amber px-2.5 py-1 rounded-full text-xs font-semibold cursor-pointer text-left inline-flex items-center gap-1 min-w-0 max-w-full whitespace-nowrap tabular-nums';
+            } else {
+              hoursEl.innerHTML = `${lucideIcon('clock', 'w-3.5 h-3.5 shrink-0 text-[var(--status-ok-dot)]')}<span class="rb-hours-text-fade">${escapeHtml(formattedHours.text)}</span>${caretSvg}`;
+              hoursEl.className = 'rb-btn rb-tint-hours-open px-2.5 py-1 rounded-full text-xs font-semibold cursor-pointer text-left inline-flex items-center gap-1 min-w-0 max-w-full whitespace-nowrap tabular-nums';
+            }
+          } else if (isFetchingHours) {
+            hoursEl.innerHTML = `${lucideIcon('clock', 'w-3.5 h-3.5 shrink-0 text-[var(--ink-l3)]')}<span class="rb-hours-text-fade">營業時間讀取中...</span>`;
+            hoursEl.className = 'rb-btn rb-skeleton px-2.5 py-1 rounded-full text-latte border border-roseTea/20 text-xs font-medium cursor-pointer text-left inline-flex items-center gap-1 min-w-0 max-w-full whitespace-nowrap';
           } else {
-            hoursEl.innerHTML = `${lucideIcon('clock', 'w-3.5 h-3.5 shrink-0 text-[var(--status-ok-dot)]')}<span class="rb-hours-text-fade">${escapeHtml(formattedHours.text)}</span>${caretSvg}`;
-            hoursEl.className = 'rb-btn rb-tint-hours-open px-2.5 py-1 rounded-full text-xs font-semibold cursor-pointer text-left inline-flex items-center gap-1 min-w-0 max-w-full whitespace-nowrap tabular-nums';
+            hoursEl.innerHTML = `${lucideIcon('clock', 'w-3.5 h-3.5 shrink-0 text-[var(--ink-l3)]')}<span class="rb-hours-text-fade">未提供時段</span>`;
+            hoursEl.className = 'rb-btn rb-btn-secondary px-2.5 py-1 rounded-full text-[var(--ink-l3)] text-xs font-medium cursor-pointer text-left inline-flex items-center gap-1 min-w-0 max-w-full whitespace-nowrap';
           }
-        } else if (hoursFetchingInFlight.has(spot.id)) {
-          hoursEl.innerHTML = `${lucideIcon('clock', 'w-3.5 h-3.5 shrink-0 text-[var(--ink-l3)]')}<span class="rb-hours-text-fade">營業時間讀取中...</span>`;
-          hoursEl.className = 'rb-btn rb-skeleton px-2.5 py-1 rounded-full text-latte border border-roseTea/20 text-xs font-medium cursor-pointer text-left inline-flex items-center gap-1 min-w-0 max-w-full whitespace-nowrap';
-        } else {
-          hoursEl.innerHTML = `${lucideIcon('clock', 'w-3.5 h-3.5 shrink-0 text-[var(--ink-l3)]')}<span class="rb-hours-text-fade">未提供時段</span>`;
-          hoursEl.className = 'rb-btn rb-btn-secondary px-2.5 py-1 rounded-full text-[var(--ink-l3)] text-xs font-medium cursor-pointer text-left inline-flex items-center gap-1 min-w-0 max-w-full whitespace-nowrap';
         }
         hoursEl.setAttribute('aria-expanded', previewWeeklyDrawerOpen && hasWeekly ? 'true' : 'false');
         hoursEl.setAttribute('aria-controls', 'previewWeeklyHoursDrawer');
@@ -11153,12 +11158,13 @@ function updateMobileSheetSummary() {
       if (!activeContainer || !triggerEl) return;
 
       const menuState = activeContainer.dataset.lgMenuState || 'closed';
-      // 再次點擊同一顆「⋯」直接收合（支援清單重繪重建節點與展開中途平滑反轉收回）
-      if (
-        spotActionMenuTargetId === resolvedId
+      // 再次點擊同一顆「⋯」直接收合（詳情頁與清單卡片皆保證再次點擊即平滑反轉收回）
+      const isAlreadyOpenDetail = isDetailSource && (menuState === 'open' || menuState === 'opening' || activeContainer.classList.contains('is-open'));
+      const isAlreadyOpenCard = !isDetailSource
+        && spotActionMenuTargetId === resolvedId
         && spotActionMenuSourceKind === resolvedSourceKind
-        && (menuState === 'open' || menuState === 'opening' || activeContainer.classList.contains('is-open'))
-      ) {
+        && (menuState === 'open' || menuState === 'opening' || activeContainer.classList.contains('is-open'));
+      if (isAlreadyOpenDetail || isAlreadyOpenCard) {
         closeSpotActionMenu({ userDismiss: true });
         return;
       }
@@ -11204,8 +11210,8 @@ function updateMobileSheetSummary() {
           listEl: detailListEl,
           originEl: triggerEl,
           items: visibleMenuItems,
-          baseRadius: 18,
-          openMarginTop: 8,
+          baseRadius: 20,
+          openMarginTop: 12,
           isFramelessTrigger: false
         });
         return;
@@ -16741,9 +16747,16 @@ function updateMobileSheetSummary() {
           clearSpotActionMenuGhostClickShield();
         }
       }, { passive: true, capture: true });
-      window.addEventListener('resize', () => closeSpotActionMenu({ instant: true }), { passive: true });
+      let lastMenuResizeW = window.innerWidth || 0;
+      window.addEventListener('resize', () => {
+        const nextW = window.innerWidth || 0;
+        if (Math.abs(nextW - lastMenuResizeW) > 12) {
+          lastMenuResizeW = nextW;
+          closeSpotActionMenu({ instant: true });
+        }
+      }, { passive: true });
 
-      // 5. 點擊外部（包含霧幕與地圖空白處）立即收合所有頂部氣泡與詳情行內選單（使用 composedPath 避免氣泡內原地重繪時誤關）
+      // 5. 點擊外部（包含霧幕與地圖空白處）立即收合所有頂部氣泡與詳情行內選單／營業時間抽屜（使用 composedPath 避免誤關）
       document.addEventListener('click', (e) => {
         const target = e.target;
         const path = typeof e.composedPath === 'function' ? e.composedPath() : null;
@@ -16765,6 +16778,19 @@ function updateMobileSheetSummary() {
             : ((detailDrawerEl && target && detailDrawerEl.contains(target)) || (detailEditBtn && target && detailEditBtn.contains(target)));
           if (!insideDetailMenu) {
             closeSpotActionMenu({ userDismiss: true });
+          }
+        }
+
+        if (previewWeeklyDrawerOpen) {
+          const weeklyDrawerEl = document.getElementById('previewWeeklyHoursDrawer');
+          const hoursBtn = document.getElementById('previewOpeningHours');
+          const insideWeekly = path
+            ? ((weeklyDrawerEl && path.includes(weeklyDrawerEl)) || (hoursBtn && path.includes(hoursBtn)))
+            : ((weeklyDrawerEl && target && weeklyDrawerEl.contains(target)) || (hoursBtn && target && hoursBtn.contains(target)));
+          if (!insideWeekly) {
+            previewWeeklyDrawerOpen = false;
+            const curSpot = state.spots.find((s) => s && s.id === state.selectedId) || null;
+            renderPreviewWeeklyDrawer(curSpot, { animate: true });
           }
         }
       });
