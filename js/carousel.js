@@ -102,10 +102,11 @@ export function createVirtualRingCarousel(options) {
 
   function refreshMetrics() {
     if (!stageEl) return;
-    const w = stageEl.clientWidth || (window.innerWidth ? Math.min(window.innerWidth - 32, 540) : 340);
-    if (w > 60) {
-      cachedSlotWidth = Math.min(224, Math.max(168, Math.round(w * 0.54)));
-    }
+    const measuredW = slotNodes[0]?.el?.offsetWidth || 0;
+    const cardW = measuredW > 60
+      ? measuredW
+      : Math.min(244, Math.max(204, Math.round((window.innerWidth || 390) * 0.60)));
+    cachedSlotWidth = Math.round(cardW * 0.96 + 10);
   }
 
   function ensureSlotPool() {
@@ -200,8 +201,7 @@ export function createVirtualRingCarousel(options) {
         heroP = 0;
       }
 
-      // 邊緣槽位距離略微內收，增強從左右透視浮現滑入主角框的立體感
-      const xPx = d * cachedSlotWidth * (absD > 1 ? (1 - 0.06 * Math.min(1, absD - 1)) : 1);
+      const xPx = d * cachedSlotWidth;
       const isCenterHero = absD < 0.42;
 
       slot.el.classList.toggle('is-active', isCenterHero);
@@ -483,6 +483,7 @@ export function createVirtualRingCarousel(options) {
 
   function sync(orderedSpots, selectedId, animate) {
     bindGestures();
+    if ((orderedSpots || []).length > 0) ensureSlotPool();
     refreshMetrics();
 
     let incCounter = 0;

@@ -1229,7 +1229,7 @@ body.is-sorting-spots #mobileSheetScrollBody {
   left: 50%;
   height: 44px;
   min-height: 44px;
-  width: min(74vw, 276px);
+  width: clamp(204px, 60vw, 244px);
   justify-content: center;
   padding: 0 14px 0 10px;
   border-radius: 18px;
@@ -7823,6 +7823,8 @@ html[data-theme="dark"] .detail-carousel-card::before {
     0 10px 24px -6px rgba(2, 6, 23, 0.50);
 }
 html[data-theme="dark"] .detail-carousel-card.is-active {
+  background: transparent !important;
+  border-color: transparent !important;
   color: #F8FAFC !important;
 }
 html[data-theme="dark"] #sortTrayBackdrop {
