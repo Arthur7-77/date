@@ -1,6 +1,6 @@
 # 約會地圖（Date Map）PWA — Agent 開發守則
 
-> 本檔為現行唯一有效之架構與設計工程憲法。凡涉及 Liquid Glass 材質光學、靜態元件參數、CSS／SVG 折射、30 格無障礙矩陣與完整觸覺波型表，另行詳閱 [`LIQUID_GLASS.md`](LIQUID_GLASS.md) 並優先複用 `css/tokens.css` 與 `js/icons.js`；動態物理與專案實作規範一律整合於本檔，若兩者有異以本檔為準。
+> 本檔為現行唯一有效之架構與設計工程憲法。凡涉及 Liquid Glass 材質光學、靜態元件參數、CSS／SVG 折射、30 格無障礙矩陣與完整觸覺波型表，另行詳閱 [`光學引擎規格.md`](光學引擎規格.md) 並優先複用 `css/tokens.css` 與 `js/icons.js`；動態物理與專案實作規範一律整合於本檔，若兩者有異以本檔為準。
 
 ---
 
@@ -19,7 +19,7 @@
   - `js/carousel.js`：純 GPU 虛擬無限環形站點軌道
   - `js/icons.js`：全站唯一 Inline SVG 圖示庫（禁止用 Emoji 或文字假圖示如 `‹`/`›`/`←`）
   - `js/pwa.js` / `sw.js`：房號無重整還原、PWA `share_target` 與靜態殼層快取
-  - `docs/LIQUID_GLASS_EXAMPLES.md`：跨生態設計百科與參考範例封存（SwiftUI / 深色範例等，非本專案執行規範）
+  - `docs/光學範例參考.md`：跨生態設計百科與參考範例封存（SwiftUI / 深色範例等，非本專案執行規範）
 - **資料與防退化紅線**：
   - 唯一 5 大標準分類（對齊 Cloudflare Worker）：`咖啡甜點`、`美食餐廳`、`逛街散步`、`景點玩樂`、`其他地點`。
   - 不可退化：Worker `/resolve`、`/expand`、`/hours`；`sw.js` 外部網域直通放行與 `navigate` `{ ignoreSearch: true }`（保護 `share_target`）；雙平台震動（iOS 視口內透明 `1×1` switch 橋接限同步手勢內）；固定雙角色（`p1`/`p2`）；雙頁獨立捲動記憶。
@@ -63,7 +63,7 @@
 ---
 
 ## 3. 效能、60Hz 雙軌光學與零 CLS 紅線
-- **60Hz 穩幀節拍與雙軌真折射架構（詳見 `LIQUID_GLASS.md` 第三章）**：
+- **60Hz 穩幀節拍與雙軌真折射架構（詳見 `光學引擎規格.md` 第三章）**：
   - **幀率預算**：主迴圈與物理彈簧鎖定穩定 **60Hz（`16.6ms`/幀）**，在 120Hz 裝置採 `1:2` 整數跳幀維持等距節拍，消除 60↔120 降頻抖動並預留光學運算餘裕。
   - **軌 A — 地圖上方清透外殼（Chromium `blur → url` / Safari Tier 1 超低模糊）**：頂欄、地圖浮動膠囊、抽屜外殼（`is-full-lifted` 即卸載）、桌機縮放鈕、動態島與開啟中之氣泡／彈窗／極速匯入卡，採**極低霧化（Chromium `0.9–2.2px`、Safari Tier 1 `5–7px`）**與高飽和（`1.90–1.92`），保留彎月邊緣折射；Chromium 掛載 4 象限 SDF ＋ `feFlood(128,128,128)` 邊緣保護 ＋ 遞增 `filter.id` 快取破除的 `backdrop-filter: blur(...) saturate(...) url(#svg)`（**blur 必先於 url**；尺寸變動 90ms debounce 重算，隱藏或無障礙實色模式立刻卸載）。
   - **軌 B — 自包含開關原地透鏡（全平台含 iOS Safari `filter: url()`）＋ `GlassTabs` WebGL2 分段透鏡**：分段切換滑塊（`#mobileExpandedSegmented`/`#mobileTravelModeSegmented`/`#travelModeSegmented`/`#mobileTabSegmented`/`#roleNavTrack`/`#roleThemeTrack`）改由零相依原生 ESM `js/glass-lens.js` 共享單一 WebGL2 `GlassLens` 繪製（靜止 0fps 回交平滑實心／半透 CSS 膠囊）；開關（`#menuCheckBtn`/`#rolePushToggleBtn`）於按壓／拖曳液化時維持全平台原地 `filter: url(#svg)` 真折射並嚴守 **WebKit 六大鐵律**（① 絕不對 `filter: url()` 來源元素逐幀套 `transform`，改移動 `feImage` 座標與 `clip-path`；② WebKit 鏡面高光改讀 `rawMap`；③ WebKit 鎖定 `filterResolution = 1`；④ 來源容器明確 `px` 高度 ＋ `overflow: hidden; contain: paint`；⑤ 補償 `zoom = outerWidth / innerWidth` 且每次更新遞增 `filter.id`；⑥ WebKit 偵測納入 `/iPhone|iPad|iPod/i`）。
@@ -89,7 +89,7 @@
 ## 4. 手勢物理、Liquid Glass 觸覺震動與行動端原生契約
 - **0ms 可中斷性契約**：凡在 `pointerdown` / `touchstart` 呼叫 `spring.stop()` 的元件（抽屜、分頁軌、輪播），若放手時未跨拖曳門檻，**必須**檢查 `wasMidFlight` 並自動補吸附至最近錨點，嚴禁空中凍結；取消 `dragRafId` 前必須先 flush 最後一幀座標；捲動轉拖曳交接保留初速。
 - **手勢軸線分工**：嚴禁清單卡片 `Swipe-to-Action`（水平軸專屬於 `sheet.js` 清單 ⇄ 詳情），亦禁將 `carousel.js` 改回原生 `scroll-snap`；`touch-action` 宣告交給瀏覽器處理的方向——縱捲容器內的 JS 橫滑輪播必設 `touch-action: pan-y`（嚴禁 `pan-x`），非地圖區套用雙指縮放防護。
-- **Liquid Glass 雙平台觸覺震動契約（對齊 Apple HIG ＋ `web-haptics` 規範，詳見 `LIQUID_GLASS.md` 第五章）**：
+- **Liquid Glass 雙平台觸覺震動契約（對齊 Apple HIG ＋ `web-haptics` 規範，詳見 `光學引擎規格.md` 第五章）**：
   - **選型與架構**：標準跨框架參考套件為 **`web-haptics`**（`lochie/web-haptics`，MIT、0 依賴、20ms PWM 力度調變 ＋ iOS Safari switch 橋接）；本專案 Zero-Build 執行期直接於 `js/physics.js` 內建其 20ms PWM 調變模型與 9 級語意波型。
   - **材質對齊與 90% 克制原則**：觸覺僅輔助視覺並與狀態切換**同幀 0ms 觸發**；高頻操作 90% 採單脈衝（刻度／分段切換 `selection` `8ms@0.3`、硬邊玻璃小鈕 `rigid` `10ms@1.0`、次級／開關 `light` `15ms@0.4`、圓鈕液化／抽屜阻尼停靠 `soft` `40ms@0.5`、主鈕確認／磁吸落位 `medium` `25ms@0.7`、長按排序蓄力完成 `heavy` `35ms@1.0`），關鍵結果才用多脈衝（`success` / `warning` / `error`）；**全面禁用 `buzz`（1000ms 長震）、頁面載入／被動捲動震動與無視覺配對之盲震**。
   - **跨引擎防呆紅線**：Android 採 20ms PWM 模擬 `intensity (0–1)` 並夾限單段 `<= 1000ms`；iOS Safari 17.4+（含 iOS 26.5+/27 收緊規則）首拍嚴格限定於**同步使用者手勢內**觸發 `<input type="checkbox" switch>` **視口內透明可渲染橋接**（`position: fixed; top: 0; left: 0; width: 1px; height: 1px; opacity: 0; pointer-events: none; z-index: -1`，禁用 `display: none` 與 `-9999px` 畫面外隱藏；外層 `stopPropagation()` 且不 `preventDefault()`），嚴禁置於 `setTimeout`/非同步回呼；連續刻度強制節流（iOS `>= 30ms`、Android `>= 16ms`、一般 `>= 24ms`），`document.hidden` 靜音且尊重 `prefers-reduced-motion: reduce`（停用 `selection`/`rigid`/`light`/`soft` 連續與裝飾性微震，僅保留 `medium`/`heavy`/`success`/`warning`/`error` 關鍵結果回饋）。

@@ -11,3 +11,6 @@ Thumbs.db
 
 # Nested standalone repo (bilalgursen/liquid-glass reference copy, not deployed)
 liquid-glass/
+
+# Agent skills (reinstall via skills-lock / local only)
+.agents/

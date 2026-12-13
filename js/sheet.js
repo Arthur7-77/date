@@ -932,7 +932,7 @@ export function createBottomSheetController(deps) {
     }
   }
 
-  // 操作群組方向觸發雙態純 GPU 滑移（取代舊版每幀 effectivePush 逐像素推收；覆寫 LIQUID_GLASS 第三章第 4 節）：
+  // 操作群組方向觸發雙態純 GPU 滑移（取代舊版每幀 effectivePush 逐像素推收；覆寫 光學引擎規格第三章第 4 節）：
   //   收起：detent === 'full' 且 scrollTop > 28 且向下累計捲動 >= 18px
   //   展開：離開 FULL ／ scrollTop <= 12 ／ 有效區間內（scrollTop < maxScroll - 12）向上累計 >= 20px ／ 輕點標題欄
   //   動畫：#mobileSheetFloatHeader 僅由 CSS transition 滑移，捲動期零 inline transform 寫入；padding-top 恆定零重排

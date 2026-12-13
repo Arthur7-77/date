@@ -1,6 +1,6 @@
 // ============================================================
 // 約會地圖 Date Planner — 統一 Inline SVG 符號庫（js/icons.js）
-// 依據 LIQUID_GLASS.md 第七章建立 Apple SF Symbols 圓潤幾何語彙：
+// 依據 光學引擎規格.md 第七章建立 Apple SF Symbols 圓潤幾何語彙：
 // viewBox="0 0 24 24", stroke="currentColor", stroke-width="1.85",
 // stroke-linecap="round", stroke-linejoin="round", aria-hidden="true"
 // 徹底根除全站純文字假圖示（●、♡、❤️、○、v、^、↗、×、★）與系統 Emoji！
