@@ -1186,14 +1186,15 @@ body.is-sorting-spots #mobileSheetScrollBody {
 .detail-carousel-wrap {
   --rail-fade-bg: var(--surface-active);
   position: relative;
-  width: 100%;
+  width: calc(100% + 28px);
   min-width: 0;
-  margin-bottom: 2px;
+  margin: -6px -14px -4px;
 }
 .detail-carousel-wrap.is-empty {
   visibility: hidden;
   height: 0;
   margin: 0;
+  width: 100%;
   overflow: hidden;
   pointer-events: none;
 }
@@ -1202,25 +1203,41 @@ body.is-sorting-spots #mobileSheetScrollBody {
   display: none;
 }
 
-.detail-carousel-wrap {
-  position: relative;
-}
-
-/* 詳情頁軌道水平邊緣羽化（mask-image 左右各 10% 平滑淡出，徹底消除鄰站文字被容器硬截斷） */
+/* 詳情頁軌道水平邊緣羽化（4 段 ease-out 寬幅羽化，徹底消除鄰站文字與光暈邊緣硬截斷） */
 .detail-carousel-stage,
 .detail-spot-rail {
   position: relative;
   z-index: 2;
   width: 100%;
-  height: 62px;
+  height: 84px;
   overflow: hidden;
   touch-action: pan-y;
   overscroll-behavior-x: contain;
   user-select: none;
   -webkit-user-select: none;
   contain: layout style;
-  -webkit-mask-image: linear-gradient(to right, transparent 0%, #000 8%, #000 92%, transparent 100%);
-  mask-image: linear-gradient(to right, transparent 0%, #000 8%, #000 92%, transparent 100%);
+  -webkit-mask-image: linear-gradient(
+    to right,
+    transparent 0%,
+    rgba(0, 0, 0, 0.22) 4.5%,
+    rgba(0, 0, 0, 0.68) 10%,
+    #000 16%,
+    #000 84%,
+    rgba(0, 0, 0, 0.68) 90%,
+    rgba(0, 0, 0, 0.22) 95.5%,
+    transparent 100%
+  );
+  mask-image: linear-gradient(
+    to right,
+    transparent 0%,
+    rgba(0, 0, 0, 0.22) 4.5%,
+    rgba(0, 0, 0, 0.68) 10%,
+    #000 16%,
+    #000 84%,
+    rgba(0, 0, 0, 0.68) 90%,
+    rgba(0, 0, 0, 0.22) 95.5%,
+    transparent 100%
+  );
 }
 .detail-carousel-wrap.is-single .detail-carousel-stage {
   -webkit-mask-image: none;
@@ -1241,7 +1258,7 @@ body.is-sorting-spots #mobileSheetScrollBody {
   gap: 7px;
   font-size: 15.5px;
   font-weight: 700;
-  line-height: 1;
+  line-height: 1.25;
   white-space: nowrap;
   box-sizing: border-box;
   contain: layout size style;
@@ -1280,7 +1297,7 @@ body.is-sorting-spots #mobileSheetScrollBody {
   color: var(--ink-l3);
   font-size: 11.5px;
   font-weight: 700;
-  line-height: 1;
+  line-height: 1.1;
   flex-shrink: 0;
   font-variant-numeric: tabular-nums;
   box-sizing: border-box;
@@ -1298,7 +1315,10 @@ body.is-sorting-spots #mobileSheetScrollBody {
   color: #92400E;
 }
 .detail-carousel-name {
+  display: block;
   min-width: 0;
+  line-height: 1.38;
+  padding-block: 2px;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -1352,10 +1372,22 @@ body.is-sorting-spots #mobileSheetScrollBody {
   max-width: 100%;
   overflow: hidden;
   white-space: nowrap;
-  padding-right: 10px;
+  padding-right: 12px;
   margin-right: -6px;
-  -webkit-mask-image: linear-gradient(to right, #000 88%, transparent 100%);
-  mask-image: linear-gradient(to right, #000 88%, transparent 100%);
+  -webkit-mask-image: linear-gradient(
+    to right,
+    #000 76%,
+    rgba(0, 0, 0, 0.68) 86%,
+    rgba(0, 0, 0, 0.22) 94%,
+    transparent 100%
+  );
+  mask-image: linear-gradient(
+    to right,
+    #000 76%,
+    rgba(0, 0, 0, 0.68) 86%,
+    rgba(0, 0, 0, 0.22) 94%,
+    transparent 100%
+  );
 }
 .rb-card-voter-name {
   display: inline-block;
@@ -3466,20 +3498,13 @@ html.is-lg-scrubbing #spotModalScrollBody {
     --sheet-inset-x: 6px;
   }
   #mobileSheetStickyTop::after {
-    content: '';
-    display: block;
-    position: absolute;
-    left: var(--sheet-inset-x, 0px);
-    right: var(--sheet-inset-x, 0px);
-    top: 100%;
-    height: 14px;
-    pointer-events: none;
-    opacity: 0;
-    background: linear-gradient(180deg, rgba(240, 245, 252, 0.72) 0%, rgba(240, 245, 252, 0) 100%);
-    transition: opacity 180ms ease-out;
+    display: none !important;
+    content: none !important;
+    opacity: 0 !important;
   }
   #mobileSheetStickyTop.has-scrolled::after {
-    opacity: 1;
+    display: none !important;
+    opacity: 0 !important;
   }
 
   #mobileSheetHandle {
@@ -3502,11 +3527,11 @@ html.is-lg-scrubbing #spotModalScrollBody {
   #mobileSheetHandle::after {
     display: none;
   }
-  /* 內容捲動（scrollTop > 4）時於邊緣柔和淡入極輕頂部羽毛霧面，避免硬切白塊同時保持卡片滑入感 */
+  /* 移除硬切底線與帶狀陰影，改由 #mobileSheetScrollBody 寬幅透明羽化自然過渡 */
   #mobileSheetHandle.has-scrolled {
-    background: linear-gradient(180deg, rgba(255, 255, 255, 0.24) 0%, rgba(255, 255, 255, 0) 100%);
-    border-bottom-color: rgba(15, 23, 42, 0.05);
-    box-shadow: 0 5px 12px -7px rgba(15, 23, 42, 0.14);
+    background: transparent;
+    border-bottom-color: transparent;
+    box-shadow: none;
   }
 
   /* 獨立裁切舞台（.drawer-stage）：自 #mobileSheetHandle 下緣緊貼展開至抽屜底端，overflow: hidden 精準裁切推收的操作群組 */
@@ -3521,8 +3546,7 @@ html.is-lg-scrubbing #spotModalScrollBody {
     overflow: hidden;
   }
 
-  /* 方向觸發雙態純 GPU 滑移（覆寫舊版 1:1 effectivePush）：恆定 opacity: 1，僅由 .is-actions-tucked 切換 translate3d；
-     捲動期零 inline transform 寫入，padding-top 靜態不變（零重排） */
+  /* 方向觸發雙態純 GPU 滑移 ＋ 同步淡出（收折時柔順消融不硬撞裁切邊；展開由微透穩重回亮） */
   #mobileSheetFloatHeader {
     --float-back-op: 0;
     position: absolute;
@@ -3538,25 +3562,24 @@ html.is-lg-scrubbing #spotModalScrollBody {
     box-sizing: border-box;
     overflow: visible !important;
     transform-origin: top center;
-    transform: translate3d(0, 0, 0);
-    opacity: 1 !important;
+    transform: translate3d(0, 0, 0) scale(1);
+    opacity: 1;
     visibility: visible;
-    will-change: transform;
+    will-change: transform, opacity;
     transition:
-      transform 260ms cubic-bezier(0.22, 1, 0.36, 1),
-      opacity 180ms ease-out,
-      scale 180ms ease-out,
+      transform 250ms cubic-bezier(0.22, 1, 0.36, 1),
+      opacity 210ms cubic-bezier(0.22, 1, 0.36, 1),
       visibility 0s linear 0ms !important;
   }
   #mobileSheetSurface.is-actions-tucked #mobileSheetFloatHeader {
-    transform: translate3d(0, calc(-100% - 8px), 0);
+    transform: translate3d(0, -56%, 0) scale(0.965);
+    opacity: 0;
     pointer-events: none;
     visibility: hidden;
     transition:
-      transform 260ms cubic-bezier(0.22, 1, 0.36, 1),
-      opacity 180ms ease-out,
-      scale 180ms ease-out,
-      visibility 0s linear 260ms !important;
+      transform 210ms cubic-bezier(0.22, 1, 0.36, 1),
+      opacity 160ms ease-out,
+      visibility 0s linear 210ms !important;
   }
   /* 夾層微光縫（Tucked Shelf Rim Glow）：操作列收進標題欄後方時，於標題欄下緣浮現 3 色夾層透光（零 backdrop-filter） */
   #mobileSheetTuckedRim {
@@ -4722,6 +4745,16 @@ html.is-lg-scrubbing #spotModalScrollBody {
   #spotListSection[data-detent="half"] #mobileSheetHandleHint {
     transform: translate3d(0, -50%, 0) !important;
   }
+  #mobileSheetFloatHeader,
+  #mobileSheetSurface.is-actions-tucked #mobileSheetFloatHeader {
+    transform: translate3d(0, 0, 0) scale(1) !important;
+  }
+  #mobileSheetFloatHeader {
+    transition-property: opacity !important;
+    transition-duration: 150ms !important;
+    transition-delay: 0ms !important;
+    transition-timing-function: ease !important;
+  }
   .rb-dropdown-panel,
   .rb-modal-backdrop,
   .rb-modal-panel,
@@ -5471,30 +5504,7 @@ body.is-sorting-spots #mobileSheetTuckedRim {
 
 /* === BATCH-5-DEPTH-CHUBBY-DOCK-MEMORY-POLISH === */
 
-/* 1. 未摺疊態羽化遮罩（摺疊態收斂為 10px）；--sheet-scroll-pad 僅於 onSettle 寫入，避免第 0 幀整頁重排 */
-@media (max-width: 767px) {
-  /* 未摺疊態：於浮動操作列（--action-bar-h）下緣 14px 柔和羽化消隱，徹底隔絕按鈕與分頁列背後之捲動鬼影，並保留完整清透液態玻璃 */
-  #mobileSheetSurface:not(.is-actions-tucked) #mobileSheetScrollBody {
-    -webkit-mask-image: linear-gradient(
-      to bottom,
-      transparent 0px,
-      transparent calc(var(--action-bar-h, 110px) - 12px),
-      #000 calc(var(--action-bar-h, 110px) + 2px),
-      #000 100%
-    );
-    mask-image: linear-gradient(
-      to bottom,
-      transparent 0px,
-      transparent calc(var(--action-bar-h, 110px) - 12px),
-      #000 calc(var(--action-bar-h, 110px) + 2px),
-      #000 100%
-    );
-  }
-  #mobileSheetSurface.is-actions-tucked #mobileSheetScrollBody {
-    -webkit-mask-image: linear-gradient(to bottom, transparent 0px, #000 10px, #000 100%);
-    mask-image: linear-gradient(to bottom, transparent 0px, #000 10px, #000 100%);
-  }
-}
+/* 1. 舊版硬跳變雙態遮罩已由檔尾全站統一動態羽化系統取代（零重繪固定標題下緣 ＋ 平滑 @property 端點過渡） */
 
 /* 2. Batch 7 離散雙態操作列（錨定 #spotListSection[data-detent]，移除拖曳期逐幀形變） */
 @media (max-width: 767px) {
@@ -5744,7 +5754,9 @@ body.is-memory-mode #mobileSheetHandle {
   background: transparent !important;
 }
 body.is-memory-mode #mobileSheetHandle.has-scrolled {
-  background: linear-gradient(180deg, rgba(255, 251, 244, 0.26) 0%, rgba(255, 251, 244, 0) 100%) !important;
+  background: transparent !important;
+  border-bottom-color: transparent !important;
+  box-shadow: none !important;
 }
 body.is-memory-mode #mobileExpandedSegmented .lg-dual-pill-trough,
 body.is-memory-mode .rb-segmented.rb-ios-track::before {
@@ -6610,10 +6622,10 @@ body.is-memory-mode #mobileMemoryActionRow .lg-btn-gem {
   }
 }
 
-/* B. 右抽屜地點指示器 Z 軸立體層次精修（中央白瓷前浮 ＋ 鄰居退景霧面 ＋ 72px 防浮影裁切安全距） */
+/* B. 右抽屜地點指示器 Z 軸立體層次精修（中央白瓷前浮 ＋ 鄰居退景霧面 ＋ 84px 防浮影與字體上下裁切安全距） */
 .detail-carousel-stage,
 .detail-spot-rail {
-  height: 72px !important;
+  height: 84px !important;
 }
 .detail-carousel-card {
   isolation: isolate;
@@ -8094,8 +8106,10 @@ html[data-theme="dark"] body.is-memory-mode .rb-date-countdown-tag {
     background: linear-gradient(180deg, rgb(38, 28, 20) 0%, rgb(24, 17, 12) 34%, rgb(18, 13, 9) 100%) !important;
     box-shadow: inset 0 1px 0 rgba(255, 236, 200, 0.24);
   }
-  html[data-theme="dark"] #mobileSheetStickyTop::after {
-    background: linear-gradient(180deg, rgba(12, 18, 34, 0.78) 0%, rgba(12, 18, 34, 0) 100%);
+  html[data-theme="dark"] #mobileSheetStickyTop::after,
+  html[data-theme="dark"] body.is-memory-mode #mobileSheetStickyTop::after {
+    display: none !important;
+    opacity: 0 !important;
   }
   html[data-theme="dark"] #mobileSheetGrabber {
     background: rgba(255, 255, 255, 0.42);
@@ -8104,14 +8118,9 @@ html[data-theme="dark"] body.is-memory-mode .rb-date-countdown-tag {
     background: rgba(255, 255, 255, 0.48);
   }
   html[data-theme="dark"] #mobileSheetHandle.has-scrolled {
-    background: linear-gradient(180deg, rgba(15, 23, 42, 0.42) 0%, rgba(15, 23, 42, 0) 100%) !important;
-    border-bottom-color: rgba(255, 255, 255, 0.10);
-  }
-  html[data-theme="dark"] #mobileSheetStickyTop::after {
-    background: linear-gradient(180deg, rgba(14, 21, 36, 0.62) 0%, rgba(14, 21, 36, 0) 100%) !important;
-  }
-  html[data-theme="dark"] body.is-memory-mode #mobileSheetStickyTop::after {
-    background: linear-gradient(180deg, rgba(26, 19, 13, 0.64) 0%, rgba(26, 19, 13, 0) 100%) !important;
+    background: transparent !important;
+    border-bottom-color: transparent !important;
+    box-shadow: none !important;
   }
   html[data-theme="dark"] #mobileSheetActionRow #mobileOptimizeRouteBtn,
   html[data-theme="dark"] #spotListSection[data-detent="half"] #mobileSheetActionRow #mobileOptimizeRouteBtn,
@@ -11708,4 +11717,511 @@ body.is-memory-mode #spotList .rb-spot-card .rb-checkbox-wrap.is-checked .rb-spo
 #mobileSheetSummaryText {
   display: flex;
   align-items: center;
+}
+
+/* ============================================================
+   v144：全站智慧動態羽化邊界（Scroll Edge Feathering）
+   - 依容器尺寸分級：主抽屜 34px、彈窗中清單 24px、小清單／氣泡／橫向列 20-22px
+   - 僅在該方向仍有可捲內容時浮現；頂／底靜止與短清單完全清晰零淡化
+   - 抽屜頂部羽化固定貼齊標題列下緣（零切線跳變、零逐幀重繪，60Hz 穩幀）
+   ============================================================ */
+@property --lg-edge-start-op {
+  syntax: '<number>';
+  inherits: false;
+  initial-value: 1;
+}
+@property --lg-edge-end-op {
+  syntax: '<number>';
+  inherits: false;
+  initial-value: 1;
+}
+
+/* 小清單首末項卡片圓角與陰影留白保護（避免緊貼捲動裁切邊） */
+#dateHoursPopoverList,
+#tripCabinetList,
+#commentList,
+#candidatePickerList,
+#multiStopPreviewList {
+  padding-block: 4px;
+}
+
+/* 基礎尺度變數 */
+[data-scroll-fade="y-sm"] {
+  --lg-fade-start: 20px;
+  --lg-fade-end: 20px;
+  --lg-fade-end-anchor: 100%;
+}
+[data-scroll-fade="y-md"] {
+  --lg-fade-start: 24px;
+  --lg-fade-end: 24px;
+  --lg-fade-end-anchor: 100%;
+}
+@media (min-width: 1024px) {
+  [data-scroll-fade="y-desktop"] {
+    --lg-fade-start: 26px;
+    --lg-fade-end: 26px;
+    --lg-fade-end-anchor: 100%;
+  }
+}
+[data-scroll-fade="x-sm"] {
+  --lg-fade-start: 22px;
+  --lg-fade-end: 22px;
+}
+@media (max-width: 767px) {
+  #mobileSheetScrollBody {
+    --lg-fade-start: 34px;
+    --lg-fade-end: 34px;
+    --lg-fade-end-anchor: calc(100% - var(--sheet-vis-bottom-inset, 0px));
+  }
+}
+
+/* 非現代 calc-alpha 退回：離散 4 段 ease-out 多點透明羽化 */
+[data-scroll-fade="y-sm"][data-edge-scrollable="1"][data-edge-start="1"][data-edge-end="0"],
+[data-scroll-fade="y-md"][data-edge-scrollable="1"][data-edge-start="1"][data-edge-end="0"] {
+  -webkit-mask-image: linear-gradient(
+    to bottom,
+    transparent 0px,
+    rgba(0, 0, 0, 0.22) calc(var(--lg-fade-start) * 0.28),
+    rgba(0, 0, 0, 0.68) calc(var(--lg-fade-start) * 0.62),
+    #000 var(--lg-fade-start),
+    #000 100%
+  );
+  mask-image: linear-gradient(
+    to bottom,
+    transparent 0px,
+    rgba(0, 0, 0, 0.22) calc(var(--lg-fade-start) * 0.28),
+    rgba(0, 0, 0, 0.68) calc(var(--lg-fade-start) * 0.62),
+    #000 var(--lg-fade-start),
+    #000 100%
+  );
+}
+[data-scroll-fade="y-sm"][data-edge-scrollable="1"][data-edge-start="0"][data-edge-end="1"],
+[data-scroll-fade="y-md"][data-edge-scrollable="1"][data-edge-start="0"][data-edge-end="1"] {
+  -webkit-mask-image: linear-gradient(
+    to bottom,
+    #000 0px,
+    #000 calc(var(--lg-fade-end-anchor, 100%) - var(--lg-fade-end)),
+    rgba(0, 0, 0, 0.68) calc(var(--lg-fade-end-anchor, 100%) - var(--lg-fade-end) * 0.62),
+    rgba(0, 0, 0, 0.22) calc(var(--lg-fade-end-anchor, 100%) - var(--lg-fade-end) * 0.28),
+    transparent var(--lg-fade-end-anchor, 100%)
+  );
+  mask-image: linear-gradient(
+    to bottom,
+    #000 0px,
+    #000 calc(var(--lg-fade-end-anchor, 100%) - var(--lg-fade-end)),
+    rgba(0, 0, 0, 0.68) calc(var(--lg-fade-end-anchor, 100%) - var(--lg-fade-end) * 0.62),
+    rgba(0, 0, 0, 0.22) calc(var(--lg-fade-end-anchor, 100%) - var(--lg-fade-end) * 0.28),
+    transparent var(--lg-fade-end-anchor, 100%)
+  );
+}
+[data-scroll-fade="y-sm"][data-edge-scrollable="1"][data-edge-start="1"][data-edge-end="1"],
+[data-scroll-fade="y-md"][data-edge-scrollable="1"][data-edge-start="1"][data-edge-end="1"] {
+  -webkit-mask-image: linear-gradient(
+    to bottom,
+    transparent 0px,
+    rgba(0, 0, 0, 0.22) calc(var(--lg-fade-start) * 0.28),
+    rgba(0, 0, 0, 0.68) calc(var(--lg-fade-start) * 0.62),
+    #000 var(--lg-fade-start),
+    #000 calc(var(--lg-fade-end-anchor, 100%) - var(--lg-fade-end)),
+    rgba(0, 0, 0, 0.68) calc(var(--lg-fade-end-anchor, 100%) - var(--lg-fade-end) * 0.62),
+    rgba(0, 0, 0, 0.22) calc(var(--lg-fade-end-anchor, 100%) - var(--lg-fade-end) * 0.28),
+    transparent var(--lg-fade-end-anchor, 100%)
+  );
+  mask-image: linear-gradient(
+    to bottom,
+    transparent 0px,
+    rgba(0, 0, 0, 0.22) calc(var(--lg-fade-start) * 0.28),
+    rgba(0, 0, 0, 0.68) calc(var(--lg-fade-start) * 0.62),
+    #000 var(--lg-fade-start),
+    #000 calc(var(--lg-fade-end-anchor, 100%) - var(--lg-fade-end)),
+    rgba(0, 0, 0, 0.68) calc(var(--lg-fade-end-anchor, 100%) - var(--lg-fade-end) * 0.62),
+    rgba(0, 0, 0, 0.22) calc(var(--lg-fade-end-anchor, 100%) - var(--lg-fade-end) * 0.28),
+    transparent var(--lg-fade-end-anchor, 100%)
+  );
+}
+[data-scroll-fade="x-sm"][data-edge-scrollable="1"][data-edge-start="1"][data-edge-end="0"] {
+  -webkit-mask-image: linear-gradient(
+    to right,
+    transparent 0px,
+    rgba(0, 0, 0, 0.22) calc(var(--lg-fade-start) * 0.28),
+    rgba(0, 0, 0, 0.68) calc(var(--lg-fade-start) * 0.62),
+    #000 var(--lg-fade-start),
+    #000 100%
+  );
+  mask-image: linear-gradient(
+    to right,
+    transparent 0px,
+    rgba(0, 0, 0, 0.22) calc(var(--lg-fade-start) * 0.28),
+    rgba(0, 0, 0, 0.68) calc(var(--lg-fade-start) * 0.62),
+    #000 var(--lg-fade-start),
+    #000 100%
+  );
+}
+[data-scroll-fade="x-sm"][data-edge-scrollable="1"][data-edge-start="0"][data-edge-end="1"] {
+  -webkit-mask-image: linear-gradient(
+    to right,
+    #000 0px,
+    #000 calc(100% - var(--lg-fade-end)),
+    rgba(0, 0, 0, 0.68) calc(100% - var(--lg-fade-end) * 0.62),
+    rgba(0, 0, 0, 0.22) calc(100% - var(--lg-fade-end) * 0.28),
+    transparent 100%
+  );
+  mask-image: linear-gradient(
+    to right,
+    #000 0px,
+    #000 calc(100% - var(--lg-fade-end)),
+    rgba(0, 0, 0, 0.68) calc(100% - var(--lg-fade-end) * 0.62),
+    rgba(0, 0, 0, 0.22) calc(100% - var(--lg-fade-end) * 0.28),
+    transparent 100%
+  );
+}
+[data-scroll-fade="x-sm"][data-edge-scrollable="1"][data-edge-start="1"][data-edge-end="1"] {
+  -webkit-mask-image: linear-gradient(
+    to right,
+    transparent 0px,
+    rgba(0, 0, 0, 0.22) calc(var(--lg-fade-start) * 0.28),
+    rgba(0, 0, 0, 0.68) calc(var(--lg-fade-start) * 0.62),
+    #000 var(--lg-fade-start),
+    #000 calc(100% - var(--lg-fade-end)),
+    rgba(0, 0, 0, 0.68) calc(100% - var(--lg-fade-end) * 0.62),
+    rgba(0, 0, 0, 0.22) calc(100% - var(--lg-fade-end) * 0.28),
+    transparent 100%
+  );
+  mask-image: linear-gradient(
+    to right,
+    transparent 0px,
+    rgba(0, 0, 0, 0.22) calc(var(--lg-fade-start) * 0.28),
+    rgba(0, 0, 0, 0.68) calc(var(--lg-fade-start) * 0.62),
+    #000 var(--lg-fade-start),
+    #000 calc(100% - var(--lg-fade-end)),
+    rgba(0, 0, 0, 0.68) calc(100% - var(--lg-fade-end) * 0.62),
+    rgba(0, 0, 0, 0.22) calc(100% - var(--lg-fade-end) * 0.28),
+    transparent 100%
+  );
+}
+@media (min-width: 1024px) {
+  [data-scroll-fade="y-desktop"][data-edge-scrollable="1"][data-edge-start="1"][data-edge-end="0"] {
+    -webkit-mask-image: linear-gradient(
+      to bottom,
+      transparent 0px,
+      rgba(0, 0, 0, 0.22) calc(var(--lg-fade-start) * 0.28),
+      rgba(0, 0, 0, 0.68) calc(var(--lg-fade-start) * 0.62),
+      #000 var(--lg-fade-start),
+      #000 100%
+    );
+    mask-image: linear-gradient(
+      to bottom,
+      transparent 0px,
+      rgba(0, 0, 0, 0.22) calc(var(--lg-fade-start) * 0.28),
+      rgba(0, 0, 0, 0.68) calc(var(--lg-fade-start) * 0.62),
+      #000 var(--lg-fade-start),
+      #000 100%
+    );
+  }
+  [data-scroll-fade="y-desktop"][data-edge-scrollable="1"][data-edge-start="0"][data-edge-end="1"] {
+    -webkit-mask-image: linear-gradient(
+      to bottom,
+      #000 0px,
+      #000 calc(100% - var(--lg-fade-end)),
+      rgba(0, 0, 0, 0.68) calc(100% - var(--lg-fade-end) * 0.62),
+      rgba(0, 0, 0, 0.22) calc(100% - var(--lg-fade-end) * 0.28),
+      transparent 100%
+    );
+    mask-image: linear-gradient(
+      to bottom,
+      #000 0px,
+      #000 calc(100% - var(--lg-fade-end)),
+      rgba(0, 0, 0, 0.68) calc(100% - var(--lg-fade-end) * 0.62),
+      rgba(0, 0, 0, 0.22) calc(100% - var(--lg-fade-end) * 0.28),
+      transparent 100%
+    );
+  }
+  [data-scroll-fade="y-desktop"][data-edge-scrollable="1"][data-edge-start="1"][data-edge-end="1"] {
+    -webkit-mask-image: linear-gradient(
+      to bottom,
+      transparent 0px,
+      rgba(0, 0, 0, 0.22) calc(var(--lg-fade-start) * 0.28),
+      rgba(0, 0, 0, 0.68) calc(var(--lg-fade-start) * 0.62),
+      #000 var(--lg-fade-start),
+      #000 calc(100% - var(--lg-fade-end)),
+      rgba(0, 0, 0, 0.68) calc(100% - var(--lg-fade-end) * 0.62),
+      rgba(0, 0, 0, 0.22) calc(100% - var(--lg-fade-end) * 0.28),
+      transparent 100%
+    );
+    mask-image: linear-gradient(
+      to bottom,
+      transparent 0px,
+      rgba(0, 0, 0, 0.22) calc(var(--lg-fade-start) * 0.28),
+      rgba(0, 0, 0, 0.68) calc(var(--lg-fade-start) * 0.62),
+      #000 var(--lg-fade-start),
+      #000 calc(100% - var(--lg-fade-end)),
+      rgba(0, 0, 0, 0.68) calc(100% - var(--lg-fade-end) * 0.62),
+      rgba(0, 0, 0, 0.22) calc(100% - var(--lg-fade-end) * 0.28),
+      transparent 100%
+    );
+  }
+}
+@media (max-width: 767px) {
+  #mobileSheetScrollBody[data-edge-scrollable="1"][data-edge-start="1"][data-edge-end="0"] {
+    -webkit-mask-image: linear-gradient(
+      to bottom,
+      transparent 0px,
+      rgba(0, 0, 0, 0.22) calc(var(--lg-fade-start) * 0.28),
+      rgba(0, 0, 0, 0.68) calc(var(--lg-fade-start) * 0.62),
+      #000 var(--lg-fade-start),
+      #000 100%
+    );
+    mask-image: linear-gradient(
+      to bottom,
+      transparent 0px,
+      rgba(0, 0, 0, 0.22) calc(var(--lg-fade-start) * 0.28),
+      rgba(0, 0, 0, 0.68) calc(var(--lg-fade-start) * 0.62),
+      #000 var(--lg-fade-start),
+      #000 100%
+    );
+  }
+  #mobileSheetScrollBody[data-edge-scrollable="1"][data-edge-start="0"][data-edge-end="1"] {
+    -webkit-mask-image: linear-gradient(
+      to bottom,
+      #000 0px,
+      #000 calc(var(--lg-fade-end-anchor, 100%) - var(--lg-fade-end)),
+      rgba(0, 0, 0, 0.68) calc(var(--lg-fade-end-anchor, 100%) - var(--lg-fade-end) * 0.62),
+      rgba(0, 0, 0, 0.22) calc(var(--lg-fade-end-anchor, 100%) - var(--lg-fade-end) * 0.28),
+      transparent var(--lg-fade-end-anchor, 100%)
+    );
+    mask-image: linear-gradient(
+      to bottom,
+      #000 0px,
+      #000 calc(var(--lg-fade-end-anchor, 100%) - var(--lg-fade-end)),
+      rgba(0, 0, 0, 0.68) calc(var(--lg-fade-end-anchor, 100%) - var(--lg-fade-end) * 0.62),
+      rgba(0, 0, 0, 0.22) calc(var(--lg-fade-end-anchor, 100%) - var(--lg-fade-end) * 0.28),
+      transparent var(--lg-fade-end-anchor, 100%)
+    );
+  }
+  #mobileSheetScrollBody[data-edge-scrollable="1"][data-edge-start="1"][data-edge-end="1"] {
+    -webkit-mask-image: linear-gradient(
+      to bottom,
+      transparent 0px,
+      rgba(0, 0, 0, 0.22) calc(var(--lg-fade-start) * 0.28),
+      rgba(0, 0, 0, 0.68) calc(var(--lg-fade-start) * 0.62),
+      #000 var(--lg-fade-start),
+      #000 calc(var(--lg-fade-end-anchor, 100%) - var(--lg-fade-end)),
+      rgba(0, 0, 0, 0.68) calc(var(--lg-fade-end-anchor, 100%) - var(--lg-fade-end) * 0.62),
+      rgba(0, 0, 0, 0.22) calc(var(--lg-fade-end-anchor, 100%) - var(--lg-fade-end) * 0.28),
+      transparent var(--lg-fade-end-anchor, 100%)
+    );
+    mask-image: linear-gradient(
+      to bottom,
+      transparent 0px,
+      rgba(0, 0, 0, 0.22) calc(var(--lg-fade-start) * 0.28),
+      rgba(0, 0, 0, 0.68) calc(var(--lg-fade-start) * 0.62),
+      #000 var(--lg-fade-start),
+      #000 calc(var(--lg-fade-end-anchor, 100%) - var(--lg-fade-end)),
+      rgba(0, 0, 0, 0.68) calc(var(--lg-fade-end-anchor, 100%) - var(--lg-fade-end) * 0.62),
+      rgba(0, 0, 0, 0.22) calc(100% - var(--sheet-vis-bottom-inset, 0px) - var(--lg-fade-end) * 0.28),
+      transparent var(--lg-fade-end-anchor, 100%)
+    );
+  }
+}
+
+/* 現代瀏覽器增強：以 @property 非繼承變數對羽化端點進行 180ms 平滑開合 */
+@supports (color: rgb(0 0 0 / calc(0.5))) {
+  [data-scroll-fade="y-sm"][data-edge-scrollable="1"],
+  [data-scroll-fade="y-md"][data-edge-scrollable="1"],
+  [data-scroll-fade="x-sm"][data-edge-scrollable="1"] {
+    --lg-edge-start-op: 1;
+    --lg-edge-end-op: 1;
+    transition:
+      --lg-edge-start-op 180ms cubic-bezier(0.22, 1, 0.36, 1),
+      --lg-edge-end-op 180ms cubic-bezier(0.22, 1, 0.36, 1);
+  }
+  [data-scroll-fade="y-sm"][data-edge-scrollable="1"][data-edge-start="1"],
+  [data-scroll-fade="y-md"][data-edge-scrollable="1"][data-edge-start="1"],
+  [data-scroll-fade="x-sm"][data-edge-scrollable="1"][data-edge-start="1"] {
+    --lg-edge-start-op: 0;
+  }
+  [data-scroll-fade="y-sm"][data-edge-scrollable="1"][data-edge-end="1"],
+  [data-scroll-fade="y-md"][data-edge-scrollable="1"][data-edge-end="1"],
+  [data-scroll-fade="x-sm"][data-edge-scrollable="1"][data-edge-end="1"] {
+    --lg-edge-end-op: 0;
+  }
+
+  [data-scroll-fade="y-sm"][data-edge-scrollable="1"],
+  [data-scroll-fade="y-md"][data-edge-scrollable="1"] {
+    -webkit-mask-image: linear-gradient(
+      to bottom,
+      rgb(0 0 0 / var(--lg-edge-start-op)) 0px,
+      rgb(0 0 0 / calc(var(--lg-edge-start-op) + (1 - var(--lg-edge-start-op)) * 0.22)) calc(var(--lg-fade-start) * 0.28),
+      rgb(0 0 0 / calc(var(--lg-edge-start-op) + (1 - var(--lg-edge-start-op)) * 0.68)) calc(var(--lg-fade-start) * 0.62),
+      #000 var(--lg-fade-start),
+      #000 calc(var(--lg-fade-end-anchor, 100%) - var(--lg-fade-end)),
+      rgb(0 0 0 / calc(var(--lg-edge-end-op) + (1 - var(--lg-edge-end-op)) * 0.68)) calc(var(--lg-fade-end-anchor, 100%) - var(--lg-fade-end) * 0.62),
+      rgb(0 0 0 / calc(var(--lg-edge-end-op) + (1 - var(--lg-edge-end-op)) * 0.22)) calc(var(--lg-fade-end-anchor, 100%) - var(--lg-fade-end) * 0.28),
+      rgb(0 0 0 / var(--lg-edge-end-op)) var(--lg-fade-end-anchor, 100%)
+    );
+    mask-image: linear-gradient(
+      to bottom,
+      rgb(0 0 0 / var(--lg-edge-start-op)) 0px,
+      rgb(0 0 0 / calc(var(--lg-edge-start-op) + (1 - var(--lg-edge-start-op)) * 0.22)) calc(var(--lg-fade-start) * 0.28),
+      rgb(0 0 0 / calc(var(--lg-edge-start-op) + (1 - var(--lg-edge-start-op)) * 0.68)) calc(var(--lg-fade-start) * 0.62),
+      #000 var(--lg-fade-start),
+      #000 calc(var(--lg-fade-end-anchor, 100%) - var(--lg-fade-end)),
+      rgb(0 0 0 / calc(var(--lg-edge-end-op) + (1 - var(--lg-edge-end-op)) * 0.68)) calc(var(--lg-fade-end-anchor, 100%) - var(--lg-fade-end) * 0.62),
+      rgb(0 0 0 / calc(var(--lg-edge-end-op) + (1 - var(--lg-edge-end-op)) * 0.22)) calc(var(--lg-fade-end-anchor, 100%) - var(--lg-fade-end) * 0.28),
+      rgb(0 0 0 / var(--lg-edge-end-op)) var(--lg-fade-end-anchor, 100%)
+    );
+  }
+
+  [data-scroll-fade="x-sm"][data-edge-scrollable="1"] {
+    -webkit-mask-image: linear-gradient(
+      to right,
+      rgb(0 0 0 / var(--lg-edge-start-op)) 0px,
+      rgb(0 0 0 / calc(var(--lg-edge-start-op) + (1 - var(--lg-edge-start-op)) * 0.22)) calc(var(--lg-fade-start) * 0.28),
+      rgb(0 0 0 / calc(var(--lg-edge-start-op) + (1 - var(--lg-edge-start-op)) * 0.68)) calc(var(--lg-fade-start) * 0.62),
+      #000 var(--lg-fade-start),
+      #000 calc(100% - var(--lg-fade-end)),
+      rgb(0 0 0 / calc(var(--lg-edge-end-op) + (1 - var(--lg-edge-end-op)) * 0.68)) calc(100% - var(--lg-fade-end) * 0.62),
+      rgb(0 0 0 / calc(var(--lg-edge-end-op) + (1 - var(--lg-edge-end-op)) * 0.22)) calc(100% - var(--lg-fade-end) * 0.28),
+      rgb(0 0 0 / var(--lg-edge-end-op)) 100%
+    );
+    mask-image: linear-gradient(
+      to right,
+      rgb(0 0 0 / var(--lg-edge-start-op)) 0px,
+      rgb(0 0 0 / calc(var(--lg-edge-start-op) + (1 - var(--lg-edge-start-op)) * 0.22)) calc(var(--lg-fade-start) * 0.28),
+      rgb(0 0 0 / calc(var(--lg-edge-start-op) + (1 - var(--lg-edge-start-op)) * 0.68)) calc(var(--lg-fade-start) * 0.62),
+      #000 var(--lg-fade-start),
+      #000 calc(100% - var(--lg-fade-end)),
+      rgb(0 0 0 / calc(var(--lg-edge-end-op) + (1 - var(--lg-edge-end-op)) * 0.68)) calc(100% - var(--lg-fade-end) * 0.62),
+      rgb(0 0 0 / calc(var(--lg-edge-end-op) + (1 - var(--lg-edge-end-op)) * 0.22)) calc(100% - var(--lg-fade-end) * 0.28),
+      rgb(0 0 0 / var(--lg-edge-end-op)) 100%
+    );
+  }
+
+  @media (min-width: 1024px) {
+    [data-scroll-fade="y-desktop"][data-edge-scrollable="1"] {
+      --lg-edge-start-op: 1;
+      --lg-edge-end-op: 1;
+      transition:
+        --lg-edge-start-op 180ms cubic-bezier(0.22, 1, 0.36, 1),
+        --lg-edge-end-op 180ms cubic-bezier(0.22, 1, 0.36, 1);
+      -webkit-mask-image: linear-gradient(
+        to bottom,
+        rgb(0 0 0 / var(--lg-edge-start-op)) 0px,
+        rgb(0 0 0 / calc(var(--lg-edge-start-op) + (1 - var(--lg-edge-start-op)) * 0.22)) calc(var(--lg-fade-start) * 0.28),
+        rgb(0 0 0 / calc(var(--lg-edge-start-op) + (1 - var(--lg-edge-start-op)) * 0.68)) calc(var(--lg-fade-start) * 0.62),
+        #000 var(--lg-fade-start),
+        #000 calc(100% - var(--lg-fade-end)),
+        rgb(0 0 0 / calc(var(--lg-edge-end-op) + (1 - var(--lg-edge-end-op)) * 0.68)) calc(100% - var(--lg-fade-end) * 0.62),
+        rgb(0 0 0 / calc(var(--lg-edge-end-op) + (1 - var(--lg-edge-end-op)) * 0.22)) calc(100% - var(--lg-fade-end) * 0.28),
+        rgb(0 0 0 / var(--lg-edge-end-op)) 100%
+      );
+      mask-image: linear-gradient(
+        to bottom,
+        rgb(0 0 0 / var(--lg-edge-start-op)) 0px,
+        rgb(0 0 0 / calc(var(--lg-edge-start-op) + (1 - var(--lg-edge-start-op)) * 0.22)) calc(var(--lg-fade-start) * 0.28),
+        rgb(0 0 0 / calc(var(--lg-edge-start-op) + (1 - var(--lg-edge-start-op)) * 0.68)) calc(var(--lg-fade-start) * 0.62),
+        #000 var(--lg-fade-start),
+        #000 calc(100% - var(--lg-fade-end)),
+        rgb(0 0 0 / calc(var(--lg-edge-end-op) + (1 - var(--lg-edge-end-op)) * 0.68)) calc(100% - var(--lg-fade-end) * 0.62),
+        rgb(0 0 0 / calc(var(--lg-edge-end-op) + (1 - var(--lg-edge-end-op)) * 0.22)) calc(100% - var(--lg-fade-end) * 0.28),
+        rgb(0 0 0 / var(--lg-edge-end-op)) 100%
+      );
+    }
+    [data-scroll-fade="y-desktop"][data-edge-scrollable="1"][data-edge-start="1"] {
+      --lg-edge-start-op: 0;
+    }
+    [data-scroll-fade="y-desktop"][data-edge-scrollable="1"][data-edge-end="1"] {
+      --lg-edge-end-op: 0;
+    }
+  }
+
+  @media (max-width: 767px) {
+    #mobileSheetScrollBody[data-edge-scrollable="1"] {
+      --lg-edge-start-op: 1;
+      --lg-edge-end-op: 1;
+      transition:
+        --lg-edge-start-op 180ms cubic-bezier(0.22, 1, 0.36, 1),
+        --lg-edge-end-op 180ms cubic-bezier(0.22, 1, 0.36, 1);
+      -webkit-mask-image: linear-gradient(
+        to bottom,
+        rgb(0 0 0 / var(--lg-edge-start-op)) 0px,
+        rgb(0 0 0 / calc(var(--lg-edge-start-op) + (1 - var(--lg-edge-start-op)) * 0.22)) calc(var(--lg-fade-start) * 0.28),
+        rgb(0 0 0 / calc(var(--lg-edge-start-op) + (1 - var(--lg-edge-start-op)) * 0.68)) calc(var(--lg-fade-start) * 0.62),
+        #000 var(--lg-fade-start),
+        #000 calc(var(--lg-fade-end-anchor) - var(--lg-fade-end)),
+        rgb(0 0 0 / calc(var(--lg-edge-end-op) + (1 - var(--lg-edge-end-op)) * 0.68)) calc(var(--lg-fade-end-anchor) - var(--lg-fade-end) * 0.62),
+        rgb(0 0 0 / calc(var(--lg-edge-end-op) + (1 - var(--lg-edge-end-op)) * 0.22)) calc(var(--lg-fade-end-anchor) - var(--lg-fade-end) * 0.28),
+        rgb(0 0 0 / var(--lg-edge-end-op)) var(--lg-fade-end-anchor)
+      );
+      mask-image: linear-gradient(
+        to bottom,
+        rgb(0 0 0 / var(--lg-edge-start-op)) 0px,
+        rgb(0 0 0 / calc(var(--lg-edge-start-op) + (1 - var(--lg-edge-start-op)) * 0.22)) calc(var(--lg-fade-start) * 0.28),
+        rgb(0 0 0 / calc(var(--lg-edge-start-op) + (1 - var(--lg-edge-start-op)) * 0.68)) calc(var(--lg-fade-start) * 0.62),
+        #000 var(--lg-fade-start),
+        #000 calc(var(--lg-fade-end-anchor) - var(--lg-fade-end)),
+        rgb(0 0 0 / calc(var(--lg-edge-end-op) + (1 - var(--lg-edge-end-op)) * 0.68)) calc(var(--lg-fade-end-anchor) - var(--lg-fade-end) * 0.62),
+        rgb(0 0 0 / calc(var(--lg-edge-end-op) + (1 - var(--lg-edge-end-op)) * 0.22)) calc(var(--lg-fade-end-anchor) - var(--lg-fade-end) * 0.28),
+        rgb(0 0 0 / var(--lg-edge-end-op)) var(--lg-fade-end-anchor)
+      );
+    }
+    #mobileSheetScrollBody[data-edge-scrollable="1"][data-edge-start="1"] {
+      --lg-edge-start-op: 0;
+    }
+    #mobileSheetScrollBody[data-edge-scrollable="1"][data-edge-end="1"] {
+      --lg-edge-end-op: 0;
+    }
+  }
+}
+
+/* 短清單／不可捲動與特定模式豁免（嚴禁誤淡化或拖曳中誤裁） */
+[data-scroll-fade]:not([data-edge-scrollable="1"]),
+#mobileSheetScrollBody:not([data-edge-scrollable="1"]),
+#spotListSection[data-detent="peek"] #mobileSheetScrollBody,
+body.is-sorting-spots #mobileSheetScrollBody {
+  -webkit-mask-image: none !important;
+  mask-image: none !important;
+}
+
+/* 手機清單 ⇄ 詳情橫滑進行中：左右兩緣極微 14px 動態羽化，停下即歸零保持銳利 */
+@media (max-width: 767px) {
+  #mobileSwipeViewport[data-swiping="1"] {
+    -webkit-mask-image: linear-gradient(
+      to right,
+      transparent 0px,
+      rgba(0, 0, 0, 0.36) 5px,
+      #000 14px,
+      #000 calc(100% - 14px),
+      rgba(0, 0, 0, 0.36) calc(100% - 5px),
+      transparent 100%
+    );
+    mask-image: linear-gradient(
+      to right,
+      transparent 0px,
+      rgba(0, 0, 0, 0.36) 5px,
+      #000 14px,
+      #000 calc(100% - 14px),
+      rgba(0, 0, 0, 0.36) calc(100% - 5px),
+      transparent 100%
+    );
+  }
+}
+
+/* 無障礙降級：動態減敏縮短端點補間、強制配色停用遮罩 */
+@media (prefers-reduced-motion: reduce) {
+  [data-scroll-fade][data-edge-scrollable="1"],
+  #mobileSheetScrollBody[data-edge-scrollable="1"] {
+    transition-duration: 120ms !important;
+  }
+}
+@media (forced-colors: active) {
+  [data-scroll-fade],
+  #mobileSheetScrollBody,
+  #mobileSwipeViewport,
+  .detail-carousel-stage,
+  .detail-spot-rail,
+  .rb-hours-text-fade {
+    -webkit-mask-image: none !important;
+    mask-image: none !important;
+  }
 }

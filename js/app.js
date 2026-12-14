@@ -47,6 +47,8 @@ import {
 } from './physics.js';
 import {
   initLiquidGlassEngine,
+  initScrollEdgeFades,
+  refreshScrollEdgeFades,
   refreshShellGlass,
   syncGlassTheme,
   animateSegmentedTabTo,
@@ -1210,6 +1212,7 @@ function updateMobileSheetSummary(options) {
 
       probeDisplayRefreshRate();
       initLiquidGlassEngine();
+      initScrollEdgeFades();
       if (shareIntent) {
         // share_target 冷啟動先讓極速匯入琉璃卡 0ms 順滑進場，340ms 後再啟動 Leaflet 下載與解析，避免首幀主執行緒擠塞
         deferLeafletBootForShare = true;
@@ -7732,6 +7735,7 @@ function updateMobileSheetSummary(options) {
       renderModalResolvedPreview();
       closeAllCustomDropdowns();
       openUnifiedModal(modal);
+      refreshScrollEdgeFades(modal);
       const isCoarsePointer = typeof window.matchMedia === 'function' && window.matchMedia('(pointer: coarse)').matches;
       if (!isCoarsePointer && !isMobileSheetViewport()) {
         setTimeout(() => smartInput.focus(), 220);
@@ -14709,6 +14713,7 @@ function updateMobileSheetSummary(options) {
           instant: lastInputWasKey,
           onOpened: () => {
             refreshShellGlass(menu);
+            refreshScrollEdgeFades(menu);
             if (key === 'roleSwitcher') {
               syncRoleNavSlider(false);
               syncRoleThemeSlider(false);
@@ -14729,6 +14734,7 @@ function updateMobileSheetSummary(options) {
         refreshShellGlass(menu);
         requestAnimationFrame(() => refreshShellGlass(menu));
       }
+      refreshScrollEdgeFades(menu);
       triggerHaptic('light');
       syncHeaderDropdownElevation();
     }
@@ -16852,6 +16858,7 @@ function updateMobileSheetSummary(options) {
 
       if (skel) skel.classList.add('hidden');
       content.classList.remove('hidden');
+      refreshScrollEdgeFades(panel);
       if (opts.immediateReveal) {
         panel.classList.add('is-content-revealed');
       } else {

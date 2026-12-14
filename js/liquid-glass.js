@@ -3315,4 +3315,163 @@ export function initLiquidGlassEngine() {
   }
 }
 
+// ------------------------------------------------------------
+// 全站智慧動態捲動邊界羽化控制器（Zero-Reflow rAF 合併＋僅變動寫入）
+// ------------------------------------------------------------
+const scrollFadeStates = new Map();
+let scrollFadeInitialized = false;
+let scrollFadeResizeObserver = null;
+let scrollFadeResizeRaf = 0;
+
+function writeScrollEdgeDataset(el, st, scrollable, hasStart, hasEnd) {
+  const nextScrollable = scrollable ? '1' : '0';
+  const nextStart = hasStart ? '1' : '0';
+  const nextEnd = hasEnd ? '1' : '0';
+  if (st.scrollable !== nextScrollable) {
+    st.scrollable = nextScrollable;
+    el.dataset.edgeScrollable = nextScrollable;
+  }
+  if (st.start !== nextStart) {
+    st.start = nextStart;
+    el.dataset.edgeStart = nextStart;
+  }
+  if (st.end !== nextEnd) {
+    st.end = nextEnd;
+    el.dataset.edgeEnd = nextEnd;
+  }
+}
+
+function measureScrollEdgeElement(el) {
+  const st = scrollFadeStates.get(el);
+  if (!st || !el.isConnected) return;
+  const mode = el.getAttribute('data-scroll-fade') || '';
+  if (!mode) return;
+
+  if (mode === 'y-desktop' && (typeof window === 'undefined' || window.innerWidth < 1024)) {
+    writeScrollEdgeDataset(el, st, false, false, false);
+    return;
+  }
+
+  const isHorizontal = mode.startsWith('x');
+  if (isHorizontal) {
+    const clientW = el.clientWidth;
+    const scrollW = el.scrollWidth;
+    const scrollL = el.scrollLeft;
+    if (clientW <= 0) {
+      writeScrollEdgeDataset(el, st, false, false, false);
+      return;
+    }
+    const maxScroll = Math.max(0, scrollW - clientW);
+    const scrollable = maxScroll > 4;
+    const hasStart = scrollable && scrollL > 3;
+    const hasEnd = scrollable && (maxScroll - scrollL) > 4;
+    writeScrollEdgeDataset(el, st, scrollable, hasStart, hasEnd);
+  } else {
+    const clientH = el.clientHeight;
+    const scrollH = el.scrollHeight;
+    const scrollT = el.scrollTop;
+    if (clientH <= 0) {
+      writeScrollEdgeDataset(el, st, false, false, false);
+      return;
+    }
+    const maxScroll = Math.max(0, scrollH - clientH);
+    const scrollable = maxScroll > 4;
+    const hasStart = scrollable && scrollT > 3;
+    const hasEnd = scrollable && (maxScroll - scrollT) > 4;
+    writeScrollEdgeDataset(el, st, scrollable, hasStart, hasEnd);
+  }
+}
+
+function scheduleScrollEdgeMeasure(el) {
+  const st = scrollFadeStates.get(el);
+  if (!st || st.rafId) return;
+  st.rafId = requestAnimationFrame(() => {
+    st.rafId = 0;
+    measureScrollEdgeElement(el);
+  });
+}
+
+function registerScrollFadeElement(el) {
+  if (!el || scrollFadeStates.has(el)) return;
+  const st = { rafId: 0, scrollable: '', start: '', end: '' };
+  scrollFadeStates.set(el, st);
+
+  el.addEventListener('scroll', () => {
+    scheduleScrollEdgeMeasure(el);
+  }, { passive: true });
+
+  if (scrollFadeResizeObserver) {
+    scrollFadeResizeObserver.observe(el);
+  }
+
+  const dynamicIds = new Set([
+    'spotList',
+    'commentList',
+    'dateHoursPopoverList',
+    'tripCabinetList',
+    'candidatePickerList',
+    'multiStopPreviewList',
+    'spotModalScrollBody',
+    'qiCategoryStrip'
+  ]);
+  if (typeof MutationObserver === 'function' && (dynamicIds.has(el.id) || el.getAttribute('data-scroll-fade') === 'x-sm')) {
+    const mo = new MutationObserver(() => {
+      scheduleScrollEdgeMeasure(el);
+    });
+    mo.observe(el, { childList: true, subtree: false });
+  }
+
+  scheduleScrollEdgeMeasure(el);
+}
+
+export function refreshScrollEdgeFades(rootOrEl) {
+  if (typeof document === 'undefined') return;
+  if (rootOrEl && rootOrEl.nodeType === 1) {
+    if (rootOrEl.hasAttribute('data-scroll-fade')) {
+      registerScrollFadeElement(rootOrEl);
+      scheduleScrollEdgeMeasure(rootOrEl);
+    }
+    rootOrEl.querySelectorAll('[data-scroll-fade]').forEach((el) => {
+      registerScrollFadeElement(el);
+      scheduleScrollEdgeMeasure(el);
+    });
+    return;
+  }
+  scrollFadeStates.forEach((_, el) => {
+    scheduleScrollEdgeMeasure(el);
+  });
+}
+
+export function initScrollEdgeFades() {
+  if (scrollFadeInitialized || typeof document === 'undefined') return;
+  scrollFadeInitialized = true;
+
+  if (typeof ResizeObserver === 'function') {
+    scrollFadeResizeObserver = new ResizeObserver((entries) => {
+      for (let i = 0; i < entries.length; i++) {
+        const target = entries[i].target;
+        if (scrollFadeStates.has(target)) {
+          scheduleScrollEdgeMeasure(target);
+        }
+      }
+    });
+  }
+
+  document.querySelectorAll('[data-scroll-fade]').forEach((el) => {
+    registerScrollFadeElement(el);
+  });
+
+  if (typeof window !== 'undefined') {
+    window.addEventListener('resize', () => {
+      if (scrollFadeResizeRaf) return;
+      scrollFadeResizeRaf = requestAnimationFrame(() => {
+        scrollFadeResizeRaf = 0;
+        scrollFadeStates.forEach((_, el) => {
+          scheduleScrollEdgeMeasure(el);
+        });
+      });
+    }, { passive: true });
+  }
+}
+
 export { applyCappedRubberBand };

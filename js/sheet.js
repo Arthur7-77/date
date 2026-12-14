@@ -864,15 +864,19 @@ export function createBottomSheetController(deps) {
     if (h > 0 && h !== lastTrackHeightPx && (!onlyGrow || h > lastTrackHeightPx)) {
       lastTrackHeightPx = h;
       track.style.height = `${h}px`;
+      scheduleSheetScrollEdgeSync();
     }
   }
 
   function applyMobileScrollBottomPadding(scrollBody) {
     if (!scrollBody || !isMobileViewport()) return;
-    const totalPx = Math.max(0, lastScrollPadPx) + Math.max(0, lastKbInsetPx) + 28 + cachedSafeAreaBottomPx;
+    const visBottomInset = Math.max(0, lastScrollPadPx);
+    scrollBody.style.setProperty('--sheet-vis-bottom-inset', `${visBottomInset}px`);
+    const totalPx = visBottomInset + Math.max(0, lastKbInsetPx) + 28 + cachedSafeAreaBottomPx;
     if (totalPx === lastAppliedBottomPadPx) return;
     lastAppliedBottomPadPx = totalPx;
     scrollBody.style.paddingBottom = `${totalPx}px`;
+    scheduleSheetScrollEdgeSync();
   }
 
   // 半開態底部補償距：enabled 時套用 yHalf，否則移除（寫入非繼承 inline paddingBottom，零後代樣式重算）
@@ -992,7 +996,7 @@ export function createBottomSheetController(deps) {
     return null;
   }
 
-  // 平順指引至詳情頁「愛心＋納入路線＋店家資訊摘要」同屏焦點（保留 14px 避開頂部羽化遮罩，自然觸發摺疊動畫，0ms 觸控可打斷）
+  // 平順指引至詳情頁「愛心＋納入路線＋店家資訊摘要」同屏焦點（保留 36px 避開頂部寬幅羽化遮罩，自然觸發摺疊動畫，0ms 觸控可打斷）
   function guideDetailToInfoCard(delayMs) {
     if (!isMobileViewport() || expandedPane !== 'detail' || detent === 'peek') return;
     cancelScrollToTop();
@@ -1007,7 +1011,7 @@ export function createBottomSheetController(deps) {
       if (detent === 'half') applyScrollPad(n.scrollBody, true);
       const bodyRect = n.scrollBody.getBoundingClientRect();
       const focusRect = focusEl.getBoundingClientRect();
-      const targetTop = Math.max(0, Math.round(n.scrollBody.scrollTop + (focusRect.top - bodyRect.top) - 14));
+      const targetTop = Math.max(0, Math.round(n.scrollBody.scrollTop + (focusRect.top - bodyRect.top) - 36));
       if (targetTop > 0) cachedDetailFocusTop = targetTop;
       if (Math.abs(targetTop - n.scrollBody.scrollTop) < 6) {
         if (targetTop > 28 && !actionsTucked) setActionsTucked(true);
@@ -1036,6 +1040,60 @@ export function createBottomSheetController(deps) {
   let floatBackOn = false;
   let lastScrolledState = false;
   let scrollSyncRafId = 0;
+  let sheetEdgeSyncRafId = 0;
+  let lastEdgeScrollable = '';
+  let lastEdgeStart = '';
+  let lastEdgeEnd = '';
+
+  function syncScrollEdgeState(scrollBody, knownScrollTop) {
+    if (!scrollBody) return;
+    const n = getNodes();
+    if (n.sheet && n.sheet.classList.contains('is-dragging')) return;
+
+    let scrollable = false;
+    let hasStart = false;
+    let hasEnd = false;
+
+    if (isMobileViewport() && detent !== 'peek') {
+      const clientH = scrollBody.clientHeight;
+      if (clientH > 0) {
+        const st = typeof knownScrollTop === 'number'
+          ? Math.max(0, knownScrollTop)
+          : Math.max(0, scrollBody.scrollTop);
+        const maxScroll = Math.max(0, scrollBody.scrollHeight - clientH);
+        scrollable = maxScroll > 6;
+        hasStart = scrollable && st > 3;
+        hasEnd = scrollable && (maxScroll - st) > 8;
+      }
+    }
+
+    const nextScrollable = scrollable ? '1' : '0';
+    const nextStart = hasStart ? '1' : '0';
+    const nextEnd = hasEnd ? '1' : '0';
+    if (lastEdgeScrollable !== nextScrollable) {
+      lastEdgeScrollable = nextScrollable;
+      scrollBody.dataset.edgeScrollable = nextScrollable;
+    }
+    if (lastEdgeStart !== nextStart) {
+      lastEdgeStart = nextStart;
+      scrollBody.dataset.edgeStart = nextStart;
+    }
+    if (lastEdgeEnd !== nextEnd) {
+      lastEdgeEnd = nextEnd;
+      scrollBody.dataset.edgeEnd = nextEnd;
+    }
+  }
+
+  function scheduleSheetScrollEdgeSync() {
+    if (sheetEdgeSyncRafId) return;
+    sheetEdgeSyncRafId = requestAnimationFrame(() => {
+      sheetEdgeSyncRafId = 0;
+      const n = getNodes();
+      if (n.scrollBody) {
+        syncScrollEdgeState(n.scrollBody);
+      }
+    });
+  }
 
   function setActionsTucked(next) {
     const v = Boolean(next);
@@ -1117,6 +1175,7 @@ export function createBottomSheetController(deps) {
     savedScrollTop[expandedPane] = st;
     const scrolled = st > 4;
     trackActionsTuck(st);
+    syncScrollEdgeState(n.scrollBody, st);
     if (scrolled !== lastScrolledState) {
       lastScrolledState = scrolled;
       if (n.handle) n.handle.classList.toggle('has-scrolled', scrolled);
@@ -1353,6 +1412,9 @@ export function createBottomSheetController(deps) {
       }
       if (isMobileViewport()) syncTrackHeightForPane(nextPane);
       applySwipeProgress(targetP, 0, false);
+      const vp = document.getElementById('mobileSwipeViewport');
+      if (vp) vp.dataset.swiping = '0';
+      if (n.scrollBody && isMobileViewport()) syncScrollEdgeState(n.scrollBody);
       if (shouldCaptureOnSettle) {
         shouldCaptureOnSettle = false;
         playIndicatorMagneticCapture();
@@ -1371,7 +1433,7 @@ export function createBottomSheetController(deps) {
             const bodyRect = sn.scrollBody.getBoundingClientRect();
             const focusRect = focusEl.getBoundingClientRect();
             if (bodyRect.height > 0 && focusRect.height > 0) {
-              const measured = Math.max(0, Math.round(sn.scrollBody.scrollTop + (focusRect.top - bodyRect.top) - 14));
+              const measured = Math.max(0, Math.round(sn.scrollBody.scrollTop + (focusRect.top - bodyRect.top) - 36));
               if (measured > 0) cachedDetailFocusTop = measured;
             }
           }
@@ -1421,6 +1483,8 @@ export function createBottomSheetController(deps) {
       if (paneDetail) {
         paneDetail.setAttribute('aria-hidden', 'false');
       }
+      const vp = document.getElementById('mobileSwipeViewport');
+      if (vp) vp.dataset.swiping = '1';
       shouldCaptureOnSettle = true;
 
       let lastVal = paneProgress;
@@ -1552,6 +1616,7 @@ export function createBottomSheetController(deps) {
       }
       updateScrollPadding(nextDetent, m);
       syncFloatHeaderPosition();
+      if (n.scrollBody) syncScrollEdgeState(n.scrollBody);
       // 抽屜進 FULL 停穩後凍結背景地圖 WebGL（0Hz 休眠、絕不使用 display:none）
       setMapFrozen(nextDetent === 'full');
       callHook('onDetentSettled', nextDetent, opts);
@@ -1595,6 +1660,10 @@ export function createBottomSheetController(deps) {
     const rowEl = document.getElementById('mobileSheetActionRow');
     if (rowEl) cleanupDockBatonMorph(rowEl);
     if (scrollSyncRafId) { cancelAnimationFrame(scrollSyncRafId); scrollSyncRafId = 0; }
+    if (sheetEdgeSyncRafId) { cancelAnimationFrame(sheetEdgeSyncRafId); sheetEdgeSyncRafId = 0; }
+    lastEdgeScrollable = '';
+    lastEdgeStart = '';
+    lastEdgeEnd = '';
     cancelPendingScrollTop();
     actionsTucked = false;
     floatBackOn = false;
@@ -1626,6 +1695,10 @@ export function createBottomSheetController(deps) {
     if (n.scrollBody) {
       n.scrollBody.style.opacity = '';
       n.scrollBody.style.paddingBottom = '';
+      n.scrollBody.style.removeProperty('--sheet-vis-bottom-inset');
+      n.scrollBody.removeAttribute('data-edge-scrollable');
+      n.scrollBody.removeAttribute('data-edge-start');
+      n.scrollBody.removeAttribute('data-edge-end');
     }
     if (n.shadowPad) { n.shadowPad.style.transform = ''; n.shadowPad.style.opacity = ''; n.shadowPad.style.height = ''; }
     if (n.handle) n.handle.classList.remove('has-scrolled');
@@ -1648,6 +1721,8 @@ export function createBottomSheetController(deps) {
       delete indicator.dataset.moveDir;
     }
     updateSegmentedLensMotion('mobileExpandedSegmented', { active: false, immediate: true, progress: expandedPane === 'detail' ? 1 : 0, hold: 0 });
+    const vp = document.getElementById('mobileSwipeViewport');
+    if (vp) vp.removeAttribute('data-swiping');
     const track = document.getElementById('mobileSwipeTrack');
     if (track) {
       track.removeAttribute('data-flow-pane');
@@ -1780,6 +1855,7 @@ export function createBottomSheetController(deps) {
           detailSwipeScrollPinY = 0;
         }
         track.classList.add('is-swiping');
+        viewport.dataset.swiping = '1';
         if (indicator) indicator.classList.add('is-swiping');
       }
 
@@ -2105,6 +2181,8 @@ export function createBottomSheetController(deps) {
           // 在浮動操作列（非 #mobileExpandedSegmented 內部滑軌）橫滑時，若抽屜已展開則無縫驅動 清單 ⇄ 詳情 切頁
           if (isFloatHeaderZone && !startedInHorizontalZone && detent !== 'peek') {
             floatHorizSwiping = true;
+            const vp = document.getElementById('mobileSwipeViewport');
+            if (vp) vp.dataset.swiping = '1';
             paneSpring.stop();
             setMotionBusy('pane-swipe', true);
             floatStartPaneP = clamp01(paneProgress);
@@ -2534,7 +2612,7 @@ export function createBottomSheetController(deps) {
       const focusRect = focusEl.getBoundingClientRect();
       if (bodyRect.height > 0 && focusRect.height > 0) {
         const baseTop = detent === 'peek' ? 0 : (savedScrollTop[expandedPane] || 0);
-        cachedDetailFocusTop = Math.max(0, Math.round(baseTop + (focusRect.top - bodyRect.top) - 14));
+        cachedDetailFocusTop = Math.max(0, Math.round(baseTop + (focusRect.top - bodyRect.top) - 36));
       }
     }
 

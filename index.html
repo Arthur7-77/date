@@ -176,7 +176,7 @@
       <p id="syncStatusPopDesc" class="sr-only">雙人行程變更會自動即時同步。</p>
 
       <!-- 本機行程櫃清單（自動區分「編輯區」與超過 30 天的「歷史回憶」） -->
-      <div id="tripCabinetList" class="space-y-2"></div>
+      <div id="tripCabinetList" data-scroll-fade="y-sm" class="space-y-2 max-h-60 overflow-y-auto pr-0.5"></div>
 
       <!-- 原地展開「加入房間」輸入列（支援 6 碼房號自動轉大寫或貼上完整分享連結） -->
       <form id="joinRoomInlineBox" onsubmit="handleJoinRoomSubmit(event)" class="hidden pt-1 space-y-1.5">
@@ -295,7 +295,7 @@
         </div>
       </div>
       <p id="dateHoursPopoverSummary" class="hidden text-[11.5px] font-medium text-[var(--ink-secondary)] leading-relaxed px-0.5"></p>
-      <div id="dateHoursPopoverList" class="space-y-1.5 max-h-48 overflow-y-auto pr-0.5"></div>
+      <div id="dateHoursPopoverList" data-scroll-fade="y-sm" class="space-y-1.5 max-h-48 overflow-y-auto pr-0.5"></div>
     </div>
 
     <!-- 氣泡 ④：固定雙角色切換與原地改名（冷霧瓷底襯出浮起純白卡片 ＋ 內凹無分割線導航托盤） -->
@@ -548,7 +548,7 @@
         <div id="routeDistanceSummaryBar" class="hidden rb-drawer rb-route-summary-trough px-3.5 py-2.5 text-xs text-cocoa flex items-center justify-between gap-2 flex-wrap">
         </div>
 
-        <div id="spotList" class="flex flex-col gap-0 lg:max-h-[60vh] lg:overflow-y-auto lg:pr-1"></div>
+        <div id="spotList" data-scroll-fade="y-desktop" class="flex flex-col gap-0 lg:max-h-[60vh] lg:overflow-y-auto lg:px-3 lg:py-2 lg:-mx-3"></div>
 
         <!-- 手機版清單底部：Apple iOS 凹槽滑塊（交通模式／導航偏好）與 Tier 3 純白描邊工具鈕 -->
         <div id="mobileSheetFooterTools" class="md:hidden pt-3 mt-3 border-t border-[var(--border-hairline)] space-y-2.5">
@@ -918,7 +918,7 @@
             <span id="commentCountBadge" class="text-xs text-latte font-semibold shrink-0">0 則留言</span>
           </div>
 
-          <div id="commentList" class="flex-1 max-h-40 sm:max-h-36 overflow-y-auto space-y-2 mb-4 pr-1 text-xs"></div>
+          <div id="commentList" data-scroll-fade="y-sm" class="flex-1 max-h-40 sm:max-h-36 overflow-y-auto space-y-2 mb-4 pr-1 text-xs"></div>
 
           <form onsubmit="addComment(event)" class="rb-comment-form">
             <input id="commentInput" type="text" maxlength="150" enterkeyhint="send" placeholder="輸入給另一半的備註留言..." required
@@ -940,7 +940,7 @@
   <!-- 底部：多點路線串聯控制列（清透低模糊 Liquid Glass＋極細髮絲邊框） -->
   <footer class="hidden md:block lg-shell-blur bg-[var(--glass-bg)] border-t border-[var(--border-hairline)] py-4 px-4 sm:px-6 mt-auto">
     <div class="max-w-7xl mx-auto flex flex-col gap-4">
-      <div class="flex items-center gap-2 overflow-x-auto no-scrollbar pb-0.5 text-xs">
+      <div data-scroll-fade="x-sm" class="flex items-center gap-2 overflow-x-auto no-scrollbar pb-0.5 text-xs">
         <span class="font-bold text-cocoa shrink-0 flex items-center gap-1.5">
           <svg class="w-3.5 h-3.5 shrink-0 text-[#D96B7E]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="6" cy="19" r="3" /><path d="M9 19h8.5a3.5 3.5 0 0 0 0-7h-11a3.5 3.5 0 0 1 0-7H15" /><circle cx="18" cy="5" r="3" /></svg>
           <span>路線：</span>
@@ -1028,7 +1028,7 @@
         <input type="hidden" id="inputWeeklyHoursJson" value="" />
 
         <!-- 中間可捲動區（預設一屏完成零捲動，僅展開手風琴或候選清單時捲動） -->
-        <div id="spotModalScrollBody">
+        <div id="spotModalScrollBody" data-scroll-fade="y-md">
           <!-- 區一：核心輸入列（Flex 內嵌結構：左側輸入框 flex:1 永不被截斷，右側固定水晶貼上鈕） -->
           <div>
             <label for="inputSmartLocation" class="rb-modal-label">地點連結或店名</label>
@@ -1070,7 +1070,7 @@
                   收合
                 </button>
               </div>
-              <div id="candidatePickerList" class="space-y-1.5 max-h-48 overflow-y-auto pr-0.5"></div>
+              <div id="candidatePickerList" data-scroll-fade="y-sm" class="space-y-1.5 max-h-48 overflow-y-auto pr-0.5"></div>
             </div>
 
             <!-- 多點路線匯入預覽（ROUTE 時平滑展開） -->
@@ -1085,7 +1085,7 @@
                   改為單點新增
                 </button>
               </div>
-              <div id="multiStopPreviewList" class="space-y-1.5 max-h-44 overflow-y-auto pr-0.5"></div>
+              <div id="multiStopPreviewList" data-scroll-fade="y-sm" class="space-y-1.5 max-h-44 overflow-y-auto pr-0.5"></div>
               <p class="text-[11px] text-latte leading-relaxed">可勾選要匯入的站點或微調站名，點擊下方按鈕依序排入行程。</p>
             </div>
           </div>
@@ -1330,7 +1330,7 @@
 
         <!-- 中段快選區：新地點為分類膠囊；已有地點改顯示投票狀態列 -->
         <div class="rb-qi-cat-section" data-qi-stagger="2">
-          <div id="qiCategoryStrip" class="rb-qi-cat-strip no-scrollbar" role="radiogroup" aria-label="快速選擇地點分類">
+          <div id="qiCategoryStrip" data-scroll-fade="x-sm" class="rb-qi-cat-strip no-scrollbar" role="radiogroup" aria-label="快速選擇地點分類">
             <button type="button" class="rb-btn rb-qi-cat-chip" data-qi-cat="咖啡甜點" role="radio" aria-checked="false" onclick="selectQuickImportCategory('咖啡甜點')">咖啡甜點</button>
             <button type="button" class="rb-btn rb-qi-cat-chip" data-qi-cat="美食餐廳" role="radio" aria-checked="false" onclick="selectQuickImportCategory('美食餐廳')">美食餐廳</button>
             <button type="button" class="rb-btn rb-qi-cat-chip" data-qi-cat="逛街散步" role="radio" aria-checked="false" onclick="selectQuickImportCategory('逛街散步')">逛街散步</button>
