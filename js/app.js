@@ -796,7 +796,7 @@ function updateMobileSheetSummary(options) {
     let activeMobileTab = 'list';
     const mobileTabScrollY = { list: null, map: null };
     let previewWeeklyDrawerOpen = false;
-    const UNDO_OPTIMIZE_DURATION_MS = 10000;
+    const UNDO_OPTIMIZE_DURATION_MS = 7000;
     let lastOrderBeforeOptimize = null;
     let undoOptimizeExpireTimer = null;
 
@@ -828,12 +828,21 @@ function updateMobileSheetSummary(options) {
         actionLabel: '復原',
         onAction() {
           undoOptimizeRouteOrder();
+        },
+        onDismiss() {
+          if (lastOrderBeforeOptimize) {
+            lastOrderBeforeOptimize = null;
+            if (undoOptimizeExpireTimer) {
+              clearTimeout(undoOptimizeExpireTimer);
+              undoOptimizeExpireTimer = null;
+            }
+          }
         }
       });
       undoOptimizeExpireTimer = setTimeout(() => {
         undoOptimizeExpireTimer = null;
         lastOrderBeforeOptimize = null;
-      }, dur);
+      }, Math.max(30000, dur + 20000));
     }
 
     function getMobileTabNavTop() {
@@ -998,9 +1007,9 @@ function updateMobileSheetSummary(options) {
       const res = await triggerPwaInstall();
       closeAllCustomDropdowns();
       if (res && res.outcome === 'accepted') {
-        showStatusPill('已加入主畫面，離線也能秒開', 2200, 'ok');
+        showStatusPill('已加入主畫面', 1800, 'success');
       } else if (res && res.outcome === 'ios-hint') {
-        showStatusPill('點分享並「加入主畫面」全螢幕使用', 4000, 'neutral', { tag: 'pwa-ios-hint' });
+        showStatusPill('點分享選擇「加入主畫面」', 3600, 'neutral', { tag: 'pwa-ios-hint' });
       }
     }
 
@@ -1247,9 +1256,9 @@ function updateMobileSheetSummary(options) {
       checkBackendHealth(false);
       registerAppServiceWorker({
         onUpdateReady() {
-          showStatusPill('已備妥新版約會地圖', 6500, 'ok', {
+          showStatusPill('已有新版本', 6500, 'success', {
             tag: 'pwa-update',
-            actionLabel: '套用',
+            actionLabel: '更新',
             onAction: () => window.location.reload()
           });
         }
@@ -1264,11 +1273,11 @@ function updateMobileSheetSummary(options) {
         onOffline({ initial }) {
           setSyncStatus(false, '離線檢視', '目前離線，行程已安全保留於本機快取');
           if (!initial) {
-            showStatusPill('離線檢視中 · 本機行程可正常瀏覽', 2200, 'neutral', { tag: 'network-status' });
+            showStatusPill('目前離線 · 僅檢視本機', 2600, 'neutral', { tag: 'network-status' });
           }
         },
         onOnline() {
-          showStatusPill('網路已恢復 · 自動同步中', 1600, 'ok', { tag: 'network-status' });
+          showStatusPill('已重新連線 · 同步中', 1800, 'success', { tag: 'network-status' });
           checkBackendHealth(false);
         }
       });
@@ -1866,7 +1875,7 @@ function updateMobileSheetSummary(options) {
             setSyncStatus(false, '本機', '目前離線，變更暫存於本機');
             if (!hasShownOfflineSyncNotice) {
               hasShownOfflineSyncNotice = true;
-              showStatusPill('雲端暫時離線，已切換本機模式', 1800, 'warn');
+              showStatusPill('同步暫時離線 · 改存本機', 2400, 'warning');
             }
           });
         } else {
@@ -2829,14 +2838,6 @@ function updateMobileSheetSummary(options) {
       }
       if (changed) {
         triggerHaptic('selection', { syncGesture: true });
-        if (!opts.silent) {
-          showStatusPill(
-            theme === 'dark' ? '深色外觀' : '淺色外觀',
-            1500,
-            'ok',
-            { tag: 'theme-switch' }
-          );
-        }
       }
     }
 
@@ -2957,14 +2958,6 @@ function updateMobileSheetSummary(options) {
       syncDetailPrimaryMapLink(activeSpot, provider);
       if (changed) {
         triggerHaptic('tick');
-        if (!opts.silent) {
-          showStatusPill(
-            provider === 'apple' ? '預設導航：Apple 地圖' : '預設導航：Google 地圖',
-            1600,
-            'ok',
-            { tag: 'nav-provider' }
-          );
-        }
       }
     }
 
@@ -4377,7 +4370,7 @@ function updateMobileSheetSummary(options) {
         if (hasDistanceMismatch) {
           hint.innerHTML = `解析完成（<strong>${escapeHtml(finalName || '此地點')}</strong>），但偵測到座標與地點可能有落差（DISTANCE_MISMATCH），請於地圖上確認位置。`;
           hint.className = 'text-[11px] text-amber-800 bg-amber-50 border border-amber-300 rounded-xl px-2.5 py-1.5 mt-1.5 font-medium';
-          showStatusPill('座標位置可能偏移，請確認', 2800, 'warning');
+          showStatusPill('座標可能偏移 · 請確認', 2800, 'warning');
         } else if (finalName) {
           const currentInputVal = (document.getElementById('inputSmartLocation')?.value || '').trim();
           if (!isUrlInput && !isCandidateSelection && currentInputVal && currentInputVal !== finalName) {
@@ -4657,7 +4650,7 @@ function updateMobileSheetSummary(options) {
                   return;
                 }
                 if (hint) setParseHint(hint, '目前為單點編輯模式，若要匯入多點路線請改用「+ 新增地點」。', 'warn');
-                morphResolveIsland('編輯模式不支援多點路線', 'warning', 2000);
+                morphResolveIsland('編輯模式不支援多站路線', 'warning', 2000);
                 triggerShake(smartInput);
                 return;
               }
@@ -4666,7 +4659,7 @@ function updateMobileSheetSummary(options) {
             if (data.status === 'AMBIGUOUS' || (!isUrlInput && data.candidates && data.candidates.length > 1)) {
               renderCandidatePicker(data.candidates);
               if (hint) setParseHint(hint, `找到 ${data.candidates.length} 筆相符地點，請從下方清單點選正確分店（不會自動覆寫輸入框）。`, 'accent');
-              morphResolveIsland(`找到 ${data.candidates.length} 個分店，請選擇`, 'warning', 2200);
+              morphResolveIsland(`找到 ${data.candidates.length} 間分店 · 請選擇`, 'warning', 2200);
               return;
             }
 
@@ -4679,7 +4672,7 @@ function updateMobileSheetSummary(options) {
               });
               const resolvedTitle = (document.getElementById('resolvedName')?.value || data.title || '').trim();
               const shortTitle = resolvedTitle ? smartShortSpotName(resolvedTitle) : '地點資訊';
-              morphResolveIsland(`已帶入《${shortTitle}》`, 'success', 1800);
+              morphResolveIsland(`已帶入「${shortTitle}」`, 'success', 1800);
               return;
             }
 
@@ -4699,7 +4692,7 @@ function updateMobileSheetSummary(options) {
                     fallbackUrl: rawMatchedUrl
                   });
                   const resolvedTitle = (document.getElementById('resolvedName')?.value || retryData.title || '').trim();
-                  morphResolveIsland(`已帶入《${smartShortSpotName(resolvedTitle || '地點資訊')}》`, 'success', 1800);
+                  morphResolveIsland(`已帶入「${smartShortSpotName(resolvedTitle || '地點資訊')}」`, 'success', 1800);
                   return;
                 }
                 if (retryData && !retryData.networkOrServerError && retryData.status === 'AMBIGUOUS' && retryData.candidates && retryData.candidates.length > 0) {
@@ -4725,14 +4718,14 @@ function updateMobileSheetSummary(options) {
                           fallbackUrl: rawMatchedUrl
                         });
                         const resolvedTitle = (document.getElementById('resolvedName')?.value || detailData.title || '').trim();
-                        morphResolveIsland(`已帶入《${smartShortSpotName(resolvedTitle || '地點資訊')}》`, 'success', 1800);
+                        morphResolveIsland(`已帶入「${smartShortSpotName(resolvedTitle || '地點資訊')}」`, 'success', 1800);
                         return;
                       }
                     }
                   }
                   renderCandidatePicker(retryData.candidates);
                   if (hint) setParseHint(hint, `找到 ${retryData.candidates.length} 筆相符地點，請從下方清單點選正確分店。`, 'accent');
-                  morphResolveIsland(`找到 ${retryData.candidates.length} 個分店，請選擇`, 'warning', 2200);
+                  morphResolveIsland(`找到 ${retryData.candidates.length} 間分店 · 請選擇`, 'warning', 2200);
                   return;
                 }
               }
@@ -4749,7 +4742,7 @@ function updateMobileSheetSummary(options) {
                   applyAutoCategoryToModal(cleanedQuery, osmMeta.osmHint || '', osmMeta.coords, requestId, osmMeta.address || '');
                   renderModalResolvedPreview();
                   if (hint) setParseHint(hint, `已完成基本定位：${cleanedQuery}`, 'soft');
-                  morphResolveIsland(`已帶入《${smartShortSpotName(cleanedQuery)}》`, 'success', 1800);
+                  morphResolveIsland(`已帶入「${smartShortSpotName(cleanedQuery)}」`, 'success', 1800);
                   return;
                 }
               } catch (_) {}
@@ -4803,7 +4796,7 @@ function updateMobileSheetSummary(options) {
                   fallbackUrl: rawMatchedUrl
                 });
                 const resolvedTitle = (document.getElementById('resolvedName')?.value || fallbackRes.name || '').trim();
-                morphResolveIsland(`已帶入《${smartShortSpotName(resolvedTitle || '地點')}》`, 'success', 1800);
+                morphResolveIsland(`已帶入「${smartShortSpotName(resolvedTitle || '地點')}」`, 'success', 1800);
                 return;
               }
             } catch {
@@ -4817,7 +4810,7 @@ function updateMobileSheetSummary(options) {
               if (osmMeta.address) applyStoreMetaToModal({ address: osmMeta.address });
               renderModalResolvedPreview();
               if (hint) setParseHint(hint, '雲端後端暫時離線，已改用開放地圖完成基本定位。', 'amber');
-              morphResolveIsland(`已帶入《${smartShortSpotName(cleanedQuery)}》`, 'success', 1800);
+              morphResolveIsland(`已帶入「${smartShortSpotName(cleanedQuery)}」`, 'success', 1800);
               return;
             }
           }
@@ -4829,7 +4822,7 @@ function updateMobileSheetSummary(options) {
             document.getElementById('inputSmartLocation').value = fallbackName;
             applyAutoCategoryToModal(fallbackName, '', '', requestId, '');
             if (hint) setParseHint(hint, `雲端暫時無法連線，已先保留分享名稱：${fallbackName}`, 'amber');
-            morphResolveIsland(`已保留名稱《${smartShortSpotName(fallbackName)}》`, 'warning', 2000);
+            morphResolveIsland(`已保留「${smartShortSpotName(fallbackName)}」`, 'warning', 2000);
           } else {
             const errMsg = getResolveErrorMessage(data.errorCode, data.error);
             if (hint) {
@@ -4853,7 +4846,7 @@ function updateMobileSheetSummary(options) {
             hint.innerHTML = '解析過程發生異常，請確認網路或 <button type="button" onclick="retryLastResolve()" class="underline font-bold text-roseDeep cursor-pointer">點此重試</button>';
             hint.className = 'text-[11px] text-red-600 mt-1 font-medium';
           }
-          morphResolveIsland('解析地點失敗，請重試', 'error', 2400);
+          morphResolveIsland('地點解析失敗 · 請重試', 'error', 2400);
           triggerShake(smartInput);
         } finally {
           if (pasteBtn) pasteBtn.disabled = false;
@@ -5572,7 +5565,7 @@ function updateMobileSheetSummary(options) {
       const spot = state.spots.find(s => s.id === state.selectedId);
       const hasWeekly = spot && spot.weeklyHours && hasWeeklyHoursData(spot.weeklyHours);
       if (!hasWeekly) {
-        showStatusPill('僅有單日時間，可於選單更新', 2600, 'neutral');
+        showStatusPill('僅有單日時間 · 可於選單更新', 2800, 'neutral');
         return;
       }
       const nextOpen = !previewWeeklyDrawerOpen;
@@ -5979,7 +5972,7 @@ function updateMobileSheetSummary(options) {
       const dateInfo = getPlannedDateInfo(state.plannedDate);
 
       if (!name && !coords && !spotUrl && !placeId) {
-        showStatusPill('請先輸入地點名稱或貼上網址');
+        showStatusPill('請輸入店名或地圖連結', 2200, 'warning');
         return;
       }
 
@@ -6001,11 +5994,11 @@ function updateMobileSheetSummary(options) {
       }
       const applied = applyScheduleResultToModal(found, true);
       if (applied) {
-        showStatusPill('已更新營業時間', 1800, 'ok', { tag: 'hours-refresh' });
+        showStatusPill('已更新營業時間', 1800, 'success', { tag: 'hours-refresh' });
       } else {
         hoursHint.textContent = `未查到 ${dateInfo.weekdayLabel} 公開營業時間，歡迎直接手動填寫。`;
         hoursHint.className = 'text-[11px] text-latte mt-1';
-        showStatusPill('未查到公開店家資訊');
+        showStatusPill('查無公開店家資訊', 2400, 'warning');
       }
     }
 
@@ -6097,14 +6090,14 @@ function updateMobileSheetSummary(options) {
         }
 
         if (updated && liveSpot) {
-          showStatusPill(`已更新「${smartShortSpotName(liveSpot.name)}」資訊`, 2200, 'ok', { tag: 'hours-refresh' });
+          showStatusPill(`已更新「${smartShortSpotName(liveSpot.name)}」`, 2000, 'success', { tag: 'hours-refresh' });
         } else if (found && found.networkOrServerError) {
-          showStatusPill('雲端暫時離線', 3200, 'error', { tag: 'hours-refresh' });
+          showStatusPill('同步服務暫時離線', 3200, 'error', { tag: 'hours-refresh' });
         } else {
-          showStatusPill('查無更多資訊，可手動補充', 2600, 'warning', { tag: 'hours-refresh' });
+          showStatusPill('查無更多資訊 · 可手動補充', 2800, 'warning', { tag: 'hours-refresh' });
         }
       } catch (e) {
-        showStatusPill('查詢逾時，請稍後再試', 2800, 'warning', { tag: 'hours-refresh' });
+        showStatusPill('查詢逾時 · 請稍後重試', 2800, 'warning', { tag: 'hours-refresh' });
       } finally {
         hoursFetchingInFlight.delete(spot.id);
         hoursAttemptedIds.add(spot.id);
@@ -6512,7 +6505,7 @@ function updateMobileSheetSummary(options) {
       });
 
       if (checkedIndices.length < 3) {
-        showStatusPill('至少排入 3 站即可順路排程', 2400, 'warning', { tag: 'route-optimize' });
+        showStatusPill('需排入 3 站以上才能排程', 2400, 'warning', { tag: 'route-optimize' });
         return;
       }
 
@@ -6520,7 +6513,7 @@ function updateMobileSheetSummary(options) {
       const opt = computeOptimalSpotOrder(checkedSpots);
 
       if (opt.withCoordsCount < 3) {
-        showStatusPill('定位中，請稍候再排程', 2400, 'warning', { tag: 'route-optimize' });
+        showStatusPill('站點定位中 · 稍候再排程', 2400, 'warning', { tag: 'route-optimize' });
         return;
       }
 
@@ -6567,7 +6560,7 @@ function updateMobileSheetSummary(options) {
       triggerHaptic('damped');
       renderAll();
       saveState();
-      showStatusPill('已還原排程前順序', 1500, 'neutral');
+      showStatusPill('已復原原本順序', 1800, 'success', { tag: 'undo-optimize' });
     }
 
     // ==========================================
@@ -7771,7 +7764,7 @@ function updateMobileSheetSummary(options) {
         const text = await navigator.clipboard.readText();
         const cleaned = preprocessLocationInput(text);
         if (!cleaned) {
-          showStatusPill('剪貼簿目前沒有文字內容', 1800, 'warning');
+          showStatusPill('剪貼簿沒有文字', 1800, 'warning');
           return;
         }
         lastPastedNormalizedKey = cleaned;
@@ -7993,7 +7986,7 @@ function updateMobileSheetSummary(options) {
     function importPendingRouteStops(targetOrderIdx) {
       const chosenStops = pendingRouteStops.filter(s => s.selected && s.name && s.name.trim());
       if (chosenStops.length === 0) {
-        showStatusPill('請至少勾選 1 個有效的路線站點');
+        showStatusPill('請至少勾選 1 個站點', 2200, 'warning');
         return;
       }
 
@@ -8520,11 +8513,11 @@ function updateMobileSheetSummary(options) {
 
         backendHealthState = 'online';
         updateBackendStatusUI();
-        if (showNotice) showStatusPill('雲端後端連線正常', 1450, 'ok');
+        if (showNotice) showStatusPill('同步服務正常', 1600, 'success');
       } catch (err) {
         backendHealthState = 'offline';
         updateBackendStatusUI();
-        if (showNotice) showStatusPill('後端暫時離線，已切換備援模式', 1800, 'warn');
+        if (showNotice) showStatusPill('同步暫時離線 · 改用備援', 2400, 'warning');
       }
     }
 
@@ -9530,14 +9523,14 @@ function updateMobileSheetSummary(options) {
     function copyCurrentSpotPhone() {
       const spot = state.spots.find(s => s.id === state.selectedId);
       if (!spot || !spot.phone) {
-        showStatusPill('此地點尚未有電話資訊');
+        showStatusPill('尚未登錄電話', 1800, 'neutral');
         return;
       }
       if (copyTextToClipboard(spot.phone)) {
         triggerHaptic('tick');
-        showStatusPill(`已複製電話：${spot.phone}`);
+        showStatusPill('已複製電話', 1600, 'success', { tag: 'copy-phone' });
       } else {
-        showStatusPill('無法自動複製電話');
+        showStatusPill('無法複製 · 請手動複製電話', 2400, 'warning');
       }
     }
 
@@ -11095,7 +11088,7 @@ function updateMobileSheetSummary(options) {
 
       if (coords.length === 0) {
         animate(map, 23.6978, 120.9605, 7, 600);
-        showStatusPill('尚無已定位的站點座標');
+        showStatusPill('尚無已定位站點', 2000, 'neutral');
         return;
       }
       if (coords.length === 1) {
@@ -11156,7 +11149,7 @@ function updateMobileSheetSummary(options) {
       if (!map || !spot) return;
       const pair = parseCoordPair(spot.coords);
       if (!pair) {
-        showStatusPill('此站點正在定位中，請稍候...');
+        showStatusPill('此站點定位中 · 請稍候', 2400, 'warning');
         return;
       }
       lastFocusedSpotId = spot.id;
@@ -11823,8 +11816,10 @@ function updateMobileSheetSummary(options) {
       lastDeletedSpotSnapshot = { spot: snapshotSpot, index: idx, wasSelected };
       deletedSpotUndoTimer = setTimeout(() => {
         deletedSpotUndoTimer = null;
-        lastDeletedSpotSnapshot = null;
-      }, 5400);
+        if (lastDeletedSpotSnapshot && lastDeletedSpotSnapshot.spot && lastDeletedSpotSnapshot.spot.id === snapshotSpot.id) {
+          lastDeletedSpotSnapshot = null;
+        }
+      }, 30000);
 
       captureReorderFlip(id, 0);
       state.spots.splice(idx, 1);
@@ -11839,12 +11834,21 @@ function updateMobileSheetSummary(options) {
       renderAll();
 
       const shortRemoved = smartShortSpotName(removed.name);
-      showStatusPill(`已刪除「${shortRemoved}」`, 5200, 'neutral', {
+      showStatusPill(`已刪除「${shortRemoved}」`, 7000, 'neutral', {
         tag: 'undo-delete',
         showProgress: true,
         actionLabel: '復原',
         onAction() {
           undoDeleteSpot();
+        },
+        onDismiss() {
+          if (lastDeletedSpotSnapshot && lastDeletedSpotSnapshot.spot && lastDeletedSpotSnapshot.spot.id === snapshotSpot.id) {
+            lastDeletedSpotSnapshot = null;
+            if (deletedSpotUndoTimer) {
+              clearTimeout(deletedSpotUndoTimer);
+              deletedSpotUndoTimer = null;
+            }
+          }
         }
       });
     }
@@ -11990,7 +11994,7 @@ function updateMobileSheetSummary(options) {
       const checked = allSpots.filter(s => s.checked);
       if (allSpots.length === 0) {
         triggerHaptic('warning');
-        showStatusPill('目前尚無地點，請先新增地點');
+        showStatusPill('尚無站點 · 請先新增', 2200, 'warning');
         return;
       }
       triggerHaptic('tap');
@@ -12029,7 +12033,7 @@ function updateMobileSheetSummary(options) {
             .slice(0, maxStops)
             .map((item) => item.spot);
           if (provider !== 'apple' || appleUnified) {
-            showStatusPill(`已依順路帶入前 ${maxStops} 個地點`, 2600);
+            showStatusPill(`已帶入前 ${maxStops} 站`, 2600, 'neutral');
           }
         }
         routeStops = computeOptimalSpotOrder(pool).ordered;
@@ -12040,9 +12044,9 @@ function updateMobileSheetSummary(options) {
         const url = buildAppleMapsRouteUrl(routeStops, state.travelMode, unified);
         if (!url) return;
         if (routeStops.length > 2 && !unified) {
-          showStatusPill('已開啟起終點導航（iOS 18.4+ 支援多站）', 4200, 'neutral');
+          showStatusPill('僅開啟起終點 · 多站需 iOS 18.4+', 3800, 'neutral');
         } else if (routeStops.length >= 3 && unified && String(state.travelMode || 'transit').toLowerCase() !== 'driving') {
-          showStatusPill(`Apple 地圖已切換開車顯示 ${routeStops.length} 站`, 3400, 'neutral');
+          showStatusPill(`Apple 地圖改以開車顯示 ${routeStops.length} 站`, 3400, 'neutral');
         }
         openUrl(url);
         return;
@@ -12086,7 +12090,7 @@ function updateMobileSheetSummary(options) {
         playLiquidPulse(document.getElementById('shareRoomLinkBtn'), { holdSec: 0.14, maxGrowPx: 4 });
         showStatusPill('已複製連結', 1500, 'ok', { tag: 'copy-link' });
       } else if (res.outcome === 'failed') {
-        showStatusPill('無法自動複製連結，請手動複製網址', 2200, 'warn');
+        showStatusPill('無法複製 · 請手動複製網址', 2400, 'warning');
       }
     }
 
@@ -12108,9 +12112,9 @@ function updateMobileSheetSummary(options) {
             setMobileExpandedPane('list');
           }
           showStatusPill(
-            ordered.length === 0 ? '尚無站點' : '請先排入至少 1 站',
+            ordered.length === 0 ? '尚無站點 · 請先新增' : '請先排入至少 1 站',
             2000,
-            'neutral'
+            'warning'
           );
           return;
         }
@@ -12218,7 +12222,7 @@ function updateMobileSheetSummary(options) {
         triggerHaptic('tick');
         showStatusPill('已複製行程', 1500, 'success', { tag: 'copy-itinerary' });
       } else if (res.outcome === 'failed') {
-        showStatusPill('無法自動複製，請手動複製行程', 2200, 'warning');
+        showStatusPill('無法複製 · 請手動複製行程', 2400, 'warning');
       }
     }
 
@@ -12483,54 +12487,51 @@ function updateMobileSheetSummary(options) {
         const res = await Promise.race([opPromise, safetyTimeout]);
         if (st.enabled) {
           pushLastFailureHint = '';
-          showStatusPill('已關閉對方更新通知', 1500, 'neutral');
+          showStatusPill('已關閉更新通知', 1600, 'neutral', { tag: 'push-toggle' });
         } else if (res && res.ok) {
           pushLastFailureHint = '';
           triggerHaptic('tick');
-          showStatusPill('已開啟對方更新通知', 1650, 'ok');
+          showStatusPill('已開啟更新通知', 1800, 'success', { tag: 'push-toggle' });
         } else if (res && res.reason === 'denied') {
           pushLastFailureHint = res.browser === 'samsung'
             ? '已封鎖通知 · 請至三星瀏覽器或手機應用程式設定允許'
             : '已封鎖通知 · 請至網站或手機設定允許後重試';
-          const msg = res.browser === 'samsung'
-            ? '請至「三星瀏覽器 › 設定 › 網站和下載 › 通知」或手機應用程式通知允許後重試'
-            : '瀏覽器通知權限仍為封鎖，請於網站設定允許後重試';
-          showStatusPill(msg, 3600, 'warn');
+          showStatusPill('通知已封鎖 · 見下方設定說明', 3400, 'warning', { tag: 'push-perm' });
         } else if (res && (res.reason === 'perm_timeout' || res.reason === 'prompt_suppressed')) {
           if (res.browser === 'samsung' && res.standalone) {
             pushLastFailureHint = '三星主畫面版未彈出授權 · 請改於三星分頁或 Chrome 開啟';
-            showStatusPill('請以 Chrome 或一般分頁開啟通知', 3800, 'warn', { tag: 'push-perm' });
+            showStatusPill('請改用一般分頁開啟通知', 3400, 'warning', { tag: 'push-perm' });
           } else if (res.browser === 'samsung') {
             pushLastFailureHint = '三星瀏覽器未彈出授權 · 請檢查網站與手機通知設定';
-            showStatusPill('請於瀏覽器與系統設定開啟通知', 3800, 'warn', { tag: 'push-perm' });
+            showStatusPill('未彈出授權 · 請見下方說明', 3400, 'warning', { tag: 'push-perm' });
           } else {
             const code = res.errorCode || 'PERM_TIMEOUT';
+            console.warn('[Push] permission prompt suppressed/timeout:', code);
             pushLastFailureHint = '瀏覽器未彈出授權 · 請確認手機與網站通知設定';
-            showStatusPill(`系統未彈出通知授權（${code}），請確認瀏覽器與手機通知設定後重試`, 3600, 'warn');
+            showStatusPill('未彈出授權 · 請見下方說明', 3400, 'warning', { tag: 'push-perm' });
           }
         } else if (res && res.reason === 'dismissed') {
           pushLastFailureHint = '尚未允許通知 · 點擊可再試一次';
-          showStatusPill('尚未允許通知權限，點擊開關可再試一次', 2200, 'neutral');
+          showStatusPill('尚未允許通知 · 可再試一次', 2400, 'neutral', { tag: 'push-perm' });
         } else if (res && res.reason === 'sw_unavailable') {
           pushLastFailureHint = '背景服務尚未就緒 · 請重開頁面後再試';
-          showStatusPill('背景服務尚未就緒（SW），請完全關閉並重開 PWA 後再試', 3000, 'warn');
+          showStatusPill('通知服務未就緒 · 請重開畫面', 3200, 'warning', { tag: 'push-perm' });
         } else if (res && res.errorCode === 'SUB_TIMEOUT') {
           pushLastFailureHint = res.browser === 'samsung'
             ? '推播註冊逾時 · 請確認網路或改用 Chrome'
             : '推播註冊逾時 · 請確認網路後重試';
-          const msg = res.browser === 'samsung'
-            ? '推播註冊逾時（SUB_TIMEOUT），請確認網路或改用 Chrome 安裝 PWA'
-            : '推播服務連線逾時（SUB_TIMEOUT），請確認網路後重試';
-          showStatusPill(msg, 3400, 'warn');
+          showStatusPill('通知連線逾時 · 請稍後重試', 3200, 'warning', { tag: 'push-perm' });
         } else {
           const code = (res && (res.errorCode || res.reason)) || 'ERR';
-          pushLastFailureHint = `無法開啟通知（${code}）· 請重試`;
-          showStatusPill(`無法開啟通知（${code}）`, 3000, 'warn');
+          console.warn('[Push] subscribe failed:', code);
+          pushLastFailureHint = '無法開啟通知 · 請確認權限與網路後重試';
+          showStatusPill('無法開啟通知 · 請稍後重試', 3200, 'warning', { tag: 'push-perm' });
         }
       } catch (err) {
         const code = (err && err.name) || 'ERR';
-        pushLastFailureHint = `開啟通知逾時或失敗（${code}）· 請重試`;
-        showStatusPill(`開啟通知逾時或失敗（${code}）`, 3200, 'warn');
+        console.warn('[Push] subscribe error:', code, err);
+        pushLastFailureHint = '開啟通知逾時或失敗 · 請稍後重試';
+        showStatusPill('無法開啟通知 · 請稍後重試', 3200, 'warning', { tag: 'push-perm' });
       } finally {
         if (safetyTimer) clearTimeout(safetyTimer);
         pushToggleBusy = false;
@@ -12926,7 +12927,7 @@ function updateMobileSheetSummary(options) {
       const list = loadTripCabinet().filter((item) => item.roomId !== roomId);
       saveTripCabinet(list);
       renderTripCabinetPopover();
-      showStatusPill(`已從本機行程櫃移除 #${roomId}`, 1450, 'neutral');
+      showStatusPill(`已移除本機行程 #${roomId}`, 1800, 'neutral');
     }
 
     function formatCabinetDateTag(dateStr) {
@@ -13032,7 +13033,7 @@ function updateMobileSheetSummary(options) {
       const code = extractRoomCodeFromInput(inp ? inp.value : '');
       if (!code) {
         if (inp) triggerShake(inp);
-        showStatusPill('請輸入 6 碼房號或完整分享連結', 1600, 'warn');
+        showStatusPill('請輸入 6 碼房號或連結', 2200, 'warning');
         return;
       }
       switchToRoom(code);
@@ -13138,7 +13139,7 @@ function updateMobileSheetSummary(options) {
       saveState();
       renderAll();
       connectFirebaseBackground(newRoom);
-      showStatusPill(`已複製 ${state.spots.length} 站至新行程 #${newRoom}`, 1600, 'ok');
+      showStatusPill(`已複製至新行程 #${newRoom}`, 1800, 'success');
     }
 
     // ==========================================
@@ -14930,9 +14931,9 @@ function updateMobileSheetSummary(options) {
       if (explicitTone === 'error') return 'error';
       if (explicitTone === 'warn' || explicitTone === 'warning') return 'warning';
       if (explicitTone === 'neutral') return 'neutral';
-      if (/讀取|同步中|載入|定位中|查詢店家資訊|解析地點|解析中/.test(msg)) return 'loading';
+      if (/^(讀取|同步|載入|定位|查詢店家資訊|解析地點|解析).{0,6}中$/.test(msg)) return 'loading';
       if (/失敗|錯誤|無法連線|離線|異常/.test(msg)) return 'error';
-      if (/注意|逾時|尚未|公休|待補|無法|請先|剪貼簿|分店|補充|至少|排程/.test(msg)) return 'warning';
+      if (/注意|逾時|尚未|公休|待補|無法|請先|剪貼簿|分店|補充|至少|排程|未查到|查無|無地點|無站點|未設定|已封鎖|未允許|未彈出|未就緒|偏移|僅開啟/.test(msg)) return 'warning';
       if (/已刪除|已復原|已還原|已收回|已取消|已移至候選|暫時移出|已從本機|已關閉/.test(msg)) return 'neutral';
       return 'success';
     }
@@ -14942,7 +14943,8 @@ function updateMobileSheetSummary(options) {
       if (tone === 'error') return 'error-island';
       if (tone === 'warning') return 'warning-island';
       if (tone === 'neutral') {
-        if (tag === 'undo-delete' || /刪除|復原|還原|收回|取消|移出|移除|關閉/.test(msg)) {
+        if (tag === 'undo-delete') return 'trash';
+        if (/復原|還原|收回|取消|移出|移除|關閉/.test(msg)) {
           return 'rotate-ccw';
         }
         return 'info-dot';
@@ -14955,13 +14957,29 @@ function updateMobileSheetSummary(options) {
         return explicitMs;
       }
       if (tone === 'loading') return 8000;
+      if (tag === 'undo-delete' || tag === 'undo-optimize') return 7000;
       if (tag === 'pwa-update') return 6500;
-      if (tag === 'undo-delete' || tag === 'undo-optimize') return 5200;
-      if (hasAction) return 4000;
-      if (tone === 'error') return 3600;
-      if (tone === 'warning') return 2800;
-      if (msg.length > 13) return 2400;
-      return 1600;
+      if (hasAction) return 4500;
+      const base = tone === 'error' ? 3400 : (tone === 'warning' ? 2800 : 1800);
+      const extra = Math.max(0, String(msg || '').length - 10) * 110;
+      return Math.min(4800, Math.max(1600, base + extra));
+    }
+
+    function resolveIslandActionKind(actionLabel) {
+      if (actionLabel === '排入路線' || actionLabel === '套用' || actionLabel === '更新') return 'primary';
+      if (actionLabel === '復原') return 'undo';
+      return 'subtle';
+    }
+
+    function applyIslandCardAria(card, tone, tag) {
+      if (!card) return;
+      if (tone === 'error' || tag === 'undo-delete') {
+        card.setAttribute('role', 'alert');
+        card.setAttribute('aria-live', 'assertive');
+      } else {
+        card.setAttribute('role', 'status');
+        card.removeAttribute('aria-live');
+      }
     }
 
     function buildIslandIconSvg(iconKind) {
@@ -14973,6 +14991,9 @@ function updateMobileSheetSummary(options) {
       }
       if (iconKind === 'warning-island') {
         return renderIcon('warning-island', { strokeWidth: 2.3 });
+      }
+      if (iconKind === 'trash') {
+        return renderIcon('trash', { strokeWidth: 2.0 });
       }
       if (iconKind === 'rotate-ccw') {
         return renderIcon('rotate-ccw', { strokeWidth: 2.0 });
@@ -15100,10 +15121,16 @@ function updateMobileSheetSummary(options) {
         if (badge) {
           if (idx === 0 && islandStack.length > 1 && !islandExpanded) {
             badge.textContent = `+${islandStack.length - 1}`;
+            badge.hidden = false;
+            badge.disabled = false;
             badge.classList.remove('hidden');
             badge.setAttribute('aria-label', `展開其餘 ${islandStack.length - 1} 則通知`);
           } else {
+            badge.textContent = '';
+            badge.hidden = true;
+            badge.disabled = true;
             badge.classList.add('hidden');
+            badge.removeAttribute('aria-label');
           }
         }
         if (idx === 0 && !islandExpanded) {
@@ -15127,6 +15154,13 @@ function updateMobileSheetSummary(options) {
       }
       const idx = islandStack.indexOf(item);
       if (idx !== -1) islandStack.splice(idx, 1);
+      if (!item.actionTriggered && typeof item.onDismiss === 'function') {
+        const dismissFn = item.onDismiss;
+        item.onDismiss = null;
+        try { dismissFn(); } catch (_) {}
+      } else {
+        item.onDismiss = null;
+      }
       syncIslandDeckLayout();
 
       const el = item.el;
@@ -15314,7 +15348,7 @@ function updateMobileSheetSummary(options) {
 
     function updateIslandCard(item, nextOpts) {
       if (!item || !item.el || item.exiting) return;
-      const { message, tone, iconKind, actionLabel, onAction, showProgress, durationMs, tag, triggerMorphPulse } = nextOpts;
+      const { message, tone, iconKind, actionLabel, onAction, onDismiss, showProgress, durationMs, tag, triggerMorphPulse } = nextOpts;
       const prevIcon = item.iconKind;
       const prevTone = item.tone;
 
@@ -15333,6 +15367,8 @@ function updateMobileSheetSummary(options) {
       item.iconKind = iconKind;
       item.actionLabel = actionLabel;
       item.onAction = onAction;
+      item.onDismiss = typeof onDismiss === 'function' ? onDismiss : null;
+      item.actionTriggered = false;
       item.showProgress = showProgress;
       item.durationMs = durationMs;
       item.remainingMs = durationMs;
@@ -15341,6 +15377,7 @@ function updateMobileSheetSummary(options) {
       item.protected = tag === 'undo-delete' || tag === 'undo-optimize' || tag === 'pwa-update';
 
       item.el.setAttribute('data-tone', tone);
+      applyIslandCardAria(item.el, tone, tag);
       const shouldReignite = prevIcon !== iconKind || prevTone !== tone || tone === 'success';
       const causticEl = item.el.querySelector('.lg-island-caustic');
       if (causticEl && shouldReignite) {
@@ -15360,10 +15397,16 @@ function updateMobileSheetSummary(options) {
       if (actionBtn) {
         if (actionLabel && typeof onAction === 'function') {
           actionBtn.textContent = actionLabel;
-          actionBtn.setAttribute('data-action-kind', (actionLabel === '排入路線' || actionLabel === '套用') ? 'primary' : 'subtle');
+          actionBtn.hidden = false;
+          actionBtn.disabled = false;
+          actionBtn.setAttribute('data-action-kind', resolveIslandActionKind(actionLabel));
           actionBtn.classList.remove('hidden');
           item.el.classList.add('has-action');
         } else {
+          actionBtn.textContent = '';
+          actionBtn.hidden = true;
+          actionBtn.disabled = true;
+          actionBtn.removeAttribute('data-action-kind');
           actionBtn.classList.add('hidden');
           item.el.classList.remove('has-action');
         }
@@ -15396,7 +15439,7 @@ function updateMobileSheetSummary(options) {
       const card = document.createElement('div');
       card.className = 'lg-island-card is-entering';
       card.setAttribute('data-tone', opts.tone);
-      card.setAttribute('role', 'status');
+      applyIslandCardAria(card, opts.tone, opts.tag);
 
       const causticEl = document.createElement('span');
       causticEl.className = 'lg-island-caustic';
@@ -15414,10 +15457,14 @@ function updateMobileSheetSummary(options) {
       const stackBadge = document.createElement('button');
       stackBadge.type = 'button';
       stackBadge.className = 'lg-island-stack-badge hidden';
+      stackBadge.hidden = true;
+      stackBadge.disabled = true;
 
       const actionBtn = document.createElement('button');
       actionBtn.type = 'button';
       actionBtn.className = 'lg-island-action-btn hidden';
+      actionBtn.hidden = true;
+      actionBtn.disabled = true;
 
       const progressEl = document.createElement('span');
       progressEl.className = 'lg-island-progress';
@@ -15438,6 +15485,8 @@ function updateMobileSheetSummary(options) {
         iconKind: opts.iconKind,
         actionLabel: opts.actionLabel,
         onAction: opts.onAction,
+        onDismiss: typeof opts.onDismiss === 'function' ? opts.onDismiss : null,
+        actionTriggered: false,
         showProgress: opts.showProgress,
         durationMs: opts.durationMs,
         remainingMs: opts.durationMs,
@@ -15461,6 +15510,7 @@ function updateMobileSheetSummary(options) {
       actionBtn.addEventListener('click', (e) => {
         e.stopPropagation();
         const fn = item.onAction;
+        item.actionTriggered = true;
         dismissIslandCard(item, false);
         if (typeof fn === 'function') {
           try { fn(); } catch (_) {}
@@ -15469,7 +15519,9 @@ function updateMobileSheetSummary(options) {
 
       if (opts.actionLabel && typeof opts.onAction === 'function') {
         actionBtn.textContent = opts.actionLabel;
-        actionBtn.setAttribute('data-action-kind', (opts.actionLabel === '排入路線' || opts.actionLabel === '套用') ? 'primary' : 'subtle');
+        actionBtn.hidden = false;
+        actionBtn.disabled = false;
+        actionBtn.setAttribute('data-action-kind', resolveIslandActionKind(opts.actionLabel));
         actionBtn.classList.remove('hidden');
         card.classList.add('has-action');
       }
@@ -15501,6 +15553,7 @@ function updateMobileSheetSummary(options) {
       const front = islandStack[0];
       if (!front) return;
       const fn = front.onAction;
+      front.actionTriggered = true;
       dismissIslandCard(front, false);
       if (typeof fn === 'function') {
         try { fn(); } catch (_) {}
@@ -15545,6 +15598,7 @@ function updateMobileSheetSummary(options) {
       const hasAction = Boolean(opts.actionLabel && typeof opts.onAction === 'function');
       const actionLabel = hasAction ? String(opts.actionLabel) : '';
       const onAction = hasAction ? opts.onAction : null;
+      const onDismiss = typeof opts.onDismiss === 'function' ? opts.onDismiss : null;
       const resolvedTone = resolveIslandTone(msg, tone);
       const iconKind = resolveIslandIconKind(resolvedTone, msg, tag);
       const duration = resolveIslandDuration(resolvedTone, hasAction, msg, durationMs, tag);
@@ -15567,6 +15621,7 @@ function updateMobileSheetSummary(options) {
             iconKind,
             actionLabel,
             onAction,
+            onDismiss,
             showProgress,
             durationMs: duration,
             tag,
@@ -15576,15 +15631,16 @@ function updateMobileSheetSummary(options) {
         }
       }
 
-      // 2. 前景若為 loading，收到非 loading 結果立即就地蛻變（旋轉球 → 綠勾勾／紅叉）
+      // 2. 前景若為 loading 且 tag 相容，收到非 loading 結果立即就地蛻變（旋轉球 → 綠勾勾／紅叉）
       const frontItem = islandStack[0];
-      if (frontItem && !frontItem.exiting && frontItem.tone === 'loading' && resolvedTone !== 'loading') {
+      if (frontItem && !frontItem.exiting && frontItem.tone === 'loading' && resolvedTone !== 'loading' && (!frontItem.tag || !tag || frontItem.tag === tag)) {
         updateIslandCard(frontItem, {
           message: msg,
           tone: resolvedTone,
           iconKind,
           actionLabel,
           onAction,
+          onDismiss,
           showProgress,
           durationMs: duration,
           tag,
@@ -15606,6 +15662,7 @@ function updateMobileSheetSummary(options) {
           iconKind,
           actionLabel,
           onAction,
+          onDismiss: onDismiss || dupItem.onDismiss,
           showProgress,
           durationMs: duration,
           tag: dupItem.tag || tag,
@@ -15622,6 +15679,7 @@ function updateMobileSheetSummary(options) {
         iconKind,
         actionLabel,
         onAction,
+        onDismiss,
         showProgress,
         durationMs: duration,
         protected: protectedFlag
