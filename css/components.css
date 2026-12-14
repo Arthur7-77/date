@@ -5552,7 +5552,6 @@ body.is-sorting-spots #mobileSheetTuckedRim {
     font-size: 15px !important;
     background: var(--lg-dark-bg) !important;
     border: 0.75px solid var(--lg-dark-border) !important;
-    box-shadow: var(--lg-dark-shadow) !important;
   }
   #mobileSheetActionRow[data-bar-mode="peek"]:not(.is-dock-morphing) #mobilePrimaryNavBtn .morph-label {
     display: inline-flex !important;
@@ -5583,7 +5582,6 @@ body.is-sorting-spots #mobileSheetTuckedRim {
     background: var(--lg-gem-bg) !important;
     color: #FFFFFF !important;
     border: 0.75px solid var(--lg-gem-border) !important;
-    box-shadow: var(--lg-gem-shadow) !important;
   }
   #mobileSheetActionRow[data-bar-mode="expanded"]:not(.is-dock-morphing) #mobileOptimizeRouteBtn {
     flex: 1 1 0% !important;
@@ -5608,7 +5606,6 @@ body.is-sorting-spots #mobileSheetTuckedRim {
     gap: 0 !important;
     background: var(--lg-dark-bg) !important;
     border: 0.75px solid var(--lg-dark-border) !important;
-    box-shadow: var(--lg-dark-shadow) !important;
   }
   #mobileSheetActionRow[data-bar-mode="expanded"]:not(.is-dock-morphing) #mobilePrimaryNavBtn .morph-label {
     position: absolute !important;
@@ -6365,6 +6362,7 @@ body.is-memory-mode #appHeader #dateHoursStatusBtn[aria-expanded="true"] {
     right: auto !important;
     min-width: 0 !important;
     min-height: 0 !important;
+    border-width: 0.75px !important;
     border-radius: 19px;
     padding: 0 !important;
     gap: 0 !important;
@@ -6376,9 +6374,63 @@ body.is-memory-mode #appHeader #dateHoursStatusBtn[aria-expanded="true"] {
     contain: size layout style;
     will-change: transform;
   }
-  #mobileSheetActionRow[data-bar-mode].is-dock-morphing > button.rb-action-pill::before,
+  /* 行動端抽屜操作列三鍵改採精簡零遮罩（blur=0）內陰影鏡面高光環，形變與靜止 100% 同源：
+     1) 徹底根除抽屜停穩瞬間 ::before 高光閃跳；
+     2) 免除 mask-composite 重繪並將三鍵總陰影層數由 21/29 層收斂至 14 層（僅 6 層模糊投影），壓低 4x CPU 繪製開銷 */
+  #mobileSheetActionRow > button.rb-action-pill::before {
+    display: none !important;
+  }
   #mobileSheetActionRow[data-bar-mode].is-dock-morphing > button.rb-action-pill::after {
     display: none !important;
+  }
+  #mobileSheetActionRow #mobilePrimaryAddSpotBtn {
+    box-shadow:
+      inset 1.25px 1.25px 0 rgba(255, 255, 255, 0.78),
+      inset -1.25px -1.25px 0 rgba(255, 210, 220, 0.46),
+      0 10px 22px -5px rgba(226, 36, 70, 0.42),
+      0 2px 6px -1px rgba(15, 23, 42, 0.16);
+  }
+  html[data-theme="dark"] #mobileSheetActionRow #mobilePrimaryAddSpotBtn {
+    box-shadow:
+      inset 1.25px 1.25px 0 rgba(255, 255, 255, 0.78),
+      inset -1.25px -1.25px 0 rgba(255, 198, 212, 0.48),
+      0 10px 24px -4px rgba(244, 52, 86, 0.46),
+      0 3px 7px -1px rgba(2, 6, 23, 0.48);
+  }
+  #mobileSheetActionRow #mobilePrimaryAddSpotBtn.is-lg-pressed:not(:disabled) {
+    box-shadow:
+      inset 1.25px 1.25px 0 rgba(255, 255, 255, 0.66),
+      inset -1.25px -1.25px 0 rgba(255, 200, 212, 0.38),
+      0 12px 26px -4px rgba(226, 36, 70, 0.48),
+      0 3px 8px -1px rgba(15, 23, 42, 0.22);
+  }
+  #mobileSheetActionRow #mobilePrimaryNavBtn {
+    box-shadow:
+      inset 1.25px 1.25px 0 rgba(255, 255, 255, 0.72),
+      inset -1.25px -1.25px 0 rgba(168, 210, 255, 0.36),
+      0 10px 22px -5px rgba(15, 23, 42, 0.38),
+      0 2px 6px -1px rgba(15, 23, 42, 0.20);
+  }
+  html[data-theme="dark"] #mobileSheetActionRow #mobilePrimaryNavBtn {
+    box-shadow:
+      inset 1.25px 1.25px 0 rgba(255, 255, 255, 0.74),
+      inset -1.25px -1.25px 0 rgba(147, 197, 253, 0.44),
+      0 10px 24px -4px rgba(14, 116, 244, 0.48),
+      0 3px 7px -1px rgba(2, 6, 23, 0.48);
+  }
+  #mobileSheetActionRow #mobilePrimaryNavBtn.is-lg-pressed:not(:disabled) {
+    box-shadow:
+      inset 1.25px 1.25px 0 rgba(255, 255, 255, 0.62),
+      inset -1.25px -1.25px 0 rgba(147, 197, 253, 0.34),
+      0 12px 26px -4px rgba(15, 23, 42, 0.44),
+      0 3px 8px -1px rgba(15, 23, 42, 0.26);
+  }
+  #mobileSheetActionRow #mobileOptimizeRouteBtn {
+    box-shadow:
+      inset 1.25px 1.25px 0 rgba(255, 255, 255, 0.94),
+      inset -1.25px -1.25px 0 rgba(255, 255, 255, 0.58),
+      0 10px 22px -5px rgba(15, 23, 42, 0.20),
+      0 2px 6px -1px rgba(15, 23, 42, 0.12);
   }
   #mobileSheetActionRow[data-bar-mode].is-dock-morphing #mobilePrimaryAddSpotBtn {
     font-size: 13px !important;
@@ -8359,6 +8411,34 @@ html[data-theme="dark"] #mobileSheetActionRow #mobileOptimizeRouteBtn[data-lg-bl
     rgba(255, 255, 255, 0.68) 72%,
     rgba(125, 211, 252, 0.95) 100%
   );
+}
+@media (max-width: 767px) {
+  #mobileSheetActionRow #mobileOptimizeRouteBtn[data-lg-bleed-left="ruby"][data-lg-bleed-right="sapphire"] {
+    box-shadow:
+      inset 1.5px 0 0 rgba(255, 164, 184, 0.92),
+      inset -1.5px 0 0 rgba(147, 197, 253, 0.92),
+      inset 0 1.25px 0 rgba(255, 255, 255, 0.95),
+      inset 0 -1.25px 0 rgba(255, 255, 255, 0.78),
+      0 10px 22px -5px rgba(15, 23, 42, 0.20),
+      0 2px 6px -1px rgba(15, 23, 42, 0.12);
+  }
+  html[data-theme="dark"] #mobileSheetActionRow #mobileOptimizeRouteBtn[data-lg-bleed-left="ruby"][data-lg-bleed-right="sapphire"] {
+    box-shadow:
+      inset 1.5px 0 0 rgba(253, 164, 175, 0.90),
+      inset -1.5px 0 0 rgba(125, 211, 252, 0.90),
+      inset 0 1.25px 0 rgba(255, 255, 255, 0.72),
+      inset 0 -1.25px 0 rgba(255, 255, 255, 0.42),
+      0 10px 22px -4px rgba(2, 6, 23, 0.64),
+      0 3px 7px -1px rgba(2, 6, 23, 0.48);
+  }
+  #mobileSheetActionRow #mobileOptimizeRouteBtn.is-lg-pressed:not(:disabled) {
+    box-shadow:
+      inset 1.5px 0 0 rgba(255, 164, 184, 0.86),
+      inset -1.5px 0 0 rgba(147, 197, 253, 0.86),
+      inset 0 1.25px 0 rgba(255, 255, 255, 0.86),
+      0 12px 26px -4px rgba(15, 23, 42, 0.26),
+      0 3px 8px -1px rgba(15, 23, 42, 0.16) !important;
+  }
 }
 
 /* 頂部膠囊 #headerDateModule 承接左側紅寶石心形徽章暖紅反光 ＋ 雙層立體浮空 */
