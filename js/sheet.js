@@ -1331,6 +1331,8 @@ export function createBottomSheetController(deps) {
 
     const paneGuideToken = scrollAnimToken;
     let shouldCaptureOnSettle = false;
+    let didPreAlignDetail = false;
+    let deferredTuckPending = false;
     const finalizePaneSettle = () => {
       if (paneList) {
         const listInactive = nextPane !== 'list';
@@ -1351,6 +1353,11 @@ export function createBottomSheetController(deps) {
         shouldCaptureOnSettle = false;
         playIndicatorMagneticCapture();
       }
+      if (n.handle) n.handle.classList.remove('is-hint-exiting');
+      if (deferredTuckPending && detent !== 'peek') {
+        deferredTuckPending = false;
+        setActionsTucked(true);
+      }
       if (!didPreAlignDetail && isMobileViewport() && nextPane === 'detail' && opts.guideToInfoCard && detent !== 'peek' && paneGuideToken === scrollAnimToken) {
         guideDetailToInfoCard(paneChanged ? 0 : 80);
       } else if (isMobileViewport() && nextPane === 'detail' && !(cachedDetailFocusTop > 0) && !opts.guideToInfoCard) {
@@ -1369,7 +1376,6 @@ export function createBottomSheetController(deps) {
       }
     };
 
-    let didPreAlignDetail = false;
     if (n.scrollBody && isMobileViewport() && paneChanged) {
       detailSwipeScrollPinY = 0;
       if (nextPane === 'detail' && opts.guideToInfoCard && detent !== 'peek') {
@@ -1379,7 +1385,11 @@ export function createBottomSheetController(deps) {
           const targetTop = cachedDetailFocusTop;
           savedScrollTop.detail = targetTop;
           resetTuckTracking(targetTop);
-          setActionsTucked(targetTop > 28);
+          if (opts.deferTuckUntilSettle && !immediate && targetTop > 28) {
+            deferredTuckPending = true;
+          } else {
+            setActionsTucked(targetTop > 28);
+          }
           syncScrollHairline(targetTop);
           scheduleScrollTopProgrammatic(n.scrollBody, targetTop, !immediate);
           didPreAlignDetail = true;
@@ -1438,7 +1448,12 @@ export function createBottomSheetController(deps) {
       });
     }
 
-    callHook('onPaneChanged', nextPane, { paneChanged, immediate: Boolean(immediate), fromSwipe: Boolean(opts.fromSwipe) });
+    callHook('onPaneChanged', nextPane, {
+      paneChanged,
+      immediate: Boolean(immediate),
+      fromSwipe: Boolean(opts.fromSwipe),
+      suppressSummaryAnim: Boolean(opts.suppressSummaryAnim)
+    });
     if (paneChanged && !immediate && !opts.fromSwipe && !opts.skipHaptic) {
       triggerHaptic('soft', { syncGesture: Boolean(opts.fromUserGesture) });
     }
@@ -1515,10 +1530,22 @@ export function createBottomSheetController(deps) {
       }
     }
 
+    let nearTargetFired = false;
+    const fireNearTargetOnce = () => {
+      if (nearTargetFired) return;
+      nearTargetFired = true;
+      if (typeof opts.onNearTarget === 'function') {
+        opts.onNearTarget(nextDetent);
+      }
+    };
+
     const onSettle = () => {
       if (n.sheet) n.sheet.setAttribute('data-detent', nextDetent);
-      if (n.handle) n.handle.classList.remove('is-hint-exiting');
-      if (nextDetent !== 'peek') syncTrackHeightForPane(expandedPane);
+      const paneBusy = paneSpring.isActive();
+      if (!paneBusy) {
+        if (n.handle) n.handle.classList.remove('is-hint-exiting');
+        if (nextDetent !== 'peek') syncTrackHeightForPane(expandedPane);
+      }
       updateScrollPadding(nextDetent, m);
       syncFloatHeaderPosition();
       // 抽屜進 FULL 停穩後凍結背景地圖 WebGL（0Hz 休眠、絕不使用 display:none）
@@ -1527,6 +1554,7 @@ export function createBottomSheetController(deps) {
       if (opts.recenterMap) {
         callHook('onRecenterMap', nextDetent);
       }
+      fireNearTargetOnce();
     };
 
     if (opts.immediate) {
@@ -1541,7 +1569,12 @@ export function createBottomSheetController(deps) {
       to: targetY,
       velocity: (Number(vyPxPerMs) || 0) * 1000,
       mapProgress: (yVal) => computeProgressFromY(yVal, m),
-      onHighFreq: (yVal) => renderHighFreqFrame(yVal, m, false),
+      onHighFreq: (yVal) => {
+        renderHighFreqFrame(yVal, m, false);
+        if (!nearTargetFired && Math.abs(yVal - targetY) <= 10) {
+          fireNearTargetOnce();
+        }
+      },
       onSettle
     });
   }

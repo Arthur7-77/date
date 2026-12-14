@@ -3462,7 +3462,7 @@ html.is-lg-scrubbing #spotModalScrollBody {
     --sheet-inset-x: 6px;
   }
   #spotListSection[data-detent="full"] #mobileSheetStickyTop {
-    --sheet-inset-x: 0px;
+    --sheet-inset-x: 6px;
   }
   #mobileSheetStickyTop::after {
     content: '';

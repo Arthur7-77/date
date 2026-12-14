@@ -138,15 +138,19 @@ function setMobileExpandedPane(pane, immediate, options) {
   if (sheetController) sheetController.setExpandedPane(pane, Boolean(immediate), options || {});
 }
 function handleMobileSheetHeaderClick() {
+  cancelPendingCardChoreography();
   if (sheetController) sheetController.handleHeaderClick();
 }
 function handleMobileSheetDetentBtnClick() {
+  cancelPendingCardChoreography();
   if (sheetController) sheetController.cycleDetent();
 }
 function handleMobileSheetScrimClick() {
+  cancelPendingCardChoreography();
   if (sheetController) sheetController.handleScrimClick();
 }
 function handleMobileTabButtonClick(pane) {
+  cancelPendingCardChoreography();
   if (sheetController) sheetController.handleTabClick(pane);
 }
 
@@ -182,14 +186,66 @@ function syncSpotListSelectionInPlace(spotId) {
   applyRowSel(nextRow, true);
 }
 
+let cardChoreographyToken = 0;
+let pendingCardHandoffRaf1 = 0;
+let pendingCardHandoffRaf2 = 0;
+function cancelPendingCardChoreography() {
+  cardChoreographyToken++;
+  if (pendingCardHandoffRaf1) {
+    cancelAnimationFrame(pendingCardHandoffRaf1);
+    pendingCardHandoffRaf1 = 0;
+  }
+  if (pendingCardHandoffRaf2) {
+    cancelAnimationFrame(pendingCardHandoffRaf2);
+    pendingCardHandoffRaf2 = 0;
+  }
+}
+
 function openSpotDetailFromList(spotId) {
   if (!state.spots.some(s => s.id === spotId)) return;
+  cancelPendingCardChoreography();
   if (state.selectedId !== spotId) previewWeeklyDrawerOpen = false;
   state.selectedId = spotId;
   const isMobile = isMobileSheetViewport();
   const alreadyOnDetail = isMobile ? getMobileExpandedPane() === 'detail' : true;
   // 零重建原地切換卡片選中態（僅更新前後選中兩列，0 次 FLIP 量測、0 次清單 innerHTML 重寫）
   syncSpotListSelectionInPlace(spotId);
+  if (isMobile && !alreadyOnDetail && getMobileSheetDetent() === 'full' && !prefersReducedMotion()) {
+    // 兩拍物理交棒（Lead + Support）：第 1 拍純 GPU 退至半開露地圖並同步觸發觸覺，距目標 <= 10px（onNearTarget ~235ms）離屏填入詳情再跨幀切入右抽屜與停穩收折
+    const targetId = spotId;
+    const myToken = ++cardChoreographyToken;
+    setMobileSheetDetent('half', {
+      recenterMap: false,
+      fromUserGesture: true,
+      onNearTarget: () => {
+        if (myToken !== cardChoreographyToken || state.selectedId !== targetId || getMobileSheetDetent() === 'peek') return;
+        renderPreview({
+          smoothRail: false,
+          animateContent: false,
+          deferOffscreenDetail: true,
+          slideDirection: 1,
+          skipMapRebuild: true
+        });
+        syncMapPinFocusState(targetId);
+        pendingCardHandoffRaf1 = requestAnimationFrame(() => {
+          pendingCardHandoffRaf1 = 0;
+          pendingCardHandoffRaf2 = requestAnimationFrame(() => {
+            pendingCardHandoffRaf2 = 0;
+            if (myToken !== cardChoreographyToken || state.selectedId !== targetId || getMobileSheetDetent() === 'peek') return;
+            setMobileExpandedPane('detail', false, {
+              resetDetailScroll: true,
+              guideToInfoCard: true,
+              fromUserGesture: false,
+              skipHaptic: true,
+              suppressSummaryAnim: true,
+              deferTuckUntilSettle: true
+            });
+          });
+        });
+      }
+    });
+    return;
+  }
   renderPreview({
     smoothRail: alreadyOnDetail,
     animateContent: alreadyOnDetail,
@@ -391,7 +447,8 @@ function ensureMobileSheetSummarySlots(summaryEl) {
   return { prefixSlot, prefixVal, nameVal };
 }
 
-function updateMobileSheetSummary() {
+function updateMobileSheetSummary(options) {
+  const suppressAnim = Boolean(options && options.suppressAnim);
   const spots = Array.isArray(state.spots) ? state.spots : [];
   const ordered = getOrderedSpots();
   const includedSpots = ordered.filter(s => s && s.checked);
@@ -431,7 +488,7 @@ function updateMobileSheetSummary() {
     const subChanged = Boolean(prevSubtext) && prevSubtext !== nextSubtext;
     subtextEl.dataset.prevSubtext = nextSubtext;
     if (subtextEl.textContent !== nextSubtext) subtextEl.textContent = nextSubtext;
-    if (subChanged && !prefersReducedMotion() && !document.hidden && typeof subtextEl.animate === 'function') {
+    if (subChanged && !suppressAnim && !prefersReducedMotion() && !document.hidden && typeof subtextEl.animate === 'function') {
       runTrackedAnim(subtextEl, [
         { opacity: 0.32, transform: 'translate3d(0, 3px, 0)' },
         { opacity: 1, transform: 'translate3d(0, 0, 0)' }
@@ -505,7 +562,7 @@ function updateMobileSheetSummary() {
         }
         if (prefixVal.textContent !== prefix) prefixVal.textContent = prefix;
         if (nameVal.textContent !== cleanName) nameVal.textContent = cleanName;
-        if (prevMode !== '' && prevFull !== fullText && !reduced && typeof summaryEl.animate === 'function') {
+        if (prevMode !== '' && prevFull !== fullText && !suppressAnim && !reduced && typeof summaryEl.animate === 'function') {
           runTrackedAnim(summaryEl, [
             { opacity: 0.25, transform: 'translate3d(0, 5px, 0)' },
             { opacity: 1, transform: 'translate3d(0, 0, 0)' }
@@ -548,7 +605,7 @@ function updateMobileSheetSummary() {
     if (!prefixSlot.hidden) prefixSlot.hidden = true;
     prefixSlot.querySelectorAll('.rb-sheet-prefix-ghost').forEach((g) => g.remove());
     if (nameVal.textContent !== listSummaryText) nameVal.textContent = listSummaryText;
-    if (prevMode === 'detail' && prevFull !== listSummaryText && !prefersReducedMotion() && !document.hidden && typeof summaryEl.animate === 'function') {
+    if (prevMode === 'detail' && prevFull !== listSummaryText && !suppressAnim && !prefersReducedMotion() && !document.hidden && typeof summaryEl.animate === 'function') {
       runTrackedAnim(summaryEl, [
         { opacity: 0.25, transform: 'translate3d(0, 5px, 0)' },
         { opacity: 1, transform: 'translate3d(0, 0, 0)' }
@@ -17458,6 +17515,7 @@ function updateMobileSheetSummary() {
           }
         },
         onBeforeSheetDragStart() {
+          cancelPendingCardChoreography();
           sheetDetentBeforePopover = null;
           closeOpenPopoversIfAny();
           if (typeof window.finishSortExitAnimations === 'function') {
@@ -17497,7 +17555,7 @@ function updateMobileSheetSummary() {
         onPaneChanged(pane, meta) {
           sheetDetentBeforePopover = null;
           closeOpenPopoversIfAny();
-          updateMobileSheetSummary();
+          updateMobileSheetSummary({ suppressAnim: Boolean(meta && meta.suppressSummaryAnim) });
           if (pane === 'detail' && detailCarousel) {
             const syncCarouselMetricsIdle = () => {
               if (!isMotionBusy()) detailCarousel.refreshMetrics(true);
