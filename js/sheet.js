@@ -158,7 +158,9 @@ export function createBottomSheetController(deps) {
       pendingScrollTopRafId = 0;
       pendingScrollTopRaf2Id = requestAnimationFrame(() => {
         pendingScrollTopRaf2Id = 0;
-        if (ensureHalfPad && detent === 'half' && lastTrackHeightPx < top + 200) applyScrollPad(el, true);
+        if (ensureHalfPad && detent === 'half' && lastScrollPadPx <= 0) {
+          applyScrollPad(el, true);
+        }
         setScrollTopProgrammatic(el, top);
       });
     });
@@ -790,6 +792,9 @@ export function createBottomSheetController(deps) {
     }
 
     if (isMobileViewport()) {
+      if (lastVisBottomInsetPx > 0 && p > 0.51 && n.scrollBody) {
+        setVisBottomInset(n.scrollBody, 0);
+      }
       const { uDepth } = applyIos27SheetMorph(p, m, n);
       const depthActive = uDepth > 0.002;
       if (depthActive || lastMapDepthActive) {
@@ -889,13 +894,18 @@ export function createBottomSheetController(deps) {
     }
   }
 
+  function setVisBottomInset(scrollBody, px) {
+    if (!scrollBody) return;
+    const nextPx = Math.max(0, Math.round(Number(px) || 0));
+    if (nextPx === lastVisBottomInsetPx) return;
+    lastVisBottomInsetPx = nextPx;
+    scrollBody.style.setProperty('--sheet-vis-bottom-inset', `${nextPx}px`);
+  }
+
   function applyMobileScrollBottomPadding(scrollBody) {
     if (!scrollBody || !isMobileViewport()) return;
     const visBottomInset = Math.max(0, lastScrollPadPx);
-    if (visBottomInset !== lastVisBottomInsetPx) {
-      lastVisBottomInsetPx = visBottomInset;
-      scrollBody.style.setProperty('--sheet-vis-bottom-inset', `${visBottomInset}px`);
-    }
+    setVisBottomInset(scrollBody, detent === 'half' ? visBottomInset : 0);
     const totalPx = visBottomInset + Math.max(0, lastKbInsetPx) + 28 + cachedSafeAreaBottomPx;
     if (totalPx === lastAppliedBottomPadPx) return;
     lastAppliedBottomPadPx = totalPx;
@@ -1383,14 +1393,9 @@ export function createBottomSheetController(deps) {
 
     const targetP = nextPane === 'detail' ? 1 : 0;
     const willAnimatePane = !(immediate || !isMobileViewport() || prefersReducedMotion() || Math.abs(paneProgress - targetP) < 0.002);
-    const minNeededTrackH = nextPane === 'detail' && opts.guideToInfoCard
-      ? (cachedDetailFocusTop || 240) + 260
-      : 260;
 
     if (track) track.setAttribute('data-flow-pane', nextPane);
-    if (!willAnimatePane || lastTrackHeightPx < minNeededTrackH) {
-      syncTrackHeightForPane(nextPane, !immediate);
-    }
+    syncTrackHeightForPane(nextPane, !immediate);
 
     // 切換至右抽屜前即刻預渲染目標站點；僅點選新地點開詳情時歸零，左右切頁各自保留 scrollTop
     if (nextPane === 'detail') {
@@ -1456,6 +1461,13 @@ export function createBottomSheetController(deps) {
         if (n.scrim && !spring.isActive()) n.scrim.style.willChange = '';
         updateScrollPadding(detent, getDetentMetrics());
         syncFloatHeaderPosition();
+      }
+      if (didPreAlignDetail && n.scrollBody && isMobileViewport() && nextPane === 'detail' && opts.guideToInfoCard && detent !== 'peek' && paneGuideToken === scrollAnimToken) {
+        const wantTop = savedScrollTop.detail || 0;
+        if (wantTop > 0 && Math.abs(n.scrollBody.scrollTop - wantTop) > 8) {
+          if (detent === 'half') applyScrollPad(n.scrollBody, true);
+          setScrollTopProgrammatic(n.scrollBody, wantTop);
+        }
       }
       if (n.scrollBody && isMobileViewport()) syncScrollEdgeState(n.scrollBody);
       if (shouldCaptureOnSettle) {
@@ -1589,6 +1601,9 @@ export function createBottomSheetController(deps) {
     const targetY = getDetentY(nextDetent, m);
     clearWarmHintInline(n);
     syncDetailPortal();
+    if (nextDetent !== 'half' && n.scrollBody) {
+      setVisBottomInset(n.scrollBody, 0);
+    }
 
     // 離開 FULL 時保留地圖凍結直到 uVeil < 0.92 才喚醒（避免第 0 幀與 renderPreview 疊加負擔）
     if (nextDetent !== 'full' && (opts.immediate || prevDetent !== 'full')) {
@@ -1647,6 +1662,9 @@ export function createBottomSheetController(deps) {
       const paneBusy = paneSpring.isActive();
       if (paneBusy) {
         pendingDetentSettleCleanup = true;
+        if (nextDetent !== 'half' && n.scrollBody) {
+          setVisBottomInset(n.scrollBody, 0);
+        }
       } else {
         pendingDetentSettleCleanup = false;
         if (n.scrim) n.scrim.style.willChange = '';
@@ -2088,6 +2106,7 @@ export function createBottomSheetController(deps) {
       dockSpring.stop();
       cancelScrollToTop();
       setMapFrozen(false);
+      if (n.scrollBody) setVisBottomInset(n.scrollBody, 0);
       if (actionsTucked) setActionsTucked(false);
       if (n.scrim) n.scrim.style.willChange = 'opacity';
       mode = 'sheet-drag';
