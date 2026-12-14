@@ -20,7 +20,7 @@ import {
   triggerHaptic,
   isReorderLocked
 } from './physics.js';
-import { animateSegmentedTabTo, updateSegmentedLensMotion } from './liquid-glass.js';
+import { animateSegmentedTabTo, refreshSegmentedLensBounds, updateSegmentedLensMotion } from './liquid-glass.js';
 
 const SHEET_PHYSICS = {
   sheetHeightRatio: 0.92,
@@ -38,8 +38,8 @@ const SHEET_PHYSICS = {
   paneStiffness: 196,
   paneDamping: 21,
   maxVelocityPxPerSec: 2300,
-  settlePosEps: 0.2,
-  settleVelEps: 0.5,
+  settlePosEps: 0.45,
+  settleVelEps: 4.5,
   rubberBandK: 0.0045,
   momentumMs: 220,
   tinyDragPx: 20,
@@ -181,7 +181,6 @@ export function createBottomSheetController(deps) {
   let lastPaneProgress = 0;
   let lastActiveTabSide = -1;
   let lastToolsHidden = false;
-  let lastToolsVisHidden = false;
   let lastMapDepthActive = false;
   let lastHeaderPeNone = false;
   let lastScrimPeAuto = false;
@@ -230,6 +229,16 @@ export function createBottomSheetController(deps) {
   let cachedDockLbls = null;
   let coldLayersWarmed = false;
   let coldDataLayersWarmed = false;
+  let coldWarmHintActive = false;
+  function clearWarmHintInline(n) {
+    if (!coldWarmHintActive) return;
+    coldWarmHintActive = false;
+    const hintEl = (n && n.hint) || document.getElementById('mobileSheetHandleHint');
+    if (hintEl) {
+      hintEl.style.removeProperty('visibility');
+      hintEl.style.removeProperty('opacity');
+    }
+  }
   let activeSheetInput = null;
   let kbResetTimer = null;
   let kbScrollTimer1 = null;
@@ -760,10 +769,7 @@ export function createBottomSheetController(deps) {
     }
 
     if (isMobileViewport()) {
-      const { uDepth, uVeil } = applyIos27SheetMorph(p, m, n);
-      if (detent !== 'full' && uVeil < 0.92) {
-        setMapFrozen(false);
-      }
+      const { uDepth } = applyIos27SheetMorph(p, m, n);
       const depthActive = uDepth > 0.002;
       if (depthActive || lastMapDepthActive) {
         lastMapDepthActive = depthActive;
@@ -801,15 +807,12 @@ export function createBottomSheetController(deps) {
           lastToolsAtRest = true;
           n.tools.style.opacity = '1';
           n.tools.style.transform = 'translate3d(0, 0, 0) scale(1)';
-          if (lastToolsVisHidden) {
-            lastToolsVisHidden = false;
-            n.tools.style.visibility = 'visible';
-          }
         }
         if (lastToolsHidden) {
           lastToolsHidden = false;
           n.tools.style.pointerEvents = '';
-          n.tools.classList.remove('is-hidden-tools');
+          n.tools.removeAttribute('aria-hidden');
+          n.tools.removeAttribute('data-hidden-tools');
         }
       } else {
         lastToolsAtRest = false;
@@ -817,16 +820,17 @@ export function createBottomSheetController(deps) {
         const easedU = 1 - (1 - rawU) * (1 - rawU);
         n.tools.style.opacity = Math.max(0, 1 - easedU).toFixed(3);
         n.tools.style.transform = `translate3d(0, ${(easedU * 6).toFixed(2)}px, 0) scale(${(1 - easedU * 0.08).toFixed(3)})`;
-        const nextToolsVisHidden = rawU >= 0.98;
-        if (nextToolsVisHidden !== lastToolsVisHidden) {
-          lastToolsVisHidden = nextToolsVisHidden;
-          n.tools.style.visibility = nextToolsVisHidden ? 'hidden' : 'visible';
-        }
         const nextToolsHidden = rawU > 0.35;
         if (nextToolsHidden !== lastToolsHidden) {
           lastToolsHidden = nextToolsHidden;
           n.tools.style.pointerEvents = nextToolsHidden ? 'none' : '';
-          n.tools.classList.toggle('is-hidden-tools', nextToolsHidden);
+          if (nextToolsHidden) {
+            n.tools.setAttribute('aria-hidden', 'true');
+            n.tools.setAttribute('data-hidden-tools', '1');
+          } else {
+            n.tools.removeAttribute('aria-hidden');
+            n.tools.removeAttribute('data-hidden-tools');
+          }
         }
       }
     }
@@ -1154,7 +1158,7 @@ export function createBottomSheetController(deps) {
         mobilePaneDetail.appendChild(detailContent);
       }
       const emptyPh = document.getElementById('mobileDetailEmptyPlaceholder');
-      if (emptyPh) emptyPh.classList.add('hidden');
+      if (emptyPh && !emptyPh.classList.contains('hidden')) emptyPh.classList.add('hidden');
       detailContent.style.visibility = 'visible';
     } else {
       if (detailContent.parentElement !== desktopDetailHost) {
@@ -1353,7 +1357,6 @@ export function createBottomSheetController(deps) {
         shouldCaptureOnSettle = false;
         playIndicatorMagneticCapture();
       }
-      if (n.handle) n.handle.classList.remove('is-hint-exiting');
       if (deferredTuckPending && detent !== 'peek') {
         deferredTuckPending = false;
         setActionsTucked(true);
@@ -1484,6 +1487,7 @@ export function createBottomSheetController(deps) {
 
     const m = opts.metrics || getDetentMetrics();
     const targetY = getDetentY(nextDetent, m);
+    clearWarmHintInline(n);
     syncDetailPortal();
 
     // 離開 FULL 時保留地圖凍結直到 uVeil < 0.92 才喚醒（避免第 0 幀與 renderPreview 疊加負擔）
@@ -1500,14 +1504,9 @@ export function createBottomSheetController(deps) {
       startDockBatonPass(nextDetent === 'peek', Boolean(opts.immediate), dockImpulse);
     }
     if (n.sheet) {
-      n.sheet.classList.remove('is-dragging');
-      n.sheet.setAttribute('data-detent', nextDetent);
-    }
-    if (n.handle) {
-      if (prevDetent === 'full' && nextDetent !== 'full' && !opts.immediate && !prefersReducedMotion()) {
-        n.handle.classList.add('is-hint-exiting');
-      } else {
-        n.handle.classList.remove('is-hint-exiting');
+      if (n.sheet.classList.contains('is-dragging')) n.sheet.classList.remove('is-dragging');
+      if (n.sheet.getAttribute('data-detent') !== nextDetent) {
+        n.sheet.setAttribute('data-detent', nextDetent);
       }
     }
     updateHintLabel(nextDetent, Boolean(opts.immediate));
@@ -1525,7 +1524,7 @@ export function createBottomSheetController(deps) {
     } else if (nextDetent !== 'peek') {
       if (!lastTrackHeightPx) syncTrackHeightForPane(expandedPane);
       const targetP = expandedPane === 'detail' ? 1 : 0;
-      if (Math.abs(paneProgress - targetP) >= 0.002) {
+      if (!paneSpring.isActive() && !opts.preservePaneMotion && Math.abs(paneProgress - targetP) >= 0.002) {
         setExpandedPane(expandedPane, true, { skipScrollRead: true });
       }
     }
@@ -1540,11 +1539,16 @@ export function createBottomSheetController(deps) {
     };
 
     const onSettle = () => {
-      if (n.sheet) n.sheet.setAttribute('data-detent', nextDetent);
+      if (n.scrim) n.scrim.style.willChange = '';
+      if (n.sheet && n.sheet.getAttribute('data-detent') !== nextDetent) {
+        n.sheet.setAttribute('data-detent', nextDetent);
+      }
       const paneBusy = paneSpring.isActive();
       if (!paneBusy) {
-        if (n.handle) n.handle.classList.remove('is-hint-exiting');
-        if (nextDetent !== 'peek') syncTrackHeightForPane(expandedPane);
+        if (nextDetent !== 'peek') {
+          syncTrackHeightForPane(expandedPane);
+          refreshSegmentedLensBounds('mobileExpandedSegmented');
+        }
       }
       updateScrollPadding(nextDetent, m);
       syncFloatHeaderPosition();
@@ -1564,6 +1568,7 @@ export function createBottomSheetController(deps) {
       return;
     }
 
+    if (n.scrim) n.scrim.style.willChange = 'opacity';
     spring.start({
       from: currentY,
       to: targetY,
@@ -1627,16 +1632,16 @@ export function createBottomSheetController(deps) {
     if (n.stickyTop) n.stickyTop.classList.remove('has-scrolled');
     setMapFrozen(false);
     if (n.mapStage) n.mapStage.style.transform = '';
-    if (n.scrim) { n.scrim.style.opacity = '0'; n.scrim.style.pointerEvents = 'none'; }
+    if (n.scrim) { n.scrim.style.opacity = '0'; n.scrim.style.pointerEvents = 'none'; n.scrim.style.willChange = ''; }
     if (n.header) { n.header.style.transform = ''; n.header.style.opacity = ''; n.header.style.pointerEvents = ''; }
     if (n.headerFrost) { n.headerFrost.style.opacity = '0'; }
-    if (n.tools) { n.tools.style.opacity = ''; n.tools.style.transform = ''; n.tools.style.visibility = ''; n.tools.classList.remove('is-hidden-tools'); }
+    if (n.tools) { n.tools.style.opacity = ''; n.tools.style.transform = ''; n.tools.removeAttribute('aria-hidden'); n.tools.removeAttribute('data-hidden-tools'); }
+    clearWarmHintInline(n);
     lastScrollPadPx = 0;
     lastAppliedBottomPadPx = -1;
     lastTrackHeightPx = 0;
     lastHeaderPeNone = false;
     lastScrimPeAuto = false;
-    lastToolsVisHidden = false;
     const indicator = document.getElementById('mobileExpandedTabIndicator');
     if (indicator) {
       indicator.classList.remove('is-liquid-moving', 'is-liquefying');
@@ -1806,7 +1811,7 @@ export function createBottomSheetController(deps) {
         wasPaneMidFlight = false;
         if (needsSnap) {
           const nearestPane = paneProgress >= 0.5 ? 'detail' : 'list';
-          setExpandedPane(nearestPane, false, { fromSwipe: true, fromUserGesture: false });
+          setExpandedPane(nearestPane, false, { fromSwipe: false, fromUserGesture: false });
         }
         return;
       }
@@ -1850,7 +1855,7 @@ export function createBottomSheetController(deps) {
       if (active || !wasPaneMidFlight) return;
       wasPaneMidFlight = false;
       const nearestPane = paneProgress >= 0.5 ? 'detail' : 'list';
-      setExpandedPane(nearestPane, false, { fromSwipe: true, fromUserGesture: false });
+      setExpandedPane(nearestPane, false, { fromSwipe: false, fromUserGesture: false });
     };
     viewport.addEventListener('pointerup', ensurePaneSettledIfIdle, { passive: true });
     viewport.addEventListener('pointercancel', ensurePaneSettledIfIdle, { passive: true });
@@ -1958,11 +1963,13 @@ export function createBottomSheetController(deps) {
     };
 
     const enterSheetDrag = (curY, now) => {
+      clearWarmHintInline(n);
       spring.stop();
       dockSpring.stop();
       cancelScrollToTop();
       setMapFrozen(false);
       if (actionsTucked) setActionsTucked(false);
+      if (n.scrim) n.scrim.style.willChange = 'opacity';
       mode = 'sheet-drag';
       dragOriginY = curY;
       dragStartSheetY = currentY;
@@ -1991,7 +1998,7 @@ export function createBottomSheetController(deps) {
       if (isReorderLocked() || !isMobileViewport()) return;
       const targetEl = e.target;
       if (targetEl && typeof targetEl.closest === 'function') {
-        if (targetEl.closest(`#mobileSheetHandleHint, ${INTERACTIVE_EXCLUDE_SELECTOR}`)) return;
+        if (targetEl.closest(`#mobileSheetHandleHint, #mobileExpandedSegmented, ${INTERACTIVE_EXCLUDE_SELECTOR}`)) return;
       }
       if (spring.isActive() || dockSpring.isActive()) {
         wasSheetMidFlight = true;
@@ -2009,7 +2016,7 @@ export function createBottomSheetController(deps) {
       wasSheetMidFlight = false;
       const m = cachedMetrics || getDetentMetrics();
       const nearest = findNearestDetent(currentY, m);
-      snapToDetent(nearest, 0, { metrics: m, recenterMap: nearest !== 'full', fromUserGesture: false });
+      snapToDetent(nearest, 0, { metrics: m, recenterMap: nearest !== 'full', fromUserGesture: false, preservePaneMotion: true });
     };
     el.addEventListener('pointerup', recoverInterruptedSheetIfNoDrag, { passive: true });
     el.addEventListener('pointercancel', recoverInterruptedSheetIfNoDrag, { passive: true });
@@ -2018,27 +2025,40 @@ export function createBottomSheetController(deps) {
       pointerStoppedMidFlight = false;
       if (isReorderLocked() || !isMobileViewport() || !e.touches) {
         if (tracking) finishDrag(e);
+        else wasSheetMidFlight = false;
         return;
       }
       // 拖曳中若有第二指／掌緣誤觸，維持原主指追蹤絕不中途清掉 tracking（防懸空凍結與鎖洩漏）
       if (tracking && activeTouchId !== null) return;
-      if (e.touches.length !== 1) return;
+      if (e.touches.length !== 1) {
+        wasSheetMidFlight = false;
+        return;
+      }
       const targetEl = e.target;
       // 嚴格限定起點必須在抽屜本體內；地圖區域、≡ 排序把手與「回地圖」鈕 100% 交還各自引擎
-      if (n.surface && targetEl && !n.surface.contains(targetEl)) { tracking = false; return; }
+      if (n.surface && targetEl && !n.surface.contains(targetEl)) {
+        tracking = false;
+        wasSheetMidFlight = false;
+        return;
+      }
       startedInHorizontalZone = false;
+      let startedInSegControl = false;
       if (targetEl && typeof targetEl.closest === 'function') {
         if (targetEl.closest(INTERACTIVE_EXCLUDE_SELECTOR)) {
           tracking = false;
+          wasSheetMidFlight = false;
           return;
         }
-        startedInHorizontalZone = Boolean(targetEl.closest(`${CAROUSEL_ZONE_SELECTOR}, #mobileExpandedSegmented`));
+        startedInSegControl = Boolean(targetEl.closest('#mobileExpandedSegmented'));
+        startedInHorizontalZone = Boolean(startedInSegControl || targetEl.closest(CAROUSEL_ZONE_SELECTOR));
       }
       callHook('onBeforeSheetDragStart');
-      if (spring.isActive() || dockSpring.isActive()) wasSheetMidFlight = true;
-      spring.stop();
-      dockSpring.stop();
-      cancelScrollToTop();
+      if (!startedInSegControl) {
+        if (spring.isActive() || dockSpring.isActive()) wasSheetMidFlight = true;
+        spring.stop();
+        dockSpring.stop();
+        cancelScrollToTop();
+      }
       if (dragRafId) { cancelAnimationFrame(dragRafId); dragRafId = 0; }
       if (floatSwipeRafId) { cancelAnimationFrame(floatSwipeRafId); floatSwipeRafId = 0; }
       const primaryTouch = e.touches[0];
@@ -2242,6 +2262,7 @@ export function createBottomSheetController(deps) {
       }
       if (floatHorizSwiping) {
         floatHorizSwiping = false;
+        const shouldRecoverSheet = wasSheetMidFlight || Math.abs(currentY - getDetentY(detent, m)) > 2;
         wasSheetMidFlight = false;
         setMotionBusy('pane-swipe', false);
         const endTouch = findTrackedTouch(e && e.changedTouches, endedTouchId)
@@ -2263,6 +2284,10 @@ export function createBottomSheetController(deps) {
           velocityPPerSec: velPPerSec,
           releaseSpeedPxPerMs: Math.abs(velocity)
         });
+        if (shouldRecoverSheet) {
+          const nearest = findNearestDetent(currentY, m);
+          snapToDetent(nearest, 0, { metrics: m, recenterMap: nearest !== 'full', fromUserGesture: false, preservePaneMotion: true });
+        }
         mode = 'undecided';
         return;
       }
@@ -2273,14 +2298,14 @@ export function createBottomSheetController(deps) {
         wasSheetMidFlight = false;
         if (needsSnap) {
           const nearest = findNearestDetent(currentY, m);
-          snapToDetent(nearest, 0, { metrics: m, recenterMap: nearest !== 'full', fromUserGesture: false });
+          snapToDetent(nearest, 0, { metrics: m, recenterMap: nearest !== 'full', fromUserGesture: false, preservePaneMotion: true });
         }
         return;
       }
       wasSheetMidFlight = false;
       mode = 'undecided';
       setMotionBusy('sheet-drag', false);
-      if (n.sheet) n.sheet.classList.remove('is-dragging');
+      if (n.sheet && n.sheet.classList.contains('is-dragging')) n.sheet.classList.remove('is-dragging');
       if (movedSheet) {
         armSuppressNextClick(160);
       }
@@ -2523,6 +2548,13 @@ export function createBottomSheetController(deps) {
       }
       if (n.fullVeil) n.fullVeil.style.opacity = '0.001';
       if (n.scrollBody) n.scrollBody.style.opacity = '0.001';
+      if (n.headerFrost) n.headerFrost.style.opacity = '0.001';
+      if (n.scrim) n.scrim.style.opacity = '0.001';
+      if (n.hint) {
+        coldWarmHintActive = true;
+        n.hint.style.visibility = 'visible';
+        n.hint.style.opacity = '0.001';
+      }
       requestAnimationFrame(() => {
         requestAnimationFrame(() => {
           if (detent === 'peek' && !spring.isActive() && !n.sheet?.classList.contains('is-dragging')) {
@@ -2531,6 +2563,9 @@ export function createBottomSheetController(deps) {
             }
             if (n.fullVeil) n.fullVeil.style.opacity = '0';
             if (n.scrollBody) n.scrollBody.style.opacity = '0.001';
+            if (n.headerFrost) n.headerFrost.style.opacity = '0';
+            if (n.scrim) n.scrim.style.opacity = '0';
+            clearWarmHintInline(n);
           }
         });
       });

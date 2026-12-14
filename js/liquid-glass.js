@@ -1046,6 +1046,15 @@ export function updateSegmentedLensMotion(containerId, opts) {
   });
 }
 
+export function refreshSegmentedLensBounds(containerId) {
+  if (!containerId) return;
+  const containerEl = typeof containerId === 'string' ? document.getElementById(containerId) : containerId;
+  const ctrl = glassTabControllers.get(containerEl);
+  if (ctrl && typeof ctrl.refreshBounds === 'function') {
+    ctrl.refreshBounds();
+  }
+}
+
 function attachSwitchLiquefy(btnEl, trackSelector, knobSelector, isPressedFn) {
   if (!btnEl) return;
   const trackEl = btnEl.querySelector(trackSelector);

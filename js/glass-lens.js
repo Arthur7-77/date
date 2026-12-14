@@ -98,6 +98,10 @@ function getDocLang() {
  */
 function paintOptions(back, front, root, selectedColor, through, redraw) {
   const o = root.getBoundingClientRect();
+  const rw = root.offsetWidth;
+  const rh = root.offsetHeight;
+  const sx = rw > 2 && o.width > 0 ? o.width / rw : 1;
+  const sy = rh > 2 && o.height > 0 ? o.height / rh : 1;
   const lang = getDocLang();
 
   // Paint ::before pseudo-trough background/border when track uses .rb-ios-track::before
@@ -138,28 +142,30 @@ function paintOptions(back, front, root, selectedColor, through, redraw) {
     if (el.tagName === 'BUTTON' && el.offsetWidth <= 1) return;
 
     const r = el.getBoundingClientRect();
-    const x = r.left - o.left;
-    const y = r.top - o.top;
+    const x = (r.left - o.left) / sx;
+    const y = (r.top - o.top) / sy;
+    const w = r.width / sx;
+    const h = r.height / sy;
 
     if (el instanceof SVGSVGElement) {
-      if (r.width < 1 || r.height < 1) return;
-      drawSvg(back, el, through(st.color), x, y, r.width, r.height, redraw);
-      drawSvg(front, el, selectedColor, x, y, r.width, r.height, redraw);
+      if (w < 1 || h < 1) return;
+      drawSvg(back, el, through(st.color), x, y, w, h, redraw);
+      drawSvg(front, el, selectedColor, x, y, w, h, redraw);
       return;
     }
 
-    if (st.display !== 'contents' && r.width > 1 && r.height > 1) {
-      const radius = Math.min(parseFloat(st.borderTopLeftRadius) || 0, r.width / 2, r.height / 2);
+    if (st.display !== 'contents' && w > 1 && h > 1) {
+      const radius = Math.min(parseFloat(st.borderTopLeftRadius) || 0, w / 2, h / 2);
       if (isVisibleColor(st.backgroundColor)) {
         back.beginPath();
-        back.roundRect(x, y, r.width, r.height, radius);
+        back.roundRect(x, y, w, h, radius);
         back.fillStyle = st.backgroundColor;
         back.fill();
       }
       const bw = parseFloat(st.borderTopWidth) || 0;
       if (bw > 0 && st.borderTopStyle !== 'none' && isVisibleColor(st.borderTopColor)) {
         back.beginPath();
-        back.roundRect(x + bw / 2, y + bw / 2, r.width - bw, r.height - bw, Math.max(0, radius - bw / 2));
+        back.roundRect(x + bw / 2, y + bw / 2, w - bw, h - bw, Math.max(0, radius - bw / 2));
         back.lineWidth = bw;
         back.strokeStyle = st.borderTopColor;
         back.stroke();
@@ -173,7 +179,9 @@ function paintOptions(back, front, root, selectedColor, through, redraw) {
         const range = document.createRange();
         range.selectNodeContents(n);
         const m = range.getBoundingClientRect();
-        if (m.width < 1) continue;
+        const mw = m.width / sx;
+        const mh = m.height / sy;
+        if (mw < 1) continue;
         const raw = n.textContent.trim();
         const text = st.textTransform === 'uppercase'
           ? raw.toLocaleUpperCase(lang)
@@ -198,8 +206,8 @@ function paintOptions(back, front, root, selectedColor, through, redraw) {
           ctx.fillStyle = color;
           ctx.fillText(
             text,
-            m.left - o.left,
-            m.top - o.top + (m.height - ascent - descent) / 2 + ascent
+            (m.left - o.left) / sx,
+            (m.top - o.top) / sy + (mh - ascent - descent) / 2 + ascent
           );
         }
       }
@@ -432,6 +440,16 @@ export function attachGlassTabsLens(containerEl, thumbEl, options = {}) {
     bud.v = 0;
     cancelFade();
     if (target) place(target);
+    if (cachedOptionBoxes && cachedOptionBoxes.length) {
+      const selBox = cachedOptionBoxes.find((o) => isBtnSelected(o.el))
+        || (target ? cachedOptionBoxes.find((o) => Math.abs(o.x - target.x) < 2) : null);
+      if (selBox) placeThumb(selBox.leftInRoot, selBox.w);
+    } else {
+      const activeBtn = getOptionButtons().find(isBtnSelected);
+      if (activeBtn && activeBtn.offsetWidth > 0) {
+        placeThumb(activeBtn.offsetLeft, activeBtn.offsetWidth);
+      }
+    }
     delete root.dataset.glassMoving;
     delete root.dataset.glassTraveling;
     delete root.dataset.glassApart;
@@ -876,16 +894,30 @@ export function attachGlassTabsLens(containerEl, thumbEl, options = {}) {
 
     const firstBox = boxes[0];
     const lastBox = boxes[boxes.length - 1];
-    placeThumb(lerp(firstBox.leftInRoot, lastBox.leftInRoot, p), lerp(firstBox.w, lastBox.w, p));
+    if (!active || isActive || 'glassMoving' in root.dataset) {
+      placeThumb(lerp(firstBox.leftInRoot, lastBox.leftInRoot, p), lerp(firstBox.w, lastBox.w, p));
+    }
 
     if (!isActive) {
       pressed = false;
       externalGoal = null;
+      const oldTarget = target;
       const hit = boxes.find((o) => isBtnSelected(o.el)) || (p >= 0.5 ? boxes[boxes.length - 1] : boxes[0]);
       if (hit) {
-        target = { x: hit.x, y: hit.y, w: hit.w, h: hit.h, r: target ? target.r : null };
+        const nextTarget = { x: hit.x, y: hit.y, w: hit.w, h: hit.h, r: target ? target.r : null };
+        if (!active && oldTarget && Math.hypot(nextTarget.x - oldTarget.x, nextTarget.y - oldTarget.y) > 0.5 && !isReducedOrSolid()) {
+          view.visible = true;
+          start();
+          target = nextTarget;
+          engine.wake();
+          return;
+        }
+        target = nextTarget;
       }
-      if (active) engine.wake();
+      if (active) {
+        view.visible = true;
+        engine.wake();
+      }
       return;
     }
 
@@ -1119,6 +1151,11 @@ export function attachGlassTabsLens(containerEl, thumbEl, options = {}) {
   const ctrl = {
     syncToButton,
     setExternalProgress,
+    refreshBounds() {
+      if (!root.isConnected || root.offsetWidth <= 2 || active) return;
+      cachedRootBox = root.getBoundingClientRect();
+      view.visible = isLayoutVisible();
+    },
     warmUp() {
       if (isReducedOrSolid() || !root.isConnected) return;
       if (root.offsetWidth <= 2 || root.offsetHeight <= 2) return;

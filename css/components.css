@@ -3117,6 +3117,7 @@ html.is-lg-scrubbing #spotModalScrollBody {
     opacity: 0;
     pointer-events: none;
     z-index: 12;
+    transform: translateZ(0);
     will-change: opacity;
   }
   body.is-memory-mode #headerDepthFrost {
@@ -3312,9 +3313,9 @@ html.is-lg-scrubbing #spotModalScrollBody {
     height: 1px;
     background: rgba(15, 23, 42, 0.14);
   }
-  #mobileMapFloatingTools.is-hidden-tools,
-  #mobileMapFloatingTools.is-hidden-tools .rb-map-float-capsule,
-  #mobileMapFloatingTools.is-hidden-tools button {
+  #mobileMapFloatingTools[data-hidden-tools="1"],
+  #mobileMapFloatingTools[data-hidden-tools="1"] .rb-map-float-capsule,
+  #mobileMapFloatingTools[data-hidden-tools="1"] button {
     pointer-events: none !important;
   }
   #mobileMapFloatingTools .rb-map-circle-tool {
@@ -3636,12 +3637,8 @@ html.is-lg-scrubbing #spotModalScrollBody {
     overflow: hidden;
     text-overflow: ellipsis;
   }
-  /* Tier 3 — 回地圖安全出口膠囊（消費 css/tokens.css；移除 display:none 瞬移，改為純 GPU 彈性浮現） */
+  /* Tier 3 — 回地圖安全出口膠囊（消費 css/tokens.css；預留右側安全槽位消除全開幀重排，純 GPU 彈性浮現） */
   #mobileSheetHandle .rb-handle-summary-col {
-    padding-right: 0;
-  }
-  #spotListSection[data-detent="full"] #mobileSheetHandle .rb-handle-summary-col,
-  #mobileSheetHandle.is-hint-exiting .rb-handle-summary-col {
     padding-right: 72px;
   }
   #mobileSheetHandleHint {
@@ -3661,6 +3658,7 @@ html.is-lg-scrubbing #spotModalScrollBody {
     opacity: 1;
     visibility: visible;
     pointer-events: auto;
+    will-change: transform, opacity;
     transform: translate3d(0, -50%, 0) scale3d(1, 1, 1);
     transition:
       transform 340ms var(--ease-spring-elastic),
@@ -5504,6 +5502,7 @@ body.is-sorting-spots #mobileSheetTuckedRim {
     contain: layout style;
   }
   #mobileSheetActionRow > button.rb-action-pill {
+    position: relative;
     transition: none !important;
   }
   #spotListSection[data-detent="peek"] #mobileSheetActionRow:not(.is-dock-morphing) > button.rb-action-pill {
@@ -5521,7 +5520,12 @@ body.is-sorting-spots #mobileSheetTuckedRim {
   }
   #spotListSection[data-detent="peek"] #mobileSheetActionRow:not(.is-dock-morphing) #mobilePrimaryAddSpotBtn .morph-label,
   #spotListSection[data-detent="peek"] #mobileSheetActionRow:not(.is-dock-morphing) #mobileOptimizeRouteBtn .morph-label {
-    display: none !important;
+    position: absolute !important;
+    left: 0;
+    top: 50%;
+    transform: translate3d(0, -50%, 0);
+    opacity: 0 !important;
+    pointer-events: none !important;
   }
   #spotListSection[data-detent="peek"] #mobileSheetActionRow:not(.is-dock-morphing) > button svg {
     transform: scale(1.1);
@@ -5601,7 +5605,12 @@ body.is-sorting-spots #mobileSheetTuckedRim {
   }
   #spotListSection[data-detent="half"] #mobileSheetActionRow:not(.is-dock-morphing) #mobilePrimaryNavBtn .morph-label,
   #spotListSection[data-detent="full"] #mobileSheetActionRow:not(.is-dock-morphing) #mobilePrimaryNavBtn .morph-label {
-    display: none !important;
+    position: absolute !important;
+    left: 0;
+    top: 50%;
+    transform: translate3d(0, -50%, 0);
+    opacity: 0 !important;
+    pointer-events: none !important;
   }
 }
 
@@ -6378,6 +6387,9 @@ body.is-memory-mode #appHeader #dateHoursStatusBtn[aria-expanded="true"] {
   #spotListSection[data-detent] #mobileSheetActionRow.is-dock-morphing #mobilePrimaryAddSpotBtn .morph-label,
   #spotListSection[data-detent] #mobileSheetActionRow.is-dock-morphing #mobileOptimizeRouteBtn .morph-label,
   #spotListSection[data-detent] #mobileSheetActionRow.is-dock-morphing #mobilePrimaryNavBtn .morph-label {
+    position: static !important;
+    left: auto !important;
+    top: auto !important;
     display: inline-flex !important;
     align-items: center !important;
     flex-shrink: 0 !important;
@@ -7739,7 +7751,6 @@ body.is-memory-mode .rb-qi-vote-row.is-voted {
 /* 僅收斂靜止／隱藏與非即時手勢圖層之 will-change（保留 #spotListSection、.is-dock-morphing 與 #mobileSheetFloatHeader 核心手勢層） */
 #previewSection .rb-map-canvas-stage,
 #headerDynamicTitle,
-#headerDepthFrost,
 .detail-carousel-card > .detail-carousel-halo,
 #lgScrubPickerPopover:not(.is-open),
 #lgScrubPickerPopover:not(.is-open) #lgScrubHighlightPill,
