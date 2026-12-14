@@ -8,7 +8,6 @@
   <link rel="preconnect" href="https://maps.gstatic.com" crossorigin />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link rel="preconnect" href="https://cdn.tailwindcss.com" crossorigin />
   <link rel="preconnect" href="https://www.gstatic.com" crossorigin />
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap" />
   <title>約會地圖 Date Planner</title>
@@ -25,7 +24,6 @@
   <link rel="apple-touch-icon" sizes="180x180" href="./icons/apple-touch-icon.png" />
 
   <meta name="referrer" content="strict-origin-when-cross-origin" />
-  <script src="https://cdn.tailwindcss.com"></script>
   <style>.hidden{display:none}</style>
   <script>
     (function () {
@@ -40,27 +38,8 @@
       }
     })();
   </script>
-  <script>
-    tailwind.config = {
-      future: {
-        hoverOnlyWhenSupported: true
-      },
-      theme: {
-        extend: {
-          colors: {
-            roseTea: '#E04858',
-            roseDeep: '#C83B4B',
-            cocoa: '#0F172A',
-            latte: '#475569'
-          },
-          fontFamily: {
-            sans: ['"Plus Jakarta Sans"', '-apple-system', 'BlinkMacSystemFont', '"PingFang TC"', '"Noto Sans TC"', 'sans-serif']
-          }
-        }
-      }
-    };
-  </script>
   <link rel="stylesheet" href="./css/tokens.css" />
+  <link rel="stylesheet" href="./css/tailwind.css" />
   <link rel="stylesheet" href="./css/theme.css" />
   <link rel="stylesheet" href="./css/components.css" />
 </head>
@@ -68,7 +47,6 @@
 
   <!-- 頂部互動氣泡專屬輕量空間霧幕（rgba(15,23,42,0.10)、零模糊保滿幀，點外部立刻收合氣泡） -->
   <div id="headerPopoverBackdrop" onclick="closeAllCustomDropdowns()" aria-hidden="true"></div>
-  <span id="twRuntimeClassPrewarm" class="hidden is-dock-morphing is-dock-synced is-dragging is-swiping is-actions-tucked has-scrolled is-liquid-moving is-liquefying is-lg-pressed is-lg-spring-driven is-open is-active is-selected is-refracting" aria-hidden="true"></span>
 
   <!-- 頂部極薄雙行液態玻璃懸浮欄（左：旅程空間與狀態 ｜ 右：角色身分與分享；所有氣泡統一水平置中防切邊） -->
   <header id="appHeader" data-lg-shell="header" class="border-b border-[var(--border-hairline)] sm:sticky top-0 z-30 shadow-[var(--shadow-card)]">
@@ -416,7 +394,7 @@
         <div id="mobileSheetFullVeil" class="md:hidden" aria-hidden="true"></div>
         <div id="mobileSheetContentClip" class="md:contents">
         <!-- ① 永久固定頂部標題列 -->
-        <div id="mobileSheetStickyTop" class="md:contents">
+        <div id="mobileSheetStickyTop" class="md:contents" data-sheet-expanded="0">
           <div id="mobileSheetHandle" onclick="handleMobileSheetHeaderClick()" role="button" tabindex="0" aria-label="拖曳或點擊切換抽屜高度與喚醒操作列"
             class="drawer-header md:hidden w-full flex flex-col items-center justify-center cursor-grab active:cursor-grabbing shrink-0">
             <span id="mobileSheetGrabber" aria-hidden="true"></span>
@@ -432,7 +410,7 @@
                 </div>
                 <p id="mobileSheetSubtext">貼上 Google 或 Apple 地圖連結，開始規劃第一站</p>
               </div>
-              <button type="button" id="mobileSheetHandleHint" onclick="event.stopPropagation(); handleMobileSheetDetentBtnClick()"
+              <button type="button" id="mobileSheetHandleHint" data-sheet-full="0" onclick="event.stopPropagation(); handleMobileSheetDetentBtnClick()"
                 class="lg-btn-light-subtle cursor-pointer shrink-0">回地圖</button>
             </div>
           </div>
@@ -490,7 +468,7 @@
             </div>
 
             <!-- 輕量雙字語意切換膠囊（清單｜詳情；維持 1:1 跟手滑動＋點擊切換雙入口） -->
-            <div id="mobileExpandedSegmentedNav" class="sheet-tabs">
+            <div id="mobileExpandedSegmentedNav" class="sheet-tabs" data-sheet-peek="1">
               <div id="mobileExpandedSegmented" role="tablist" aria-label="展開面板分頁切換" class="lg-dual-pill-hit">
                 <div class="lg-dual-pill-trough lg-trough" aria-hidden="true"></div>
                 <div id="mobileExpandedTabIndicator" class="lg-dual-pill-thumb" aria-hidden="true">
@@ -511,7 +489,7 @@
           </div><!-- /#mobileSheetFloatHeader -->
 
           <!-- 一體化鎖死高度原生捲動體（靜態 padding-top: var(--action-bar-h) ＋ 14px 頂部永久漸層羽化遮罩） -->
-          <div id="mobileSheetScrollBody" class="sheet-scroll-body sheet-scroll-viewport md:contents">
+          <div id="mobileSheetScrollBody" class="sheet-scroll-body sheet-scroll-viewport md:contents" data-sheet-peek="1">
 
         <!-- 桌機透明 md:contents／手機左右水平滑動容器（分頁 1 站點清單 ⇄ 分頁 2 地點詳情，嚴格 100% 寬度對齊） -->
         <div id="mobileSwipeViewport" class="md:contents">

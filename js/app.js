@@ -156,6 +156,14 @@ function handleMobileTabButtonClick(pane) {
   if (sheetController) sheetController.handleTabClick(pane);
 }
 
+function setClassIfChanged(el, cls, shouldHave) {
+  if (!el) return;
+  const want = Boolean(shouldHave);
+  if (el.classList.contains(cls) !== want) {
+    el.classList.toggle(cls, want);
+  }
+}
+
 function syncSpotListSelectionInPlace(spotId) {
   const listEl = document.getElementById('spotList');
   if (!listEl) return;
@@ -213,7 +221,7 @@ function openSpotDetailFromList(spotId) {
   // 零重建原地切換卡片選中態（僅更新前後選中兩列，0 次 FLIP 量測、0 次清單 innerHTML 重寫）
   syncSpotListSelectionInPlace(spotId);
   if (isMobile && !alreadyOnDetail && getMobileSheetDetent() === 'full' && !prefersReducedMotion()) {
-    // 兩拍物理交棒（Lead + Support）：第 1 拍純 GPU 退至半開露地圖並同步觸發觸覺，距目標 <= 10px（onNearTarget ~235ms）離屏填入詳情再跨幀切入右抽屜與停穩收折
+    // 兩拍物理交棒（Lead + Support）：第 1 拍純 GPU 退至半開露地圖並同步觸發觸覺，距目標 <= 10px（onNearTarget ~235ms）離屏填入詳情再跨幀切入右抽屜並與頂部操作列同步 GPU 收折（捲動邊緣遮罩延後至停穩）
     const targetId = spotId;
     const myToken = ++cardChoreographyToken;
     setMobileSheetDetent('half', {
@@ -239,8 +247,7 @@ function openSpotDetailFromList(spotId) {
               guideToInfoCard: true,
               fromUserGesture: false,
               skipHaptic: true,
-              suppressSummaryAnim: true,
-              deferTuckUntilSettle: true
+              suppressSummaryAnim: true
             });
           });
         });
@@ -2961,6 +2968,7 @@ function updateMobileSheetSummary(options) {
       }
     }
 
+    let lastPrimaryNavUiKey = '';
     function syncPrimaryNavActionUI() {
       const spots = Array.isArray(state.spots) ? state.spots.filter(Boolean) : [];
       const totalCount = spots.length;
@@ -2969,6 +2977,9 @@ function updateMobileSheetSummary(options) {
       const activeProvider = getNavProvider();
       const isApple = activeProvider === 'apple';
       const chosen = hasChosenNavProvider();
+      const uiKey = `${totalCount}|${includedCount}|${activeProvider}|${chosen ? 1 : 0}`;
+      if (uiKey === lastPrimaryNavUiKey) return;
+      lastPrimaryNavUiKey = uiKey;
 
       const navBtn = document.getElementById('mobilePrimaryNavBtn');
       const dockLbl = document.getElementById('mobileDockNavLabel');
@@ -2976,48 +2987,41 @@ function updateMobileSheetSummary(options) {
       const desktopShortLbl = document.getElementById('desktopChainedRouteShortLabel');
 
       if (navBtn) {
-        navBtn.disabled = totalCount === 0;
-        navBtn.dataset.navMode = isBrowseAll ? (totalCount === 1 ? 'browse-one' : 'browse-all') : 'navigate';
-        if (isBrowseAll && totalCount === 1) {
-          navBtn.setAttribute('aria-label', '查看地點');
-          navBtn.title = '在預設地圖查看此地點';
-        } else if (isBrowseAll) {
-          navBtn.setAttribute('aria-label', `查看全部 (${totalCount})`);
-          navBtn.title = '依順路順序在預設地圖查看全部地點';
-        } else {
-          navBtn.setAttribute('aria-label', '開始導航');
-          navBtn.title = '開啟多點導航路線';
-        }
+        const nextDisabled = totalCount === 0;
+        if (navBtn.disabled !== nextDisabled) navBtn.disabled = nextDisabled;
+        const nextMode = isBrowseAll ? (totalCount === 1 ? 'browse-one' : 'browse-all') : 'navigate';
+        if (navBtn.dataset.navMode !== nextMode) navBtn.dataset.navMode = nextMode;
+        const nextAria = (isBrowseAll && totalCount === 1)
+          ? '查看地點'
+          : (isBrowseAll ? `查看全部 (${totalCount})` : '開始導航');
+        const nextTitle = (isBrowseAll && totalCount === 1)
+          ? '在預設地圖查看此地點'
+          : (isBrowseAll ? '依順路順序在預設地圖查看全部地點' : '開啟多點導航路線');
+        if (navBtn.getAttribute('aria-label') !== nextAria) navBtn.setAttribute('aria-label', nextAria);
+        if (navBtn.title !== nextTitle) navBtn.title = nextTitle;
       }
 
       if (dockLbl) {
-        if (isBrowseAll) {
-          dockLbl.textContent = totalCount === 1 ? '查看地點' : `查看全部 (${totalCount})`;
-        } else {
-          dockLbl.textContent = chosen
-            ? (isApple ? 'Apple 導航' : 'Google 導航')
-            : '開始導航';
-        }
+        const nextDock = isBrowseAll
+          ? (totalCount === 1 ? '查看地點' : `查看全部 (${totalCount})`)
+          : (chosen ? (isApple ? 'Apple 導航' : 'Google 導航') : '開始導航');
+        if (dockLbl.textContent !== nextDock) dockLbl.textContent = nextDock;
       }
 
       if (desktopLbl) {
-        if (isBrowseAll && totalCount === 1) {
-          desktopLbl.textContent = isApple ? '在 Apple 地圖查看地點' : '在 Google 地圖查看地點';
-        } else if (isBrowseAll) {
-          desktopLbl.textContent = isApple
-            ? `依順路在 Apple 地圖查看全部 (${totalCount})`
-            : `依順路在 Google 地圖查看全部 (${totalCount})`;
-        } else {
-          desktopLbl.textContent = isApple ? '一鍵開啟 Apple 地圖多點串聯路線' : '一鍵開啟 Google 地圖多點串聯路線';
-        }
+        const nextDesk = (isBrowseAll && totalCount === 1)
+          ? (isApple ? '在 Apple 地圖查看地點' : '在 Google 地圖查看地點')
+          : (isBrowseAll
+            ? (isApple ? `依順路在 Apple 地圖查看全部 (${totalCount})` : `依順路在 Google 地圖查看全部 (${totalCount})`)
+            : (isApple ? '一鍵開啟 Apple 地圖多點串聯路線' : '一鍵開啟 Google 地圖多點串聯路線'));
+        if (desktopLbl.textContent !== nextDesk) desktopLbl.textContent = nextDesk;
       }
 
       if (desktopShortLbl) {
-        if (isBrowseAll) {
-          desktopShortLbl.textContent = totalCount === 1 ? '查看地點' : `查看全部 (${totalCount})`;
-        } else {
-          desktopShortLbl.textContent = isApple ? 'Apple 路線導航' : 'Google 路線導航';
-        }
+        const nextShort = isBrowseAll
+          ? (totalCount === 1 ? '查看地點' : `查看全部 (${totalCount})`)
+          : (isApple ? 'Apple 路線導航' : 'Google 路線導航');
+        if (desktopShortLbl.textContent !== nextShort) desktopShortLbl.textContent = nextShort;
       }
     }
 
@@ -8460,20 +8464,40 @@ function updateMobileSheetSummary(options) {
       }
     }
 
+    let lastRenderedBackendHealthState = '';
+    let unsubBackendHealthIdle = null;
     function updateBackendStatusUI() {
+      if (backendHealthState === lastRenderedBackendHealthState) return;
+      if (isMotionBusy()) {
+        if (unsubBackendHealthIdle) {
+          unsubBackendHealthIdle();
+          unsubBackendHealthIdle = null;
+        }
+        unsubBackendHealthIdle = onMotionIdle(() => {
+          if (unsubBackendHealthIdle) {
+            unsubBackendHealthIdle();
+            unsubBackendHealthIdle = null;
+          }
+          updateBackendStatusUI();
+        });
+        return;
+      }
+      lastRenderedBackendHealthState = backendHealthState;
       const btn = document.getElementById('backendHealthBtn');
       const dot = document.getElementById('backendDot');
       const label = document.getElementById('backendBtnLabel');
       if (!dot || !label) return;
 
       if (backendHealthState === 'offline') {
-        if (btn) btn.classList.remove('is-backend-healthy');
-        dot.className = 'w-1.5 h-1.5 rounded-full bg-red-400 shrink-0';
-        label.textContent = '連線異常・重試';
+        setClassIfChanged(btn, 'is-backend-healthy', false);
+        const offCls = 'w-1.5 h-1.5 rounded-full bg-red-400 shrink-0';
+        if (dot.className !== offCls) dot.className = offCls;
+        if (label.textContent !== '連線異常・重試') label.textContent = '連線異常・重試';
       } else {
-        if (btn) btn.classList.add('is-backend-healthy');
-        dot.className = 'w-1.5 h-1.5 rounded-full bg-[var(--status-ok-dot)] shrink-0';
-        label.textContent = '重新連線';
+        setClassIfChanged(btn, 'is-backend-healthy', true);
+        const okCls = 'w-1.5 h-1.5 rounded-full bg-[var(--status-ok-dot)] shrink-0';
+        if (dot.className !== okCls) dot.className = okCls;
+        if (label.textContent !== '重新連線') label.textContent = '重新連線';
       }
     }
 
@@ -9359,7 +9383,7 @@ function updateMobileSheetSummary(options) {
       const headerRow = document.getElementById('microCardHeaderRow');
       if (headerRow) {
         // 設計即引導：座標精準時不顯示冗餘「店家資訊 + 精準定位」裝飾列，僅在異常／定位中才顯示提醒
-        headerRow.classList.toggle('hidden', precision.cls === 'rb-precision-mint');
+        setClassIfChanged(headerRow, 'hidden', precision.cls === 'rb-precision-mint');
       }
       if (precisionBadge) {
         const precKey = `${precision.cls}|${precision.text}`;
@@ -9408,7 +9432,7 @@ function updateMobileSheetSummary(options) {
         const subEl = col.querySelector('[data-metric-sub]');
         if (valEl && valEl.textContent !== spec.val) valEl.textContent = spec.val;
         if (subEl && subEl.textContent !== spec.sub) subEl.textContent = spec.sub;
-        col.classList.toggle('is-muted', Boolean(spec.muted));
+        setClassIfChanged(col, 'is-muted', Boolean(spec.muted));
       });
       // 電話列（第 5 塊光學玻璃磚，撥打鈕柔和降級不搶佔底部黑曜主 CTA）
       const phoneCopyBtn = document.getElementById('microCardCopyPhoneBtn');
@@ -9476,9 +9500,9 @@ function updateMobileSheetSummary(options) {
       const addrLine = streetAddr || rawAddrFull || (spot.coords ? '已標記座標，可點擊下方地圖檢視' : '尚未取得地址');
       const twAddrLine = toTraditionalTW(addrLine);
       if (addrText.textContent !== twAddrLine) addrText.textContent = twAddrLine;
-      addrText.classList.toggle('opacity-60', !rawAddrFull);
-      addrRow.classList.remove('hidden');
-      addrRow.classList.add('flex');
+      setClassIfChanged(addrText, 'opacity-60', !rawAddrFull);
+      setClassIfChanged(addrRow, 'hidden', false);
+      setClassIfChanged(addrRow, 'flex', true);
 
       // 底部資訊同步／補抓列：店家資料完整且非讀取中時整列隱藏（不顯示正常態同步文案），僅讀取中或缺漏時顯示
       // 誠實對齊：星等、電話或地址任一缺漏即視為待補，手動重整入口收進詳情頁 ⋯ 選單
@@ -9658,12 +9682,12 @@ function updateMobileSheetSummary(options) {
       }
 
       if (emptyEl) {
-        emptyEl.classList.add('hidden');
-        emptyEl.classList.remove('flex');
+        setClassIfChanged(emptyEl, 'hidden', true);
+        setClassIfChanged(emptyEl, 'flex', false);
       }
-      if (contentEl) contentEl.classList.remove('hidden');
-      if (mobileDetailEmptyEl) mobileDetailEmptyEl.classList.add('hidden');
-      if (detailScrollEl) detailScrollEl.classList.remove('hidden');
+      if (contentEl) setClassIfChanged(contentEl, 'hidden', false);
+      if (mobileDetailEmptyEl) setClassIfChanged(mobileDetailEmptyEl, 'hidden', true);
+      if (detailScrollEl) setClassIfChanged(detailScrollEl, 'hidden', false);
 
       const spotIndex = state.spots.findIndex(s => s.id === spot.id);
       const dateInfo = getPlannedDateInfo(state.plannedDate);
@@ -9699,24 +9723,28 @@ function updateMobileSheetSummary(options) {
         const isMutual = voteInfo.count >= 2;
         const partnerOnly = hasAnyVote && !iVoted;
         const chips = voteInfo.voterChips || [];
-        voteBtn.classList.toggle('rb-vote-pill-liked', iVoted);
-        voteBtn.classList.toggle('is-tinted-coral', iVoted);
-        voteBtn.classList.toggle('lg-btn-tint-coral', iVoted);
-        voteBtn.classList.toggle('is-partner-voted', partnerOnly);
-        voteBtn.classList.toggle('rb-toggle-off', !hasAnyVote);
+        setClassIfChanged(voteBtn, 'rb-vote-pill-liked', iVoted);
+        setClassIfChanged(voteBtn, 'is-tinted-coral', iVoted);
+        setClassIfChanged(voteBtn, 'lg-btn-tint-coral', iVoted);
+        setClassIfChanged(voteBtn, 'is-partner-voted', partnerOnly);
+        setClassIfChanged(voteBtn, 'rb-toggle-off', !hasAnyVote);
         const nextVotePressed = iVoted ? 'true' : 'false';
         if (voteBtn.getAttribute('aria-pressed') !== nextVotePressed) {
           voteBtn.setAttribute('aria-pressed', nextVotePressed);
         }
-        voteBtn.title = voteInfo.voterNames.length > 0
+        const nextVoteTitle = voteInfo.voterNames.length > 0
           ? `已投票成員：${voteInfo.voterNames.join('、')}`
           : '點擊投下想去票';
+        if (voteBtn.title !== nextVoteTitle) voteBtn.title = nextVoteTitle;
         if (voteSvg) {
-          voteSvg.classList.toggle('text-[var(--accent-primary)]', hasAnyVote);
-          voteSvg.classList.toggle('text-[var(--ink-secondary)]', !hasAnyVote);
+          setClassIfChanged(voteSvg, 'text-[var(--accent-primary)]', hasAnyVote);
+          setClassIfChanged(voteSvg, 'text-[var(--ink-secondary)]', !hasAnyVote);
         }
         if (voteHeartPath) {
-          voteHeartPath.setAttribute('fill', iVoted ? 'currentColor' : 'none');
+          const nextHeartFill = iVoted ? 'currentColor' : 'none';
+          if (voteHeartPath.getAttribute('fill') !== nextHeartFill) {
+            voteHeartPath.setAttribute('fill', nextHeartFill);
+          }
         }
         if (voteLabel) {
           const targetVoteText = iVoted ? '已想去' : '想去';
@@ -9783,25 +9811,28 @@ function updateMobileSheetSummary(options) {
       const checkTick = document.getElementById('menuCheckTick');
       const checkLabel = document.getElementById('menuCheckLabel');
       if (checkBtn) {
-        checkBtn.classList.toggle('rb-check-pill-active', Boolean(spot.checked));
-        checkBtn.classList.toggle('is-tinted-emerald', Boolean(spot.checked));
-        checkBtn.classList.toggle('lg-btn-tint-emerald', Boolean(spot.checked));
-        checkBtn.classList.toggle('rb-toggle-off', !spot.checked);
-        if (spot.checked) checkBtn.classList.remove('is-mutual-nudge');
+        setClassIfChanged(checkBtn, 'rb-check-pill-active', Boolean(spot.checked));
+        setClassIfChanged(checkBtn, 'is-tinted-emerald', Boolean(spot.checked));
+        setClassIfChanged(checkBtn, 'lg-btn-tint-emerald', Boolean(spot.checked));
+        setClassIfChanged(checkBtn, 'rb-toggle-off', !spot.checked);
+        if (spot.checked) setClassIfChanged(checkBtn, 'is-mutual-nudge', false);
         const nextCheckPressed = spot.checked ? 'true' : 'false';
         if (checkBtn.getAttribute('aria-pressed') !== nextCheckPressed) {
           checkBtn.setAttribute('aria-pressed', nextCheckPressed);
         }
         if (checkSvg) {
-          checkSvg.classList.toggle('text-[var(--status-ok)]', Boolean(spot.checked));
-          checkSvg.classList.toggle('text-[var(--ink-secondary)]', !spot.checked);
+          setClassIfChanged(checkSvg, 'text-[var(--status-ok)]', Boolean(spot.checked));
+          setClassIfChanged(checkSvg, 'text-[var(--ink-secondary)]', !spot.checked);
         }
         if (checkCircle) {
-          checkCircle.setAttribute('fill', spot.checked ? 'currentColor' : 'none');
-          checkCircle.setAttribute('stroke', spot.checked ? 'none' : 'currentColor');
+          const nextCircleFill = spot.checked ? 'currentColor' : 'none';
+          const nextCircleStroke = spot.checked ? 'none' : 'currentColor';
+          if (checkCircle.getAttribute('fill') !== nextCircleFill) checkCircle.setAttribute('fill', nextCircleFill);
+          if (checkCircle.getAttribute('stroke') !== nextCircleStroke) checkCircle.setAttribute('stroke', nextCircleStroke);
         }
         if (checkTick) {
-          checkTick.setAttribute('opacity', spot.checked ? '1' : '0');
+          const nextTickOpacity = spot.checked ? '1' : '0';
+          if (checkTick.getAttribute('opacity') !== nextTickOpacity) checkTick.setAttribute('opacity', nextTickOpacity);
         }
         if (checkLabel) {
           const nextCheckText = spot.checked ? '已排入' : '排入路線';
@@ -9831,16 +9862,16 @@ function updateMobileSheetSummary(options) {
         const cleanNote = String(spot.note || '').trim();
         if (cleanNote && cleanNote !== DEFAULT_SPOT_NOTE) {
           if (noteEl.textContent !== cleanNote) noteEl.textContent = cleanNote;
-          noteEl.classList.remove('hidden');
+          setClassIfChanged(noteEl, 'hidden', false);
         } else {
           if (noteEl.textContent !== '') noteEl.textContent = '';
-          noteEl.classList.add('hidden');
+          setClassIfChanged(noteEl, 'hidden', true);
         }
       }
       const metaNoteGroup = document.getElementById('previewMetaNoteGroup');
       if (metaNoteGroup) {
         const hasVisibleNote = noteEl && !noteEl.classList.contains('hidden');
-        metaNoteGroup.classList.toggle('hidden', !hasVisibleNote);
+        setClassIfChanged(metaNoteGroup, 'hidden', !hasVisibleNote);
       }
 
       const hasWeekly = spot.weeklyHours && hasWeeklyHoursData(spot.weeklyHours);
@@ -10476,9 +10507,12 @@ function updateMobileSheetSummary(options) {
       return `<div class="${cls}" data-pin-kind="candidate" data-pin-spot-id="${spotIdAttr}">${heartSvg}${focusLabelHtml}</div>`;
     }
 
+    let lastSyncedMapPinFocusId = null;
     // 零重建原地同步地圖圖釘焦點狀態（右抽屜輪播滑動、點卡片、切入詳情時即時高亮對應圖釘與浮動店名標籤）
     function syncMapPinFocusState(targetSpotId) {
-      const selId = targetSpotId || state.selectedId;
+      const selId = targetSpotId || state.selectedId || null;
+      if (selId && selId === lastSyncedMapPinFocusId) return;
+      lastSyncedMapPinFocusId = selId;
       document.querySelectorAll('#interactiveMap .pin-badge[data-pin-spot-id]').forEach((pinEl) => {
         const isSel = pinEl.getAttribute('data-pin-spot-id') === selId;
         if (pinEl.classList.contains('is-selected') !== isSel) {
@@ -10523,6 +10557,7 @@ function updateMobileSheetSummary(options) {
     function renderGoogleInteractiveMap() {
       const map = ensureGoogleMap();
       if (!map) return;
+      lastSyncedMapPinFocusId = null;
 
       const orderedSpots = getOrderedSpots();
       const incOrderMap = new Map();
@@ -10695,6 +10730,7 @@ function updateMobileSheetSummary(options) {
 
       const map = ensureLeafletMap();
       if (!map || !mapMarkerLayer) return;
+      lastSyncedMapPinFocusId = null;
 
       mapMarkerLayer.clearLayers();
       if (mapRouteLine) {
@@ -17582,7 +17618,9 @@ function updateMobileSheetSummary(options) {
           }
         },
         onDetentSettled(nextDetent, opts) {
-          updateMobileSheetSummary();
+          if (!isMotionBusy() || getMobileExpandedPane() !== 'detail') {
+            updateMobileSheetSummary();
+          }
           if (nextDetent === 'half' && (!opts || opts.recenterMap !== false)) {
             const spot = state.spots.find(s => s.id === state.selectedId);
             if (spot && !opts?.recenterMap) {
