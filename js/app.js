@@ -153,11 +153,19 @@ function handleMobileTabButtonClick(pane) {
 function syncSpotListSelectionInPlace(spotId) {
   const listEl = document.getElementById('spotList');
   if (!listEl) return;
-  const rows = listEl.querySelectorAll(':scope > [data-spot-id]');
-  if (!rows.length) return;
-  rows.forEach((rowEl) => {
-    const id = rowEl.getAttribute('data-spot-id');
-    const isSel = id === spotId;
+  const prevCard = listEl.querySelector('.rb-spot-card.is-selected');
+  const prevRow = prevCard ? prevCard.closest('[data-spot-id]') : null;
+  let nextRow = null;
+  for (let i = 0; i < listEl.children.length; i++) {
+    const child = listEl.children[i];
+    if (child.getAttribute && child.getAttribute('data-spot-id') === spotId) {
+      nextRow = child;
+      break;
+    }
+  }
+  if (prevRow && prevRow === nextRow) return;
+  const applyRowSel = (rowEl, isSel) => {
+    if (!rowEl) return;
     const isIncluded = rowEl.getAttribute('data-spot-section') === 'included';
     const cardEl = rowEl.querySelector('.rb-spot-card');
     if (cardEl) cardEl.classList.toggle('is-selected', isSel);
@@ -169,7 +177,9 @@ function syncSpotListSelectionInPlace(spotId) {
       badgeEl.classList.toggle('bg-[var(--bg-recessed)]', !highlightBadge);
       badgeEl.classList.toggle('text-[var(--ink-muted)]', !highlightBadge);
     }
-  });
+  };
+  applyRowSel(prevRow, false);
+  applyRowSel(nextRow, true);
 }
 
 function openSpotDetailFromList(spotId) {
@@ -178,11 +188,12 @@ function openSpotDetailFromList(spotId) {
   state.selectedId = spotId;
   const isMobile = isMobileSheetViewport();
   const alreadyOnDetail = isMobile ? getMobileExpandedPane() === 'detail' : true;
-  // 零重建原地切換卡片選中態（0 次 FLIP 量測、0 次清單 innerHTML 重寫、0 次地圖標記重建）
+  // 零重建原地切換卡片選中態（僅更新前後選中兩列，0 次 FLIP 量測、0 次清單 innerHTML 重寫）
   syncSpotListSelectionInPlace(spotId);
   renderPreview({
     smoothRail: alreadyOnDetail,
     animateContent: alreadyOnDetail,
+    deferOffscreenDetail: Boolean(isMobile && !alreadyOnDetail),
     slideDirection: 1,
     skipMapRebuild: true
   });
@@ -203,9 +214,11 @@ function openSpotDetailFromList(spotId) {
         fromUserGesture: true
       });
     }
-    updateMobileSheetSummary();
-    const spot = state.spots.find(s => s.id === spotId);
-    if (spot) scheduleMapFocus(spot, false);
+    if (alreadyOnDetail) {
+      updateMobileSheetSummary();
+      const spot = state.spots.find(s => s.id === spotId);
+      if (spot) scheduleMapFocus(spot, false);
+    }
   }
 }
 
@@ -328,8 +341,8 @@ function updateDynamicHeaderTitle(animateChange) {
     if (prevTitle !== nextTitle) {
       titleEl.textContent = nextTitle;
       if (animateChange && typeof titleEl.animate === 'function' && !prefersReducedMotion()) {
-        titleEl.getAnimations().forEach(a => a.cancel());
-        titleEl.animate(
+        runTrackedAnim(
+          titleEl,
           [
             { transform: 'translate3d(0, 7px, 0)', opacity: 0 },
             { transform: 'translate3d(0, 0, 0)', opacity: 1 }
@@ -341,6 +354,43 @@ function updateDynamicHeaderTitle(animateChange) {
   }
 }
 
+const trackedElementAnims = new WeakMap();
+function cancelTrackedAnim(el) {
+  if (!el) return;
+  const prev = trackedElementAnims.get(el);
+  if (prev) {
+    try { prev.cancel(); } catch (_) {}
+    trackedElementAnims.delete(el);
+  }
+}
+function runTrackedAnim(el, keyframes, opts) {
+  if (!el || typeof el.animate !== 'function') return null;
+  cancelTrackedAnim(el);
+  const anim = el.animate(keyframes, opts);
+  trackedElementAnims.set(el, anim);
+  return anim;
+}
+
+let lastHeaderTitleSyncKey = '';
+function ensureMobileSheetSummarySlots(summaryEl) {
+  let prefixSlot = summaryEl.querySelector(':scope > .rb-sheet-prefix-slot');
+  let prefixVal = prefixSlot ? prefixSlot.querySelector(':scope > .rb-sheet-prefix-val') : null;
+  let nameVal = summaryEl.querySelector(':scope > .rb-sheet-name-val');
+  if (!prefixSlot || !prefixVal || !nameVal) {
+    summaryEl.textContent = '';
+    prefixSlot = document.createElement('span');
+    prefixSlot.className = 'rb-sheet-prefix-slot';
+    prefixVal = document.createElement('span');
+    prefixVal.className = 'rb-sheet-prefix-val';
+    prefixSlot.appendChild(prefixVal);
+    nameVal = document.createElement('span');
+    nameVal.className = 'rb-sheet-name-val';
+    summaryEl.appendChild(prefixSlot);
+    summaryEl.appendChild(nameVal);
+  }
+  return { prefixSlot, prefixVal, nameVal };
+}
+
 function updateMobileSheetSummary() {
   const spots = Array.isArray(state.spots) ? state.spots : [];
   const ordered = getOrderedSpots();
@@ -348,11 +398,12 @@ function updateMobileSheetSummary() {
   const includedCount = includedSpots.length;
   const totalCount = spots.length;
 
+  const totalStr = String(totalCount);
   const badgeEl = document.getElementById('mobileSpotCountBadge');
-  if (badgeEl) badgeEl.textContent = String(totalCount);
+  if (badgeEl && badgeEl.textContent !== totalStr) badgeEl.textContent = totalStr;
 
   const tabCountEl = document.getElementById('mobileTabSpotCount');
-  if (tabCountEl) tabCountEl.textContent = String(totalCount);
+  if (tabCountEl && tabCountEl.textContent !== totalStr) tabCountEl.textContent = totalStr;
 
   const navBtn = document.getElementById('mobilePrimaryNavBtn');
   if (navBtn) navBtn.disabled = totalCount === 0;
@@ -363,7 +414,7 @@ function updateMobileSheetSummary() {
   const countEl = document.getElementById('mobileSheetSpotCount');
   const summaryEl = document.getElementById('mobileSheetSummaryText');
   const subtextEl = document.getElementById('mobileSheetSubtext');
-  if (countEl) countEl.textContent = String(totalCount);
+  if (countEl && countEl.textContent !== totalStr) countEl.textContent = totalStr;
 
   // 行動端半開／全開「詳情」分頁：頂部常駐把手動態顯示目前焦點店家名稱與摘要，即使自動捲動至資訊卡或收折操作列仍一眼辨識是哪家
   const inMobileDetail = isMobileSheetViewport()
@@ -379,10 +430,9 @@ function updateMobileSheetSummary() {
     const prevSubtext = subtextEl.dataset.prevSubtext || '';
     const subChanged = Boolean(prevSubtext) && prevSubtext !== nextSubtext;
     subtextEl.dataset.prevSubtext = nextSubtext;
-    subtextEl.textContent = nextSubtext;
+    if (subtextEl.textContent !== nextSubtext) subtextEl.textContent = nextSubtext;
     if (subChanged && !prefersReducedMotion() && !document.hidden && typeof subtextEl.animate === 'function') {
-      subtextEl.getAnimations().forEach((a) => a.cancel());
-      subtextEl.animate([
+      runTrackedAnim(subtextEl, [
         { opacity: 0.32, transform: 'translate3d(0, 3px, 0)' },
         { opacity: 1, transform: 'translate3d(0, 0, 0)' }
       ], { duration: 200, easing: 'cubic-bezier(0.22, 1, 0.36, 1)', fill: 'none' });
@@ -407,31 +457,17 @@ function updateMobileSheetSummary() {
         && prevPrefix !== ''
         && prevPrefix !== prefix;
 
-      let prefixSlot = summaryEl.querySelector(':scope > .rb-sheet-prefix-slot');
-      let prefixVal = prefixSlot ? prefixSlot.querySelector(':scope > .rb-sheet-prefix-val') : null;
-      let nameVal = summaryEl.querySelector(':scope > .rb-sheet-name-val');
-
-      if (!prefixSlot || !prefixVal || !nameVal) {
-        summaryEl.textContent = '';
-        prefixSlot = document.createElement('span');
-        prefixSlot.className = 'rb-sheet-prefix-slot';
-        prefixVal = document.createElement('span');
-        prefixVal.className = 'rb-sheet-prefix-val';
-        prefixVal.textContent = prevPrefix || prefix;
-        prefixSlot.appendChild(prefixVal);
-        nameVal = document.createElement('span');
-        nameVal.className = 'rb-sheet-name-val';
-        nameVal.textContent = cleanName;
-        summaryEl.appendChild(prefixSlot);
-        summaryEl.appendChild(nameVal);
-      }
+      const { prefixSlot, prefixVal, nameVal } = ensureMobileSheetSummarySlots(summaryEl);
+      if (prefixSlot.hidden) prefixSlot.hidden = false;
+      if (!prefixVal.textContent) prefixVal.textContent = prevPrefix || prefix;
+      if (!nameVal.textContent && cleanName) nameVal.textContent = cleanName;
 
       if (isSameSpotPrefixToggle && !reduced && typeof prefixVal.animate === 'function') {
         const oldNameLeft = nameVal.getBoundingClientRect().left;
         const dir = prefix !== '候選' ? 1 : -1;
         prefixSlot.querySelectorAll('.rb-sheet-prefix-ghost').forEach((g) => g.remove());
-        prefixVal.getAnimations().forEach((a) => a.cancel());
-        nameVal.getAnimations().forEach((a) => a.cancel());
+        cancelTrackedAnim(prefixVal);
+        cancelTrackedAnim(nameVal);
 
         const ghost = document.createElement('span');
         ghost.className = 'rb-sheet-prefix-ghost';
@@ -452,13 +488,13 @@ function updateMobileSheetSummary() {
         gAnim.onfinish = dropGhost;
         gAnim.oncancel = dropGhost;
 
-        prefixVal.animate([
+        runTrackedAnim(prefixVal, [
           { opacity: 0, transform: `translate3d(0, ${dir * 10}px, 0) scale(0.92)` },
           { opacity: 1, transform: 'translate3d(0, 0, 0) scale(1)' }
         ], { duration: 250, easing: 'cubic-bezier(0.22, 1, 0.36, 1)', fill: 'none' });
 
         if (Math.abs(nameDx) > 0.5 && typeof nameVal.animate === 'function') {
-          nameVal.animate([
+          runTrackedAnim(nameVal, [
             { transform: `translate3d(${nameDx.toFixed(1)}px, 0, 0)` },
             { transform: 'translate3d(0, 0, 0)' }
           ], { duration: 250, easing: 'cubic-bezier(0.22, 1, 0.36, 1)', fill: 'none' });
@@ -470,8 +506,7 @@ function updateMobileSheetSummary() {
         if (prefixVal.textContent !== prefix) prefixVal.textContent = prefix;
         if (nameVal.textContent !== cleanName) nameVal.textContent = cleanName;
         if (prevMode !== '' && prevFull !== fullText && !reduced && typeof summaryEl.animate === 'function') {
-          summaryEl.getAnimations().forEach((a) => a.cancel());
-          summaryEl.animate([
+          runTrackedAnim(summaryEl, [
             { opacity: 0.25, transform: 'translate3d(0, 5px, 0)' },
             { opacity: 1, transform: 'translate3d(0, 0, 0)' }
           ], { duration: 220, easing: 'cubic-bezier(0.22, 1, 0.36, 1)', fill: 'none' });
@@ -483,7 +518,11 @@ function updateMobileSheetSummary() {
       summaryEl.dataset.prevPrefix = prefix;
       summaryEl.dataset.prevFull = fullText;
     }
-    updateDynamicHeaderTitle(false);
+    const headerSyncKey = `${state.roomName || ''}|${state.plannedDate || ''}|${totalCount}`;
+    if (lastHeaderTitleSyncKey !== headerSyncKey) {
+      lastHeaderTitleSyncKey = headerSyncKey;
+      updateDynamicHeaderTitle(false);
+    }
     if (subtextEl) {
       const metaBits = [];
       const cleanCat = typeof stripUiEmoji === 'function' ? stripUiEmoji(activeDetailSpot.category || '') : (activeDetailSpot.category || '');
@@ -505,10 +544,12 @@ function updateMobileSheetSummary() {
     const listSummaryText = `${totalCount} 個地點`;
     const prevMode = summaryEl.dataset.prevMode || '';
     const prevFull = summaryEl.dataset.prevFull || '';
-    summaryEl.textContent = listSummaryText;
+    const { prefixSlot, nameVal } = ensureMobileSheetSummarySlots(summaryEl);
+    if (!prefixSlot.hidden) prefixSlot.hidden = true;
+    prefixSlot.querySelectorAll('.rb-sheet-prefix-ghost').forEach((g) => g.remove());
+    if (nameVal.textContent !== listSummaryText) nameVal.textContent = listSummaryText;
     if (prevMode === 'detail' && prevFull !== listSummaryText && !prefersReducedMotion() && !document.hidden && typeof summaryEl.animate === 'function') {
-      summaryEl.getAnimations().forEach((a) => a.cancel());
-      summaryEl.animate([
+      runTrackedAnim(summaryEl, [
         { opacity: 0.25, transform: 'translate3d(0, 5px, 0)' },
         { opacity: 1, transform: 'translate3d(0, 0, 0)' }
       ], { duration: 220, easing: 'cubic-bezier(0.22, 1, 0.36, 1)', fill: 'none' });
@@ -518,7 +559,11 @@ function updateMobileSheetSummary() {
     summaryEl.dataset.prevPrefix = '';
     summaryEl.dataset.prevFull = listSummaryText;
   }
-  updateDynamicHeaderTitle(false);
+  const headerSyncKey = `${state.roomName || ''}|${state.plannedDate || ''}|${totalCount}`;
+  if (lastHeaderTitleSyncKey !== headerSyncKey) {
+    lastHeaderTitleSyncKey = headerSyncKey;
+    updateDynamicHeaderTitle(false);
+  }
 
   if (totalCount === 0) {
     syncAnimatedSubtext('貼上 Google 或 Apple 地圖連結，開始規劃第一站');
@@ -1406,6 +1451,13 @@ function updateMobileSheetSummary() {
       const r = room || state.roomId;
       if (!r || rolePromptShownForRoom === r) return;
       if (readSavedRoleForRoom(r)) return;
+      if (isMotionBusy()) {
+        const unsub = onMotionIdle(() => {
+          unsub();
+          maybeTriggerFirstVisitRolePrompt(r);
+        });
+        return;
+      }
       rolePromptShownForRoom = r;
       openRoleSwitcherPopover(true);
     }
@@ -2655,6 +2707,12 @@ function updateMobileSheetSummary() {
       if (!track || !thumb) return;
       thumb.classList.add('is-visible');
       const isLight = !isDarkTheme();
+      const pop = document.getElementById('roleSwitcherPopover');
+      const popOpen = Boolean(pop && (pop.classList.contains('is-open') || pop.dataset.lgSelectState === 'open' || pop.dataset.lgSelectState === 'opening'));
+      if (!popOpen) {
+        thumb.style.transform = isLight ? 'translate3d(100%, 0, 0)' : 'translate3d(0, 0, 0)';
+        return;
+      }
       const activeBtn = track.querySelector(`[data-app-theme="${isLight ? 'light' : 'dark'}"]`);
       if (!activeBtn || !(activeBtn.offsetWidth > 0)) {
         thumb.style.transform = isLight ? 'translate3d(100%, 0, 0)' : 'translate3d(0, 0, 0)';
@@ -2753,15 +2811,24 @@ function updateMobileSheetSummary() {
       const icon = document.getElementById('previewExternalLinkIcon');
       if (!link || !label || !icon) return;
       if (!hasChosenNavProvider()) {
-        label.textContent = '在地圖中開啟';
-        icon.innerHTML = lucideIcon('map-pin', 'lg-icon w-3.5 h-3.5 shrink-0');
-        link.href = '#';
+        if (label.textContent !== '在地圖中開啟') label.textContent = '在地圖中開啟';
+        if (icon.dataset.iconKey !== 'map-pin') {
+          icon.dataset.iconKey = 'map-pin';
+          icon.innerHTML = lucideIcon('map-pin', 'lg-icon w-3.5 h-3.5 shrink-0');
+        }
+        if (link.getAttribute('href') !== '#') link.href = '#';
         return;
       }
       const preferApple = (provider || getNavProvider()) === 'apple';
-      label.textContent = preferApple ? '在 Apple 地圖開啟' : '在 Google 地圖開啟';
-      icon.innerHTML = lucideIcon(preferApple ? 'navigation' : 'map-pin', 'lg-icon w-3.5 h-3.5 shrink-0');
-      link.href = spot ? (preferApple ? buildAppleMapsSpotUrl(spot) : buildGoogleMapsSpotUrl(spot)) : '#';
+      const nextLabel = preferApple ? '在 Apple 地圖開啟' : '在 Google 地圖開啟';
+      const nextIconKey = preferApple ? 'navigation' : 'map-pin';
+      const nextHref = spot ? (preferApple ? buildAppleMapsSpotUrl(spot) : buildGoogleMapsSpotUrl(spot)) : '#';
+      if (label.textContent !== nextLabel) label.textContent = nextLabel;
+      if (icon.dataset.iconKey !== nextIconKey) {
+        icon.dataset.iconKey = nextIconKey;
+        icon.innerHTML = lucideIcon(nextIconKey, 'lg-icon w-3.5 h-3.5 shrink-0');
+      }
+      if (link.getAttribute('href') !== nextHref) link.href = nextHref;
     }
 
     // 未選偏好時攔截首次點擊：先詢問一次，選完於同一個使用者手勢內開啟外部地圖（防行動瀏覽器攔截彈窗）
@@ -9234,8 +9301,12 @@ function updateMobileSheetSummary() {
         headerRow.classList.toggle('hidden', precision.cls === 'rb-precision-mint');
       }
       if (precisionBadge) {
-        precisionBadge.innerHTML = `${lucideIcon(precision.icon || 'locate-arrow', 'w-3 h-3 shrink-0')}<span>${escapeHtml(precision.text)}</span>`;
-        precisionBadge.className = `px-2.5 py-1 rounded-full text-[11px] font-bold shrink-0 leading-none inline-flex items-center gap-1 ${precision.cls}`;
+        const precKey = `${precision.cls}|${precision.text}`;
+        if (precisionBadge.dataset.precKey !== precKey) {
+          precisionBadge.dataset.precKey = precKey;
+          precisionBadge.innerHTML = `${lucideIcon(precision.icon || 'locate-arrow', 'w-3 h-3 shrink-0')}<span>${escapeHtml(precision.text)}</span>`;
+          precisionBadge.className = `px-2.5 py-1 rounded-full text-[11px] font-bold shrink-0 leading-none inline-flex items-center gap-1 ${precision.cls}`;
+        }
       }
 
       const isFetching = hoursFetchingInFlight.has(spot.id);
@@ -9282,43 +9353,54 @@ function updateMobileSheetSummary() {
       const phoneCopyBtn = document.getElementById('microCardCopyPhoneBtn');
       const phoneIconWrap = document.getElementById('microCardPhoneIconWrap');
       if (phoneRow && phoneLink && dialBtn) {
-        phoneRow.classList.remove('hidden');
-        phoneRow.classList.add('flex');
-        if (spot.phone && spot.phone.trim()) {
+        const hasPhone = Boolean(spot.phone && spot.phone.trim());
+        const nextPhoneState = hasPhone ? '1' : '0';
+        const phoneStateChanged = phoneRow.dataset.phoneState !== nextPhoneState;
+        if (phoneStateChanged) {
+          phoneRow.dataset.phoneState = nextPhoneState;
+          phoneRow.classList.remove('hidden');
+          phoneRow.classList.add('flex');
+        }
+        if (hasPhone) {
           const cleanPhone = spot.phone.trim();
           const telHref = `tel:${cleanPhone.replace(/[^\d+]/g, '')}`;
-          phoneLink.textContent = cleanPhone;
-          phoneLink.href = telHref;
-          phoneLink.removeAttribute('aria-disabled');
-          phoneLink.tabIndex = 0;
-          phoneLink.className = 'block font-bold text-xs sm:text-sm text-[var(--ink-primary)] hover:text-[var(--accent-primary)] hover:underline font-mono tracking-tight truncate mt-1 tabular-nums leading-tight';
-          dialBtn.href = telHref;
-          dialBtn.removeAttribute('aria-disabled');
-          dialBtn.tabIndex = 0;
-          dialBtn.className = 'rb-btn rb-dial-soft-btn lg-btn-light-subtle h-8 px-3.5 rounded-full text-[11px] font-semibold inline-flex items-center gap-1';
-          if (phoneCopyBtn) {
-            phoneCopyBtn.disabled = false;
-            phoneCopyBtn.className = 'rb-btn lg-btn-light-subtle h-8 px-3 rounded-full text-[var(--ink-primary)] text-[11px] font-semibold cursor-pointer inline-flex items-center gap-1';
-          }
-          if (phoneIconWrap) {
-            phoneIconWrap.className = 'rb-micro-icon-badge w-9 h-9 rounded-full flex items-center justify-center text-[var(--accent-primary)] shrink-0';
+          if (phoneLink.textContent !== cleanPhone) phoneLink.textContent = cleanPhone;
+          if (phoneLink.getAttribute('href') !== telHref) phoneLink.href = telHref;
+          if (dialBtn.getAttribute('href') !== telHref) dialBtn.href = telHref;
+          if (phoneStateChanged) {
+            phoneLink.removeAttribute('aria-disabled');
+            phoneLink.tabIndex = 0;
+            phoneLink.className = 'block font-bold text-xs sm:text-sm text-[var(--ink-primary)] hover:text-[var(--accent-primary)] hover:underline font-mono tracking-tight truncate mt-1 tabular-nums leading-tight';
+            dialBtn.removeAttribute('aria-disabled');
+            dialBtn.tabIndex = 0;
+            dialBtn.className = 'rb-btn rb-dial-soft-btn lg-btn-light-subtle h-8 px-3.5 rounded-full text-[11px] font-semibold inline-flex items-center gap-1';
+            if (phoneCopyBtn) {
+              phoneCopyBtn.disabled = false;
+              phoneCopyBtn.className = 'rb-btn lg-btn-light-subtle h-8 px-3 rounded-full text-[var(--ink-primary)] text-[11px] font-semibold cursor-pointer inline-flex items-center gap-1';
+            }
+            if (phoneIconWrap) {
+              phoneIconWrap.className = 'rb-micro-icon-badge w-9 h-9 rounded-full flex items-center justify-center text-[var(--accent-primary)] shrink-0';
+            }
           }
         } else {
-          phoneLink.textContent = isFetching ? '電話讀取中...' : '未提供電話';
-          phoneLink.removeAttribute('href');
-          phoneLink.setAttribute('aria-disabled', 'true');
-          phoneLink.tabIndex = -1;
-          phoneLink.className = 'block font-medium text-xs sm:text-sm text-[var(--ink-muted)] tracking-tight truncate mt-1 pointer-events-none leading-tight';
-          dialBtn.removeAttribute('href');
-          dialBtn.setAttribute('aria-disabled', 'true');
-          dialBtn.tabIndex = -1;
-          dialBtn.className = 'rb-btn rb-dial-soft-btn lg-btn-light-subtle h-8 px-3.5 rounded-full text-[11px] font-semibold inline-flex items-center gap-1 opacity-40 pointer-events-none';
-          if (phoneCopyBtn) {
-            phoneCopyBtn.disabled = true;
-            phoneCopyBtn.className = 'rb-btn lg-btn-light-subtle h-8 px-3 rounded-full text-[var(--ink-muted)] text-[11px] font-semibold opacity-40 pointer-events-none inline-flex items-center gap-1';
-          }
-          if (phoneIconWrap) {
-            phoneIconWrap.className = 'rb-micro-icon-badge is-muted w-9 h-9 rounded-full flex items-center justify-center text-[var(--ink-muted)] shrink-0';
+          const emptyPhoneText = isFetching ? '電話讀取中...' : '未提供電話';
+          if (phoneLink.textContent !== emptyPhoneText) phoneLink.textContent = emptyPhoneText;
+          if (phoneStateChanged) {
+            phoneLink.removeAttribute('href');
+            phoneLink.setAttribute('aria-disabled', 'true');
+            phoneLink.tabIndex = -1;
+            phoneLink.className = 'block font-medium text-xs sm:text-sm text-[var(--ink-muted)] tracking-tight truncate mt-1 pointer-events-none leading-tight';
+            dialBtn.removeAttribute('href');
+            dialBtn.setAttribute('aria-disabled', 'true');
+            dialBtn.tabIndex = -1;
+            dialBtn.className = 'rb-btn rb-dial-soft-btn lg-btn-light-subtle h-8 px-3.5 rounded-full text-[11px] font-semibold inline-flex items-center gap-1 opacity-40 pointer-events-none';
+            if (phoneCopyBtn) {
+              phoneCopyBtn.disabled = true;
+              phoneCopyBtn.className = 'rb-btn lg-btn-light-subtle h-8 px-3 rounded-full text-[var(--ink-muted)] text-[11px] font-semibold opacity-40 pointer-events-none inline-flex items-center gap-1';
+            }
+            if (phoneIconWrap) {
+              phoneIconWrap.className = 'rb-micro-icon-badge is-muted w-9 h-9 rounded-full flex items-center justify-center text-[var(--ink-muted)] shrink-0';
+            }
           }
         }
       }
@@ -9444,7 +9526,7 @@ function updateMobileSheetSummary() {
       }
 
       const sign = dir < 0 ? -1 : 1;
-      animBody.getAnimations().forEach(a => a.cancel());
+      cancelTrackedAnim(animBody);
 
       // Batch 7：同幀原地 DOM 補丁 ＋ 同向短距滑移淡入（移除 100ms 退場延遲，支援快速連點即時中斷）
       try {
@@ -9454,7 +9536,8 @@ function updateMobileSheetSummary() {
           resetDetailAnimBodyStyle(animBody);
           const dur = Math.round(240 - 95 * sf);
           const dist = Math.round(18 + 6 * sf);
-          animBody.animate(
+          runTrackedAnim(
+            animBody,
             [
               { transform: `translate3d(${sign * dist}px, 0, 0)`, opacity: 0.18 },
               { transform: 'translate3d(0, 0, 0)', opacity: 1 }
@@ -9467,8 +9550,24 @@ function updateMobileSheetSummary() {
       }
     }
 
+    let pendingOffscreenDetailIdleUnsub = null;
+    let pendingOffscreenDetailTimer = null;
+    let pendingOffscreenDetailSpotId = null;
+    function cancelPendingOffscreenDetail() {
+      if (typeof pendingOffscreenDetailIdleUnsub === 'function') {
+        pendingOffscreenDetailIdleUnsub();
+        pendingOffscreenDetailIdleUnsub = null;
+      }
+      if (pendingOffscreenDetailTimer) {
+        clearTimeout(pendingOffscreenDetailTimer);
+        pendingOffscreenDetailTimer = null;
+      }
+      pendingOffscreenDetailSpotId = null;
+    }
+
     function renderPreview(options) {
       const opts = options || {};
+      cancelPendingOffscreenDetail();
       const emptyEl = document.getElementById('previewEmpty');
       const contentEl = document.getElementById('previewContent');
       const mobileDetailEmptyEl = document.getElementById('mobileDetailEmptyPlaceholder');
@@ -9513,7 +9612,10 @@ function updateMobileSheetSummary() {
         closeSpotActionMenu({ instant: true });
       }
 
-      if (!opts.skipCarouselSync && detailCarousel) detailCarousel.sync(getOrderedSpots(), spot.id, Boolean(opts.smoothRail || spotChanged));
+      const shouldSmoothRail = opts.smoothRail !== undefined ? Boolean(opts.smoothRail) : Boolean(spotChanged);
+      if (!opts.skipCarouselSync && detailCarousel && !opts.deferOffscreenDetail) {
+        detailCarousel.sync(getOrderedSpots(), spot.id, shouldSmoothRail);
+      }
 
       const detailAnimBody = document.getElementById('previewDetailAnimBody');
       const shouldAnimateSwap = Boolean(
@@ -9541,7 +9643,10 @@ function updateMobileSheetSummary() {
         voteBtn.classList.toggle('lg-btn-tint-coral', iVoted);
         voteBtn.classList.toggle('is-partner-voted', partnerOnly);
         voteBtn.classList.toggle('rb-toggle-off', !hasAnyVote);
-        voteBtn.setAttribute('aria-pressed', iVoted ? 'true' : 'false');
+        const nextVotePressed = iVoted ? 'true' : 'false';
+        if (voteBtn.getAttribute('aria-pressed') !== nextVotePressed) {
+          voteBtn.setAttribute('aria-pressed', nextVotePressed);
+        }
         voteBtn.title = voteInfo.voterNames.length > 0
           ? `已投票成員：${voteInfo.voterNames.join('、')}`
           : '點擊投下想去票';
@@ -9559,18 +9664,47 @@ function updateMobileSheetSummary() {
         if (voteVotersInline) {
           const nextVoterKey = chips.length === 0
             ? ''
-            : (chips.length === 1 ? `1:${chips[0].name}` : `${chips.length}:both:${chips.slice(0, 2).map((c) => c.colorHex).join(',')}`);
+            : (chips.length === 1 ? `1:${chips[0].name}:${chips[0].colorHex}` : `${chips.length}:both:${chips.slice(0, 2).map((c) => c.colorHex).join(',')}`);
           if (voteVotersInline.dataset.voterKey !== nextVoterKey) {
             const sameSpotAsLast = voteVotersInline.dataset.spotId === spot.id;
             const prevCount = Number(voteVotersInline.dataset.chipCount || 0);
+            let chipEl = voteVotersInline.querySelector(':scope > .rb-voter-chip');
+            if (!chipEl) {
+              chipEl = document.createElement('span');
+              chipEl.className = 'rb-voter-chip whitespace-nowrap';
+              const d1 = document.createElement('span');
+              d1.className = 'rb-voter-chip-dot';
+              d1.setAttribute('aria-hidden', 'true');
+              const d2 = document.createElement('span');
+              d2.className = 'rb-voter-chip-dot';
+              d2.setAttribute('aria-hidden', 'true');
+              const txt = document.createElement('span');
+              chipEl.appendChild(d1);
+              chipEl.appendChild(d2);
+              chipEl.appendChild(txt);
+              voteVotersInline.replaceChildren(chipEl);
+            }
+            const [dot1, dot2, txtSpan] = chipEl.children;
             if (chips.length === 1) {
               const c = chips[0];
-              voteVotersInline.innerHTML = `<span class="rb-voter-chip whitespace-nowrap opacity-90"><span class="rb-voter-chip-dot" style="background:${c.colorHex}" aria-hidden="true"></span><span class="rb-card-voter-name">${escapeHtml(c.name)}</span></span>`;
+              chipEl.hidden = false;
+              chipEl.className = 'rb-voter-chip whitespace-nowrap opacity-90';
+              dot1.hidden = false;
+              dot1.style.background = c.colorHex;
+              dot2.hidden = true;
+              txtSpan.className = 'rb-card-voter-name';
+              if (txtSpan.textContent !== c.name) txtSpan.textContent = c.name;
             } else if (chips.length >= 2) {
-              const dotsHtml = chips.slice(0, 2).map((c) => `<span class="rb-voter-chip-dot" style="background:${c.colorHex}" aria-hidden="true"></span>`).join('');
-              voteVotersInline.innerHTML = `<span class="rb-voter-chip whitespace-nowrap opacity-95">${dotsHtml}<span>雙方</span></span>`;
+              chipEl.hidden = false;
+              chipEl.className = 'rb-voter-chip whitespace-nowrap opacity-95';
+              dot1.hidden = false;
+              dot1.style.background = chips[0].colorHex;
+              dot2.hidden = false;
+              dot2.style.background = chips[1].colorHex;
+              txtSpan.className = '';
+              if (txtSpan.textContent !== '雙方') txtSpan.textContent = '雙方';
             } else {
-              voteVotersInline.replaceChildren();
+              chipEl.hidden = true;
             }
             voteVotersInline.dataset.voterKey = nextVoterKey;
             voteVotersInline.dataset.chipCount = String(chips.length);
@@ -9593,7 +9727,10 @@ function updateMobileSheetSummary() {
         checkBtn.classList.toggle('lg-btn-tint-emerald', Boolean(spot.checked));
         checkBtn.classList.toggle('rb-toggle-off', !spot.checked);
         if (spot.checked) checkBtn.classList.remove('is-mutual-nudge');
-        checkBtn.setAttribute('aria-pressed', spot.checked ? 'true' : 'false');
+        const nextCheckPressed = spot.checked ? 'true' : 'false';
+        if (checkBtn.getAttribute('aria-pressed') !== nextCheckPressed) {
+          checkBtn.setAttribute('aria-pressed', nextCheckPressed);
+        }
         if (checkSvg) {
           checkSvg.classList.toggle('text-[var(--status-ok)]', Boolean(spot.checked));
           checkSvg.classList.toggle('text-[var(--ink-secondary)]', !spot.checked);
@@ -9606,7 +9743,8 @@ function updateMobileSheetSummary() {
           checkTick.setAttribute('opacity', spot.checked ? '1' : '0');
         }
         if (checkLabel) {
-          checkLabel.textContent = spot.checked ? '已排入' : '排入路線';
+          const nextCheckText = spot.checked ? '已排入' : '排入路線';
+          if (checkLabel.textContent !== nextCheckText) checkLabel.textContent = nextCheckText;
         }
       }
 
@@ -9617,16 +9755,24 @@ function updateMobileSheetSummary() {
 
       if (catEl) {
         const cleanCat = normalizeSpotCategoryLabel(stripUiEmoji(spot.category || '景點玩樂'));
-        catEl.className = 'rb-tint-category px-2.5 py-1 text-[11px] sm:text-xs font-semibold leading-none inline-flex items-center gap-1';
-        catEl.innerHTML = `${lucideIcon('tag', 'w-3 h-3 shrink-0 text-[var(--accent-primary)]')}<span>${escapeHtml(cleanCat)}</span>`;
+        if (catEl.dataset.catKey !== cleanCat) {
+          catEl.dataset.catKey = cleanCat;
+          const labelSpan = catEl.querySelector(':scope > span');
+          if (!labelSpan) {
+            catEl.className = 'rb-tint-category px-2.5 py-1 text-[11px] sm:text-xs font-semibold leading-none inline-flex items-center gap-1';
+            catEl.innerHTML = `${lucideIcon('tag', 'w-3 h-3 shrink-0 text-[var(--accent-primary)]')}<span>${escapeHtml(cleanCat)}</span>`;
+          } else if (labelSpan.textContent !== cleanCat) {
+            labelSpan.textContent = cleanCat;
+          }
+        }
       }
       if (noteEl) {
         const cleanNote = String(spot.note || '').trim();
         if (cleanNote && cleanNote !== DEFAULT_SPOT_NOTE) {
-          noteEl.textContent = cleanNote;
+          if (noteEl.textContent !== cleanNote) noteEl.textContent = cleanNote;
           noteEl.classList.remove('hidden');
         } else {
-          noteEl.textContent = '';
+          if (noteEl.textContent !== '') noteEl.textContent = '';
           noteEl.classList.add('hidden');
         }
       }
@@ -9641,7 +9787,7 @@ function updateMobileSheetSummary() {
         const dayHours = getSpotHoursForPlannedDate(spot);
         const formattedHours = formatSpotHoursDisplay(dayHours);
         const isFetchingHours = !dayHours && hoursFetchingInFlight.has(spot.id);
-        const renderKey = `${spot.id}|${dayHours ? `${formattedHours.text}|${formattedHours.isClosed ? 1 : 0}` : (isFetchingHours ? 'loading' : 'none')}|${hasWeekly ? 1 : 0}`;
+        const renderKey = `${dayHours ? `${formattedHours.text}|${formattedHours.isClosed ? 1 : 0}` : (isFetchingHours ? 'loading' : 'none')}|${hasWeekly ? 1 : 0}`;
         if (hoursEl.dataset.hoursRenderKey !== renderKey) {
           hoursEl.dataset.hoursRenderKey = renderKey;
           const caretSvg = hasWeekly
@@ -9667,70 +9813,110 @@ function updateMobileSheetSummary() {
             hoursEl.className = 'rb-btn rb-btn-secondary px-2.5 py-1 rounded-full text-[var(--ink-l3)] text-xs font-medium cursor-pointer text-left inline-flex items-center gap-1 min-w-0 max-w-full whitespace-nowrap';
           }
         }
-        hoursEl.setAttribute('aria-expanded', previewWeeklyDrawerOpen && hasWeekly ? 'true' : 'false');
-        hoursEl.setAttribute('aria-controls', 'previewWeeklyHoursDrawer');
+        const nextExpanded = previewWeeklyDrawerOpen && hasWeekly ? 'true' : 'false';
+        if (hoursEl.getAttribute('aria-expanded') !== nextExpanded) {
+          hoursEl.setAttribute('aria-expanded', nextExpanded);
+        }
+        if (hoursEl.getAttribute('aria-controls') !== 'previewWeeklyHoursDrawer') {
+          hoursEl.setAttribute('aria-controls', 'previewWeeklyHoursDrawer');
+        }
       }
 
       renderPreviewWeeklyDrawer(spot);
       renderStoreInfoMicroCard(spot);
 
-      const comments = Array.isArray(spot.comments) ? spot.comments : [];
-      const commentCountBadge = document.getElementById('commentCountBadge');
-      const commentList = document.getElementById('commentList');
-      const partnerRoleId = getActiveRoleId() === 'p1' ? 'p2' : 'p1';
-      const rawPartnerName = String(getRoleObj(partnerRoleId).name || '').trim();
-      const hasCustomPartnerName = Boolean(rawPartnerName) && !/^(我|另一半|旅伴|成員[12]|P[12])$/i.test(rawPartnerName);
-      const commentInputEl = document.getElementById('commentInput');
-      if (commentInputEl) {
-        commentInputEl.placeholder = hasCustomPartnerName
-          ? `留言給 ${rawPartnerName}（訂位、公休或必點...）`
-          : '新增備註或留言（訂位、公休或必點...）';
-      }
-      if (commentCountBadge) commentCountBadge.textContent = `${comments.length} 則留言`;
-      if (commentList) {
-        const sameSpotAsLast = lastRenderedCommentMeta.spotId === spot.id;
-        const prevCommentCount = sameSpotAsLast ? lastRenderedCommentMeta.count : 0;
-        lastRenderedCommentMeta = { spotId: spot.id, count: comments.length };
+      const commitCommentsDom = () => {
+        const comments = Array.isArray(spot.comments) ? spot.comments : [];
+        const commentCountBadge = document.getElementById('commentCountBadge');
+        const commentList = document.getElementById('commentList');
+        const partnerRoleId = getActiveRoleId() === 'p1' ? 'p2' : 'p1';
+        const rawPartnerName = String(getRoleObj(partnerRoleId).name || '').trim();
+        const hasCustomPartnerName = Boolean(rawPartnerName) && !/^(我|另一半|旅伴|成員[12]|P[12])$/i.test(rawPartnerName);
+        const commentInputEl = document.getElementById('commentInput');
+        if (commentInputEl) {
+          const nextPh = hasCustomPartnerName
+            ? `留言給 ${rawPartnerName}（訂位、公休或必點...）`
+            : '新增備註或留言（訂位、公休或必點...）';
+          if (commentInputEl.placeholder !== nextPh) commentInputEl.placeholder = nextPh;
+        }
+        if (commentCountBadge) {
+          const nextBadgeText = `${comments.length} 則留言`;
+          if (commentCountBadge.textContent !== nextBadgeText) commentCountBadge.textContent = nextBadgeText;
+        }
+        if (commentList) {
+          const sameSpotAsLast = lastRenderedCommentMeta.spotId === spot.id;
+          const prevCommentCount = sameSpotAsLast ? lastRenderedCommentMeta.count : 0;
+          lastRenderedCommentMeta = { spotId: spot.id, count: comments.length };
 
-        if (comments.length === 0) {
-          commentList.innerHTML = `<div class="rb-comment-empty-trough py-6 px-4 text-center">尚無留言，可記下訂位資訊、想點品項或提醒</div>`;
-        } else {
-          commentList.innerHTML = comments.map((c, cIdx) => {
-            const isMine = c.author === state.nickname;
-            const isNewlyAppended = sameSpotAsLast && cIdx >= prevCommentCount;
-            return `
-              <div ${isNewlyAppended ? 'data-comment-new="1"' : ''} class="flex flex-col ${isMine ? 'items-end' : 'items-start'}">
-                <div class="max-w-[85%] rounded-2xl px-3.5 py-2 ${
-                  isMine
-                    ? 'bg-[var(--accent-primary)] text-white rounded-br-sm'
-                    : 'bg-white/85 text-cocoa rounded-bl-sm border border-[var(--border-hairline)]'
-                }">
-                  <div class="flex items-center gap-1.5 text-[10px] ${isMine ? 'text-white/85' : 'text-latte'} mb-0.5">
-                    <span class="font-bold">${escapeHtml(c.author || '旅伴')}</span>
-                    <span>${escapeHtml(c.time || '')}</span>
+          if (comments.length === 0) {
+            if (commentList.dataset.commentRenderKey !== 'empty') {
+              commentList.dataset.commentRenderKey = 'empty';
+              commentList.innerHTML = `<div class="rb-comment-empty-trough py-6 px-4 text-center">尚無留言，可記下訂位資訊、想點品項或提醒</div>`;
+            }
+          } else {
+            const lastC = comments[comments.length - 1];
+            const commentKey = `${spot.id}|${comments.length}|${(lastC && lastC.time) || ''}|${(lastC && lastC.text) || ''}`;
+            if (commentList.dataset.commentRenderKey !== commentKey) {
+              commentList.dataset.commentRenderKey = commentKey;
+              commentList.innerHTML = comments.map((c, cIdx) => {
+                const isMine = c.author === state.nickname;
+                const isNewlyAppended = sameSpotAsLast && cIdx >= prevCommentCount;
+                return `
+                  <div ${isNewlyAppended ? 'data-comment-new="1"' : ''} class="flex flex-col ${isMine ? 'items-end' : 'items-start'}">
+                    <div class="max-w-[85%] rounded-2xl px-3.5 py-2 ${
+                      isMine
+                        ? 'bg-[var(--accent-primary)] text-white rounded-br-sm'
+                        : 'bg-white/85 text-cocoa rounded-bl-sm border border-[var(--border-hairline)]'
+                    }">
+                      <div class="flex items-center gap-1.5 text-[10px] ${isMine ? 'text-white/85' : 'text-latte'} mb-0.5">
+                        <span class="font-bold">${escapeHtml(c.author || '旅伴')}</span>
+                        <span>${escapeHtml(c.time || '')}</span>
+                      </div>
+                      <p class="leading-relaxed break-words">${escapeHtml(c.text || '')}</p>
+                    </div>
                   </div>
-                  <p class="leading-relaxed break-words">${escapeHtml(c.text || '')}</p>
-                </div>
-              </div>
-            `;
-          }).join('');
-          if (sameSpotAsLast && comments.length > prevCommentCount) {
-            const reduced = prefersReducedMotion();
-            commentList.querySelectorAll('[data-comment-new="1"]').forEach((el) => {
-              if (typeof el.animate !== 'function') return;
-              el.animate(
-                reduced
-                  ? [{ opacity: 0 }, { opacity: 1 }]
-                  : [
-                      { opacity: 0, transform: 'translate3d(0, 8px, 0) scale(0.97)' },
-                      { opacity: 1, transform: 'translate3d(0, 0, 0) scale(1)' }
-                    ],
-                { duration: reduced ? 150 : 200, easing: 'cubic-bezier(0.23, 1, 0.32, 1)', fill: 'none' }
-              );
+                `;
+              }).join('');
+              if (sameSpotAsLast && comments.length > prevCommentCount) {
+                const reduced = prefersReducedMotion();
+                commentList.querySelectorAll('[data-comment-new="1"]').forEach((el) => {
+                  if (typeof el.animate !== 'function') return;
+                  el.animate(
+                    reduced
+                      ? [{ opacity: 0 }, { opacity: 1 }]
+                      : [
+                          { opacity: 0, transform: 'translate3d(0, 8px, 0) scale(0.97)' },
+                          { opacity: 1, transform: 'translate3d(0, 0, 0) scale(1)' }
+                        ],
+                    { duration: reduced ? 150 : 200, easing: 'cubic-bezier(0.23, 1, 0.32, 1)', fill: 'none' }
+                  );
+                });
+              }
+            }
+            requestAnimationFrame(() => {
+              if (commentList.isConnected) {
+                commentList.scrollTop = commentList.scrollHeight;
+              }
             });
           }
-          commentList.scrollTop = commentList.scrollHeight;
         }
+      };
+
+      if (opts.deferOffscreenDetail) {
+        const deferredSpotId = spot.id;
+        pendingOffscreenDetailSpotId = deferredSpotId;
+        const flushOffscreenDetail = () => {
+          cancelPendingOffscreenDetail();
+          if (lastRenderedDetailSpotId !== deferredSpotId) return;
+          if (!opts.skipCarouselSync && detailCarousel) {
+            detailCarousel.sync(getOrderedSpots(), deferredSpotId, false);
+          }
+          commitCommentsDom();
+        };
+        pendingOffscreenDetailIdleUnsub = onMotionIdle(flushOffscreenDetail);
+        pendingOffscreenDetailTimer = setTimeout(flushOffscreenDetail, 1200);
+      } else {
+        commitCommentsDom();
       }
       };
 
@@ -9744,9 +9930,7 @@ function updateMobileSheetSummary() {
         }
         commitPreviewDom();
         if (detailAnimBody) {
-          if (typeof detailAnimBody.getAnimations === 'function') {
-            detailAnimBody.getAnimations().forEach((a) => a.cancel());
-          }
+          cancelTrackedAnim(detailAnimBody);
           resetDetailAnimBodyStyle(detailAnimBody);
         }
       }
@@ -14357,28 +14541,33 @@ function updateMobileSheetSummary() {
     const dropdownCloseGlassTimers = new WeakMap();
 
     function closeAllCustomDropdowns(exceptKey) {
+      let anyChanged = false;
       Object.entries(CUSTOM_DROPDOWNS).forEach(([key, ids]) => {
         if (key === exceptKey) return;
         const btn = document.getElementById(ids.btn);
         const menu = document.getElementById(ids.menu);
         const wasOpen = Boolean(menu && menu.classList.contains('is-open'));
+        const pendingCloseTimer = menu ? dropdownCloseGlassTimers.get(menu) : null;
+        const isExpanded = Boolean(btn && btn.getAttribute('aria-expanded') === 'true');
+        const glassState = menu ? (menu.dataset.lgSelectState || 'closed') : 'closed';
+        if (!wasOpen && !pendingCloseTimer && !isExpanded && glassState === 'closed') {
+          return;
+        }
+        anyChanged = true;
         if (btn) btn.setAttribute('aria-expanded', 'false');
         if (GLASS_SELECT_DROPDOWNS.has(key)) {
           if (menu) {
             delete menu.dataset.lgInstant;
             menu.classList.remove('is-open');
-            if (wasOpen) {
+            if (wasOpen || glassState === 'open' || glassState === 'opening') {
               closeGlassSelect(menu, {
                 instant: lastInputWasKey,
                 onClosed: () => refreshShellGlass(menu)
               });
-            } else {
-              refreshShellGlass(menu);
             }
           }
         } else {
           if (menu) {
-            const pendingCloseTimer = dropdownCloseGlassTimers.get(menu);
             if (pendingCloseTimer) {
               clearTimeout(pendingCloseTimer);
               dropdownCloseGlassTimers.delete(menu);
@@ -14393,7 +14582,7 @@ function updateMobileSheetSummary() {
                 if (!menu.classList.contains('is-open')) refreshShellGlass(menu);
               }, 175);
               dropdownCloseGlassTimers.set(menu, t);
-            } else {
+            } else if (wasOpen) {
               refreshShellGlass(menu);
             }
             if (lastInputWasKey) {
@@ -14419,7 +14608,7 @@ function updateMobileSheetSummary() {
           }, 120);
         }
       }
-      syncHeaderDropdownElevation();
+      if (anyChanged) syncHeaderDropdownElevation();
     }
 
     function openCustomDropdown(key) {
@@ -14571,15 +14760,16 @@ function updateMobileSheetSummary() {
     }
 
     const segmentedLiquidTimers = new WeakMap();
+    const segmentedIndicatorRafs = new WeakMap();
 
     function syncSegmentedIndicator(containerId, indicatorId, activeBtn) {
       const container = document.getElementById(containerId);
       const indicator = document.getElementById(indicatorId);
       if (!container || !indicator || !activeBtn) return;
-      if (activeBtn.offsetWidth > 0 && animateSegmentedTabTo(containerId, activeBtn)) {
-        return;
-      }
-      requestAnimationFrame(() => {
+      const prevRaf = segmentedIndicatorRafs.get(container);
+      if (prevRaf) cancelAnimationFrame(prevRaf);
+      const rafId = requestAnimationFrame(() => {
+        segmentedIndicatorRafs.delete(container);
         if (animateSegmentedTabTo(containerId, activeBtn)) {
           return;
         }
@@ -14609,6 +14799,7 @@ function updateMobileSheetSummary() {
           }
         }
       });
+      segmentedIndicatorRafs.set(container, rafId);
     }
 
     function syncAllSegmentedIndicators() {
@@ -17109,53 +17300,85 @@ function updateMobileSheetSummary() {
     }
 
     let hasPrewarmedWithSpots = false;
+    let prewarmTimerId = 0;
+    let prewarmIdleUnsub = null;
+    let prewarmRunToken = 0;
 
-    // 首屏載入後 120ms / requestIdleCallback 預熱 GPU 合成層與詳情軌道幾何，消除首次切頁與首次彈窗掉幀
+    // 首屏載入後分片微任務預熱（每片各自檢查 isMotionBusy，遇手勢立即讓位至 onMotionIdle，杜絕單次 55ms+ 阻塞冷啟幀）
     function scheduleGpuLayerPrewarm(options) {
       const opts = options || {};
-      const doPrewarm = () => {
-        const hasSpotData = Array.isArray(state.spots) && state.spots.length > 0;
-        if (hasSpotData && lastRenderedDetailSpotId !== state.selectedId) {
-          try {
-            renderPreview({ skipCarouselSync: true, animateContent: false, skipMapRebuild: true });
-          } catch (_) {}
-        }
-        if (detailCarousel) {
-          detailCarousel.refreshMetrics(true);
-          if (hasSpotData) {
+      const myToken = ++prewarmRunToken;
+      if (prewarmTimerId) {
+        clearTimeout(prewarmTimerId);
+        prewarmTimerId = 0;
+      }
+      if (prewarmIdleUnsub) {
+        prewarmIdleUnsub();
+        prewarmIdleUnsub = null;
+      }
+      const steps = [
+        () => {
+          const hasSpotData = Array.isArray(state.spots) && state.spots.length > 0;
+          if (hasSpotData && lastRenderedDetailSpotId !== state.selectedId) {
+            try {
+              renderPreview({ skipCarouselSync: true, animateContent: false, skipMapRebuild: true });
+            } catch (_) {}
+          }
+          if (detailCarousel && hasSpotData) {
             detailCarousel.sync(getOrderedSpots(), state.selectedId, false);
           }
-        }
-        if (sheetController) {
-          sheetController.refreshMetrics();
-          if (typeof sheetController.warmColdGeometry === 'function') {
-            sheetController.warmColdGeometry({ forceLayerWarm: hasSpotData });
+        },
+        () => {
+          const hasSpotData = Array.isArray(state.spots) && state.spots.length > 0;
+          if (sheetController) {
+            sheetController.refreshMetrics();
+            if (typeof sheetController.warmColdGeometry === 'function') {
+              sheetController.warmColdGeometry({ forceLayerWarm: hasSpotData });
+            }
           }
+        },
+        () => {
+          try { warmGlassTabsEngine({ phase: 'gpu' }); } catch (_) {}
+        },
+        () => {
+          try { warmGlassTabsEngine({ phase: 'tabs' }); } catch (_) {}
         }
-        try { warmGlassTabsEngine(); } catch (_) {}
-        // 提前對抽屜外殼與前 5 張卡提示 GPU 合成層（已保留 opacity:1 滑離視窗底緣，冷啟動即可完成預光柵化）
-        const surfaceEl = document.getElementById('mobileSheetSurface');
-        const firstCards = Array.from(document.querySelectorAll('#spotList > [data-spot-id]')).slice(0, 5);
-        const warmTargets = [surfaceEl, ...firstCards].filter(Boolean);
-        warmTargets.forEach((el) => { el.style.willChange = 'transform'; });
-        requestAnimationFrame(() => {
-          requestAnimationFrame(() => {
-            firstCards.forEach((el) => { el.style.willChange = ''; });
-            if (surfaceEl) surfaceEl.style.willChange = '';
+      ];
+      let stepIdx = 0;
+      const scheduleNextSlice = (timeoutMs) => {
+        if (myToken !== prewarmRunToken || stepIdx >= steps.length) return;
+        if (typeof window.requestIdleCallback === 'function') {
+          window.requestIdleCallback(runNextSlice, { timeout: timeoutMs });
+        } else {
+          setTimeout(runNextSlice, 16);
+        }
+      };
+      const runNextSlice = () => {
+        if (myToken !== prewarmRunToken || stepIdx >= steps.length) return;
+        if (isMotionBusy() && !opts.forceDuringMotion) {
+          prewarmIdleUnsub = onMotionIdle(() => {
+            if (prewarmIdleUnsub) {
+              prewarmIdleUnsub();
+              prewarmIdleUnsub = null;
+            }
+            if (myToken === prewarmRunToken) scheduleNextSlice(36);
           });
-        });
+          return;
+        }
+        const fn = steps[stepIdx++];
+        try { fn(); } catch (_) {}
+        if (stepIdx < steps.length) {
+          scheduleNextSlice(36);
+        }
       };
       if (opts.immediate) {
-        requestAnimationFrame(doPrewarm);
+        requestAnimationFrame(runNextSlice);
         return;
       }
-      setTimeout(() => {
-        if (typeof window.requestIdleCallback === 'function') {
-          window.requestIdleCallback(doPrewarm, { timeout: 300 });
-        } else {
-          requestAnimationFrame(doPrewarm);
-        }
-      }, 120);
+      prewarmTimerId = setTimeout(() => {
+        prewarmTimerId = 0;
+        scheduleNextSlice(36);
+      }, 8);
     }
 
     function initModularControllers() {
@@ -17229,8 +17452,7 @@ function updateMobileSheetSummary() {
             if (lastRenderedDetailSpotId !== state.selectedId) {
               renderPreview({ skipCarouselSync: true, animateContent: false, skipMapRebuild: true });
             }
-            if (detailCarousel) {
-              detailCarousel.refreshMetrics();
+            if (detailCarousel && !pendingOffscreenDetailSpotId) {
               detailCarousel.sync(getOrderedSpots(), state.selectedId, false);
             }
           }
@@ -17276,6 +17498,16 @@ function updateMobileSheetSummary() {
           sheetDetentBeforePopover = null;
           closeOpenPopoversIfAny();
           updateMobileSheetSummary();
+          if (pane === 'detail' && detailCarousel) {
+            const syncCarouselMetricsIdle = () => {
+              if (!isMotionBusy()) detailCarousel.refreshMetrics(true);
+            };
+            if (typeof requestIdleCallback === 'function') {
+              requestIdleCallback(syncCarouselMetricsIdle, { timeout: 250 });
+            } else {
+              setTimeout(syncCarouselMetricsIdle, 120);
+            }
+          }
           if (pane === 'detail' && state.selectedId) {
             syncMapPinFocusState(state.selectedId);
             const curSpot = state.spots.find(s => s.id === state.selectedId);
@@ -17534,21 +17766,30 @@ function updateMobileSheetSummary() {
         }
       }, { passive: true });
 
-      // 5. 點擊外部（包含霧幕與地圖空白處）立即收合所有頂部氣泡與詳情行內選單／營業時間抽屜（使用 composedPath 避免誤關）
+      // 5. 點擊外部（包含霧幕與地圖空白處）立即收合所有頂部氣泡與詳情行內選單／營業時間抽屜（無開啟項時 0ms 早退）
       document.addEventListener('click', (e) => {
+        const hasOpenDropdown = Object.values(CUSTOM_DROPDOWNS).some((ids) => {
+          const m = document.getElementById(ids.menu);
+          return Boolean(m && (m.classList.contains('is-open') || m.dataset.lgSelectState === 'open' || m.dataset.lgSelectState === 'opening'));
+        });
+        const needDetailCloseCheck = spotActionMenuSourceKind === 'detail';
+        if (!hasOpenDropdown && !needDetailCloseCheck && !previewWeeklyDrawerOpen) return;
+
         const target = e.target;
         const path = typeof e.composedPath === 'function' ? e.composedPath() : null;
-        const insideAny = Object.values(CUSTOM_DROPDOWNS).some((ids) => {
-          const btn = document.getElementById(ids.btn);
-          const menu = document.getElementById(ids.menu);
-          if (path) {
-            return (btn && path.includes(btn)) || (menu && path.includes(menu));
-          }
-          return (btn && target && btn.contains(target)) || (menu && target && menu.contains(target));
-        });
-        if (!insideAny) closeAllCustomDropdowns();
+        if (hasOpenDropdown) {
+          const insideAny = Object.values(CUSTOM_DROPDOWNS).some((ids) => {
+            const btn = document.getElementById(ids.btn);
+            const menu = document.getElementById(ids.menu);
+            if (path) {
+              return (btn && path.includes(btn)) || (menu && path.includes(menu));
+            }
+            return (btn && target && btn.contains(target)) || (menu && target && menu.contains(target));
+          });
+          if (!insideAny) closeAllCustomDropdowns();
+        }
 
-        if (spotActionMenuSourceKind === 'detail') {
+        if (needDetailCloseCheck) {
           const detailDrawerEl = document.getElementById('detailActionMenuDrawer');
           const detailEditBtn = document.querySelector('.rb-detail-edit-btn');
           const insideDetailMenu = path

@@ -105,7 +105,6 @@ export function createBottomSheetController(deps) {
   let currentY = 0;
   let expandedPane = 'list';
   let paneProgress = 0;
-  let lastBarMode = '';
   const savedScrollTop = { list: 0, detail: 0 };
   let suppressNextClick = false;
   let suppressNextClickTimer = null;
@@ -128,8 +127,47 @@ export function createBottomSheetController(deps) {
     }
   }
   let cachedSafeAreaBottomPx = 0;
+  let safeAreaBottomMeasured = false;
   let cachedPeekCapsuleH = 138;
   let cachedBasePeekVisiblePx = 150;
+  let cachedDetailFocusTop = 0;
+  let programmaticScrollUntil = 0;
+  let pendingScrollTopRafId = 0;
+  let pendingScrollTopRaf2Id = 0;
+  function cancelPendingScrollTop() {
+    if (pendingScrollTopRafId) {
+      cancelAnimationFrame(pendingScrollTopRafId);
+      pendingScrollTopRafId = 0;
+    }
+    if (pendingScrollTopRaf2Id) {
+      cancelAnimationFrame(pendingScrollTopRaf2Id);
+      pendingScrollTopRaf2Id = 0;
+    }
+  }
+  function setScrollTopProgrammatic(el, top) {
+    if (!el) return;
+    cancelPendingScrollTop();
+    programmaticScrollUntil = performance.now() + 140;
+    el.scrollTop = top;
+  }
+  function scheduleScrollTopProgrammatic(el, top, ensureHalfPad = false) {
+    if (!el) return;
+    cancelPendingScrollTop();
+    programmaticScrollUntil = performance.now() + 200;
+    pendingScrollTopRafId = requestAnimationFrame(() => {
+      pendingScrollTopRafId = 0;
+      pendingScrollTopRaf2Id = requestAnimationFrame(() => {
+        pendingScrollTopRaf2Id = 0;
+        if (ensureHalfPad && detent === 'half' && lastTrackHeightPx < top + 200) applyScrollPad(el, true);
+        setScrollTopProgrammatic(el, top);
+      });
+    });
+  }
+  let lastScrollPadPx = 0;
+  let lastAppliedBottomPadPx = -1;
+  const paneHeights = { list: 0, detail: 0 };
+  let paneHeightRo = null;
+  let lastTrackHeightPx = 0;
   let lastIos27MorphSig = '';
   let lastResizeW = 0;
   let lastResizeH = 0;
@@ -142,12 +180,11 @@ export function createBottomSheetController(deps) {
   let cachedActionRowW = 0;
   let lastPaneProgress = 0;
   let lastActiveTabSide = -1;
-  let lastFullZone = false;
-  let lastFullLifted = false;
   let lastToolsHidden = false;
+  let lastToolsVisHidden = false;
   let lastMapDepthActive = false;
-  let lastBodyExpanded = null;
-  let lastBodyDetent = '';
+  let lastHeaderPeNone = false;
+  let lastScrimPeAuto = false;
   let nodes = null;
 
   function syncCachedViewport() {
@@ -191,7 +228,6 @@ export function createBottomSheetController(deps) {
   let dockMorphGeom = null;
   let dockTargetPeek = true;
   let cachedDockLbls = null;
-  let hintExitTimer = null;
   let coldLayersWarmed = false;
   let coldDataLayersWarmed = false;
   let activeSheetInput = null;
@@ -244,7 +280,8 @@ export function createBottomSheetController(deps) {
     callHook('onMapFreezeChange', next);
   }
 
-  function measureSafeAreaBottomPx() {
+  function measureSafeAreaBottomPx(force = false) {
+    if (safeAreaBottomMeasured && !force) return cachedSafeAreaBottomPx;
     let probe = document.getElementById('iosSafeAreaBottomProbe');
     if (!probe && document.body) {
       probe = document.createElement('div');
@@ -254,39 +291,39 @@ export function createBottomSheetController(deps) {
     }
     const h = probe ? Math.round(probe.getBoundingClientRect().height || 0) : 0;
     cachedSafeAreaBottomPx = h > 0 && h < 80 ? h : 0;
+    safeAreaBottomMeasured = true;
     return cachedSafeAreaBottomPx;
   }
 
   function measureSegmentedTravelPx() {
     const indicator = document.getElementById('mobileExpandedTabIndicator');
     const trough = indicator ? indicator.parentElement : null;
+    const vp = document.getElementById('mobileSwipeViewport');
     if (trough && indicator && trough.clientWidth > 0 && indicator.offsetWidth > 0) {
       const insetPx = Math.max(0, indicator.offsetLeft || 3);
       cachedSegPillW = Math.max(40, indicator.offsetWidth);
       cachedSegTravelPx = Math.max(16, trough.clientWidth - cachedSegPillW - insetPx * 2);
     }
-    const vp = document.getElementById('mobileSwipeViewport');
     if (vp && vp.clientWidth > 0) {
       cachedSwipeStepPx = vp.clientWidth + SHEET_PHYSICS.paneGutterPx;
     }
     return cachedSegTravelPx;
   }
 
-  function refreshMetrics() {
+  function refreshMetrics(forceSafeArea = false) {
     if (cachedDockLbls && cachedDockLbls.viewportW !== cachedViewportW) {
       cachedDockLbls = null;
       cachedActionRowW = 0;
     }
-    measureSafeAreaBottomPx();
-    measureSegmentedTravelPx();
     const n = getNodes();
+    // 批次讀取全部幾何數據，再統一寫入 CSS 變數與高度，消除讀寫交錯重排
+    measureSafeAreaBottomPx(forceSafeArea);
+    measureSegmentedTravelPx();
     const measuredH = n.floatHeader && n.floatHeader.offsetHeight > 40
       ? Math.round(n.floatHeader.offsetHeight)
       : 96;
-    if (n.bodyStage) {
-      n.bodyStage.style.setProperty('--action-bar-h', `${measuredH}px`);
-    }
     const handleH = n.handle && n.handle.offsetHeight > 32 ? Math.round(n.handle.offsetHeight) : 58;
+
     cachedPeekCapsuleH = Math.max(
       SHEET_PHYSICS.peekCapsuleMinPx,
       Math.min(SHEET_PHYSICS.peekCapsuleMaxPx, Math.round(handleH + 76))
@@ -295,6 +332,9 @@ export function createBottomSheetController(deps) {
       SHEET_PHYSICS.peekMinPx,
       Math.min(SHEET_PHYSICS.peekMaxPx, cachedPeekCapsuleH + SHEET_PHYSICS.peekBottomGapPx)
     );
+    if (n.bodyStage) {
+      n.bodyStage.style.setProperty('--action-bar-h', `${measuredH}px`);
+    }
     if (n.shadowPad) {
       n.shadowPad.style.height = `${cachedPeekCapsuleH}px`;
     }
@@ -384,7 +424,6 @@ export function createBottomSheetController(deps) {
   function cleanupDockBatonMorph(actionRow) {
     if (!actionRow) return;
     actionRow.classList.remove('is-dock-morphing');
-    actionRow.querySelectorAll(':scope > .rb-dock-shadow-pad').forEach((pad) => pad.remove());
     actionRow.querySelectorAll(':scope > button.rb-action-pill').forEach((btn) => {
       btn.style.width = '';
       btn.style.height = '';
@@ -410,9 +449,13 @@ export function createBottomSheetController(deps) {
     }
     const g = dockMorphGeom;
     dockMorphGeom = null;
-    // 回到靜止態後順手記帳當前可見的真實標籤寬度（如剛收合至 peek 即實測「開始導航」真實寬度）
+    // 回到靜止態後延後至下一 rAF 才記帳標籤寬度，絕不在 onSettle 同幀觸發強制同步重排
     if (g && (!cachedDockLbls || !cachedDockLbls.m0 || !cachedDockLbls.m1 || !cachedDockLbls.m2)) {
-      updateCachedDockLabels(g.lbl0, g.lbl1, g.lbl2);
+      requestAnimationFrame(() => {
+        if (!actionRow.classList.contains('is-dock-morphing')) {
+          updateCachedDockLabels(g.lbl0, g.lbl1, g.lbl2);
+        }
+      });
     }
   }
 
@@ -463,7 +506,6 @@ export function createBottomSheetController(deps) {
         };
     cachedDockLbls = lbls;
 
-    actionRow.querySelectorAll(':scope > .rb-dock-shadow-pad').forEach((pad) => pad.remove());
     actionRow.classList.add('is-dock-morphing');
     if (segNav) segNav.classList.add('is-dock-synced');
 
@@ -653,25 +695,20 @@ export function createBottomSheetController(deps) {
       lastIos27MorphSig = morphSig;
 
       if (n.capsuleBg) {
-        n.capsuleBg.style.opacity = capsuleOp.toFixed(3);
-        n.capsuleBg.style.visibility = capsuleOp > 0.002 ? 'visible' : 'hidden';
-        n.capsuleBg.style.transform = `translate3d(0, 0, 0) scaleX(${capsuleSx.toFixed(4)})`;
+        n.capsuleBg.style.opacity = capsuleOp > 0.002 ? capsuleOp.toFixed(3) : '0';
       }
       if (n.shellBg) {
-        const shellVisible = shellOp > 0.002 && uVeil < 0.999;
-        n.shellBg.style.opacity = shellOp.toFixed(3);
-        n.shellBg.style.visibility = shellVisible ? 'visible' : 'hidden';
-        n.shellBg.style.transform = `translate3d(0, 0, 0) scaleX(${sheetSx.toFixed(4)})`;
+        const effectiveShellOp = (shellOp > 0.002 && uVeil < 0.999) ? shellOp : 0;
+        n.shellBg.style.opacity = effectiveShellOp > 0 ? effectiveShellOp.toFixed(3) : '0';
       }
       if (n.fullVeil) {
         n.fullVeil.style.opacity = uVeil.toFixed(3);
         n.fullVeil.style.transform = `translate3d(0, 0, 0) scaleX(${sheetSx.toFixed(4)})`;
       }
       if (n.scrollBody) {
-        if (scrollOp < 0.998) {
-          n.scrollBody.style.opacity = scrollOp.toFixed(3);
-        } else if (n.scrollBody.style.opacity !== '') {
-          n.scrollBody.style.opacity = '';
+        const safeScrollOp = scrollOp >= 0.998 ? '1' : Math.max(0.001, scrollOp).toFixed(3);
+        if (n.scrollBody.style.opacity !== safeScrollOp) {
+          n.scrollBody.style.opacity = safeScrollOp;
         }
       }
       if (n.shadowPad) {
@@ -704,11 +741,6 @@ export function createBottomSheetController(deps) {
     const n = getNodes();
     if (n.sheet) {
       n.sheet.style.transform = `translate3d(0, ${clampedY.toFixed(2)}px, 0)`;
-      const nextFullZone = clampedY <= m.midUpper;
-      if (nextFullZone !== lastFullZone) {
-        lastFullZone = nextFullZone;
-        n.sheet.classList.toggle('is-full-zone', nextFullZone);
-      }
       if (isMobileViewport() && n.sheet.classList.contains('is-dragging') && n.actionRow) {
         if (!document.body.classList.contains('is-memory-mode') && !prefersReducedMotion()) {
           const dragDockT = clamp01(p / 0.5);
@@ -729,13 +761,20 @@ export function createBottomSheetController(deps) {
 
     if (isMobileViewport()) {
       const { uDepth, uVeil } = applyIos27SheetMorph(p, m, n);
+      if (detent !== 'full' && uVeil < 0.92) {
+        setMapFrozen(false);
+      }
       const depthActive = uDepth > 0.002;
       if (depthActive || lastMapDepthActive) {
         lastMapDepthActive = depthActive;
         // 底圖永遠維持全幅 100% 靜止（徹底消除後縮導致頂端左右邊緣黑縫）
         if (n.scrim) {
           n.scrim.style.opacity = depthActive ? (0.28 * uDepth).toFixed(3) : '0';
-          n.scrim.style.pointerEvents = uDepth > 0.45 ? 'auto' : 'none';
+          const nextScrimPeAuto = uDepth > 0.45;
+          if (nextScrimPeAuto !== lastScrimPeAuto) {
+            lastScrimPeAuto = nextScrimPeAuto;
+            n.scrim.style.pointerEvents = nextScrimPeAuto ? 'auto' : 'none';
+          }
         }
         if (n.header && !document.body.classList.contains('is-modal-depth-active')) {
           const headerScale = 1 - 0.035 * uDepth;
@@ -744,17 +783,14 @@ export function createBottomSheetController(deps) {
             ? `translate3d(0, ${headerY.toFixed(2)}px, 0) scale(${headerScale.toFixed(4)})`
             : 'translate3d(0, 0, 0)';
           // 嚴禁直接設定 #appHeader opacity < 1（防 Backdrop Root 截斷）；景深壓暗全由 #headerDepthFrost 承擔
-          n.header.style.pointerEvents = uDepth > 0.65 ? 'none' : '';
+          const nextHeaderPeNone = uDepth > 0.65;
+          if (nextHeaderPeNone !== lastHeaderPeNone) {
+            lastHeaderPeNone = nextHeaderPeNone;
+            n.header.style.pointerEvents = nextHeaderPeNone ? 'none' : '';
+          }
         }
         if (n.headerFrost) {
           n.headerFrost.style.opacity = depthActive ? uDepth.toFixed(3) : '0';
-        }
-      }
-      if (n.surface) {
-        const nextFullLifted = uVeil > 0.88;
-        if (nextFullLifted !== lastFullLifted) {
-          lastFullLifted = nextFullLifted;
-          n.surface.classList.toggle('is-full-lifted', nextFullLifted);
         }
       }
     }
@@ -765,7 +801,10 @@ export function createBottomSheetController(deps) {
           lastToolsAtRest = true;
           n.tools.style.opacity = '1';
           n.tools.style.transform = 'translate3d(0, 0, 0) scale(1)';
-          n.tools.style.visibility = 'visible';
+          if (lastToolsVisHidden) {
+            lastToolsVisHidden = false;
+            n.tools.style.visibility = 'visible';
+          }
         }
         if (lastToolsHidden) {
           lastToolsHidden = false;
@@ -778,7 +817,11 @@ export function createBottomSheetController(deps) {
         const easedU = 1 - (1 - rawU) * (1 - rawU);
         n.tools.style.opacity = Math.max(0, 1 - easedU).toFixed(3);
         n.tools.style.transform = `translate3d(0, ${(easedU * 6).toFixed(2)}px, 0) scale(${(1 - easedU * 0.08).toFixed(3)})`;
-        n.tools.style.visibility = rawU >= 0.98 ? 'hidden' : 'visible';
+        const nextToolsVisHidden = rawU >= 0.98;
+        if (nextToolsVisHidden !== lastToolsVisHidden) {
+          lastToolsVisHidden = nextToolsVisHidden;
+          n.tools.style.visibility = nextToolsVisHidden ? 'hidden' : 'visible';
+        }
         const nextToolsHidden = rawU > 0.35;
         if (nextToolsHidden !== lastToolsHidden) {
           lastToolsHidden = nextToolsHidden;
@@ -802,15 +845,39 @@ export function createBottomSheetController(deps) {
     return p;
   }
 
-  // 半開態底部補償距：enabled 時套用 yHalf，否則移除
+  function syncTrackHeightForPane(pane, onlyGrow = false) {
+    if (!isMobileViewport()) return;
+    const track = document.getElementById('mobileSwipeTrack');
+    if (!track) return;
+    const key = pane === 'detail' ? 'detail' : 'list';
+    if (!(paneHeights[key] > 0)) {
+      const paneEl = document.getElementById(key === 'detail' ? 'mobilePaneDetail' : 'mobilePaneList');
+      if (paneEl && paneEl.offsetHeight > 0) {
+        paneHeights[key] = Math.ceil(paneEl.offsetHeight);
+      }
+    }
+    const h = paneHeights[key] || 0;
+    if (h > 0 && h !== lastTrackHeightPx && (!onlyGrow || h > lastTrackHeightPx)) {
+      lastTrackHeightPx = h;
+      track.style.height = `${h}px`;
+    }
+  }
+
+  function applyMobileScrollBottomPadding(scrollBody) {
+    if (!scrollBody || !isMobileViewport()) return;
+    const totalPx = Math.max(0, lastScrollPadPx) + Math.max(0, lastKbInsetPx) + 28 + cachedSafeAreaBottomPx;
+    if (totalPx === lastAppliedBottomPadPx) return;
+    lastAppliedBottomPadPx = totalPx;
+    scrollBody.style.paddingBottom = `${totalPx}px`;
+  }
+
+  // 半開態底部補償距：enabled 時套用 yHalf，否則移除（寫入非繼承 inline paddingBottom，零後代樣式重算）
   function applyScrollPad(scrollBody, enabled, metrics) {
     if (!scrollBody) return;
-    if (enabled) {
-      const m = metrics || getDetentMetrics();
-      scrollBody.style.setProperty('--sheet-scroll-pad', `${Math.round(m.yHalf)}px`);
-    } else {
-      scrollBody.style.removeProperty('--sheet-scroll-pad');
-    }
+    const targetPx = enabled ? Math.round((metrics || getDetentMetrics()).yHalf) : 0;
+    if (lastScrollPadPx === targetPx && lastAppliedBottomPadPx !== -1) return;
+    lastScrollPadPx = targetPx;
+    applyMobileScrollBottomPadding(scrollBody);
   }
 
   function updateScrollPadding(targetDetent, metrics) {
@@ -818,9 +885,13 @@ export function createBottomSheetController(deps) {
     if (!n.scrollBody) return;
     applyScrollPad(n.scrollBody, targetDetent === 'half' && isMobileViewport(), metrics);
     if (targetDetent === 'peek') {
-      n.scrollBody.scrollTop = 0;
+      if (savedScrollTop[expandedPane] !== 0) {
+        setScrollTopProgrammatic(n.scrollBody, 0);
+      }
+      syncScrollHairline(0);
+    } else {
+      syncScrollHairline(savedScrollTop[expandedPane] || 0);
     }
-    syncScrollHairline();
   }
 
   let detailSwipeScrollPinY = 0;
@@ -839,6 +910,7 @@ export function createBottomSheetController(deps) {
       cancelAnimationFrame(scrollToTopRafId);
       scrollToTopRafId = 0;
     }
+    cancelPendingScrollTop();
   }
 
   // 純物理平滑捲動（120Hz 高阻尼四次方減速；向下指引即時觸發摺疊動畫；向上回對齊資訊卡不誤彈操作列；0ms 觸控打斷）
@@ -932,6 +1004,7 @@ export function createBottomSheetController(deps) {
       const bodyRect = n.scrollBody.getBoundingClientRect();
       const focusRect = focusEl.getBoundingClientRect();
       const targetTop = Math.max(0, Math.round(n.scrollBody.scrollTop + (focusRect.top - bodyRect.top) - 14));
+      if (targetTop > 0) cachedDetailFocusTop = targetTop;
       if (Math.abs(targetTop - n.scrollBody.scrollTop) < 6) {
         if (targetTop > 28 && !actionsTucked) setActionsTucked(true);
         return;
@@ -970,9 +1043,13 @@ export function createBottomSheetController(deps) {
     if (n.surface) n.surface.classList.toggle('is-actions-tucked', v);
   }
 
-  function resetTuckTracking() {
-    const n = getNodes();
-    tuckLastScrollTop = n.scrollBody ? Math.max(0, n.scrollBody.scrollTop) : 0;
+  function resetTuckTracking(knownScrollTop) {
+    if (typeof knownScrollTop === 'number') {
+      tuckLastScrollTop = Math.max(0, knownScrollTop);
+    } else {
+      const n = getNodes();
+      tuckLastScrollTop = n.scrollBody ? Math.max(0, n.scrollBody.scrollTop) : 0;
+    }
     tuckDownAccum = 0;
     tuckUpAccum = 0;
   }
@@ -1027,10 +1104,12 @@ export function createBottomSheetController(deps) {
     if (detent !== 'half') applyScrollPad(n.scrollBody, false);
   }
 
-  function syncScrollHairline() {
+  function syncScrollHairline(knownScrollTop) {
     const n = getNodes();
     if (!n.scrollBody) return;
-    const st = Math.max(0, n.scrollBody.scrollTop);
+    const st = typeof knownScrollTop === 'number'
+      ? Math.max(0, knownScrollTop)
+      : Math.max(0, n.scrollBody.scrollTop);
     savedScrollTop[expandedPane] = st;
     const scrolled = st > 4;
     trackActionsTuck(st);
@@ -1130,18 +1209,14 @@ export function createBottomSheetController(deps) {
       track.style.transform = `translate3d(${(-trackP * stepPx).toFixed(2)}px, 0, 0)`;
     }
 
-    // 方案 A：退場微暗（1 -> 0.85）、進場提亮（0.85 -> 1），絕不縮放面板文字
-    if (paneList) {
-      const listOpacity = 1 - 0.15 * clamped;
-      paneList.style.transform = '';
-      paneList.style.opacity = listOpacity.toFixed(3);
-    }
+    // 保持雙分頁恆定 opacity: 1（純 track translate3d 位移），避免在 2942px 高未促進層上配置 16MB 中間渲染表面
     if (paneDetail) {
-      const detailOpacity = 0.85 + 0.15 * clamped;
-      paneDetail.style.transform = detailSwipeScrollPinY > 0
+      const nextPinTransform = detailSwipeScrollPinY > 0
         ? `translate3d(0, ${detailSwipeScrollPinY}px, 0)`
         : '';
-      paneDetail.style.opacity = detailOpacity.toFixed(3);
+      if (paneDetail.style.transform !== nextPinTransform) {
+        paneDetail.style.transform = nextPinTransform;
+      }
     }
 
     // 極簡速度微縮液態膠囊指示器（雙靜點 ＋ 單一浮動水滴膠囊）：
@@ -1205,20 +1280,23 @@ export function createBottomSheetController(deps) {
     const track = document.getElementById('mobileSwipeTrack');
     const n = getNodes();
 
+    // 在寫入 data-flow-pane 或任何 DOM 類別之前先讀取（或使用快取）舊分頁捲動位置，杜絕寫後讀強制重排
+    if (n.scrollBody && isMobileViewport() && paneChanged) {
+      savedScrollTop[prevPane] = opts.skipScrollRead
+        ? (savedScrollTop[prevPane] || 0)
+        : n.scrollBody.scrollTop;
+    }
+
     if (track) track.setAttribute('data-flow-pane', nextPane);
+    syncTrackHeightForPane(nextPane, !immediate);
 
     // 切換至右抽屜前即刻預渲染目標站點；僅點選新地點開詳情時歸零，左右切頁各自保留 scrollTop
     if (nextPane === 'detail') {
       if (opts.resetDetailScroll) savedScrollTop.detail = 0;
       if (paneDetail) {
-        paneDetail.classList.remove('is-inactive-pane');
         paneDetail.setAttribute('aria-hidden', 'false');
       }
       callHook('onBeforeSwipeToDetail');
-    }
-
-    if (n.scrollBody && isMobileViewport() && paneChanged) {
-      savedScrollTop[prevPane] = n.scrollBody.scrollTop;
     }
 
     if (listBtn) {
@@ -1256,35 +1334,38 @@ export function createBottomSheetController(deps) {
     const finalizePaneSettle = () => {
       if (paneList) {
         const listInactive = nextPane !== 'list';
-        paneList.classList.toggle('is-inactive-pane', listInactive);
         paneList.setAttribute('aria-hidden', String(listInactive));
       }
       if (paneDetail) {
         const detailInactive = nextPane !== 'detail';
-        paneDetail.classList.toggle('is-inactive-pane', detailInactive);
         paneDetail.setAttribute('aria-hidden', String(detailInactive));
       }
       detailSwipeScrollPinY = 0;
-      if (n.scrollBody && isMobileViewport() && nextPane === 'detail' && opts.resetDetailScroll && !opts.guideToInfoCard && n.scrollBody.scrollTop !== 0) {
-        n.scrollBody.scrollTop = 0;
-        syncScrollHairline();
+      if (n.scrollBody && isMobileViewport() && nextPane === 'detail' && opts.resetDetailScroll && !opts.guideToInfoCard && (savedScrollTop.detail || 0) !== 0) {
+        setScrollTopProgrammatic(n.scrollBody, 0);
+        syncScrollHairline(0);
       }
+      if (isMobileViewport()) syncTrackHeightForPane(nextPane);
       applySwipeProgress(targetP, 0, false);
-      if (opts.fromSwipe) {
-        updateSegmentedLensMotion('mobileExpandedSegmented', {
-          active: false,
-          traveling: false,
-          pressed: false,
-          progress: targetP,
-          immediate: Boolean(immediate)
-        });
-      }
       if (shouldCaptureOnSettle) {
         shouldCaptureOnSettle = false;
         playIndicatorMagneticCapture();
       }
       if (!didPreAlignDetail && isMobileViewport() && nextPane === 'detail' && opts.guideToInfoCard && detent !== 'peek' && paneGuideToken === scrollAnimToken) {
         guideDetailToInfoCard(paneChanged ? 0 : 80);
+      } else if (isMobileViewport() && nextPane === 'detail' && !(cachedDetailFocusTop > 0) && !opts.guideToInfoCard) {
+        requestAnimationFrame(() => {
+          const sn = getNodes();
+          const focusEl = getDetailFocusAnchor();
+          if (sn.scrollBody && focusEl && isMobileViewport() && expandedPane === 'detail') {
+            const bodyRect = sn.scrollBody.getBoundingClientRect();
+            const focusRect = focusEl.getBoundingClientRect();
+            if (bodyRect.height > 0 && focusRect.height > 0) {
+              const measured = Math.max(0, Math.round(sn.scrollBody.scrollTop + (focusRect.top - bodyRect.top) - 14));
+              if (measured > 0) cachedDetailFocusTop = measured;
+            }
+          }
+        });
       }
     };
 
@@ -1292,27 +1373,27 @@ export function createBottomSheetController(deps) {
     if (n.scrollBody && isMobileViewport() && paneChanged) {
       detailSwipeScrollPinY = 0;
       if (nextPane === 'detail' && opts.guideToInfoCard && detent !== 'peek') {
-        // 同幀預對齊：切頁動畫開始前先對準「愛心＋納入路線＋店家資訊卡」同屏起點並同步收折操作列，徹底消除「切完再跳捲」兩段感
-        if (detent === 'half') applyScrollPad(n.scrollBody, true);
-        const focusEl = getDetailFocusAnchor();
-        const bodyRect = n.scrollBody.getBoundingClientRect();
-        const focusRect = focusEl ? focusEl.getBoundingClientRect() : null;
-        if (focusEl && focusRect) {
-          const targetTop = Math.max(0, Math.round(n.scrollBody.scrollTop + (focusRect.top - bodyRect.top) - 14));
-          n.scrollBody.scrollTop = targetTop;
+        // 同幀預對齊：延後 applyScrollPad + scrollTop 至安全幀 rAF，避免 renderPreview() 後於同幀觸發強制重排
+        if (immediate && detent === 'half') applyScrollPad(n.scrollBody, true);
+        if (cachedDetailFocusTop > 0) {
+          const targetTop = cachedDetailFocusTop;
           savedScrollTop.detail = targetTop;
-          resetTuckTracking();
+          resetTuckTracking(targetTop);
           setActionsTucked(targetTop > 28);
-          syncScrollHairline();
+          syncScrollHairline(targetTop);
+          scheduleScrollTopProgrammatic(n.scrollBody, targetTop, !immediate);
           didPreAlignDetail = true;
         }
       }
       if (!didPreAlignDetail) {
-        n.scrollBody.scrollTop = nextPane === 'detail' ? (savedScrollTop.detail || 0) : (savedScrollTop.list || 0);
+        const nextScrollTop = nextPane === 'detail' ? (savedScrollTop.detail || 0) : (savedScrollTop.list || 0);
+        if ((savedScrollTop[prevPane] || 0) !== nextScrollTop) {
+          scheduleScrollTopProgrammatic(n.scrollBody, nextScrollTop);
+        }
         // 切頁屬程式化捲動：重置方向累計並讓操作群組回到可見，不被位移差誤判
-        resetTuckTracking();
+        resetTuckTracking(nextScrollTop);
         setActionsTucked(false);
-        syncScrollHairline();
+        syncScrollHairline(nextScrollTop);
       }
     }
 
@@ -1320,13 +1401,11 @@ export function createBottomSheetController(deps) {
       paneSpring.stop();
       finalizePaneSettle();
     } else {
-      // 飛行期間雙頁皆保持可見以完整呈現 1:1 休眠↔喚醒景深與 18px 縫隙
+      // 飛行期間雙頁皆保持無障礙可見以完整呈現橫向滑動過渡
       if (paneList) {
-        paneList.classList.remove('is-inactive-pane');
         paneList.setAttribute('aria-hidden', 'false');
       }
       if (paneDetail) {
-        paneDetail.classList.remove('is-inactive-pane');
         paneDetail.setAttribute('aria-hidden', 'false');
       }
       shouldCaptureOnSettle = true;
@@ -1360,7 +1439,7 @@ export function createBottomSheetController(deps) {
     }
 
     callHook('onPaneChanged', nextPane, { paneChanged, immediate: Boolean(immediate), fromSwipe: Boolean(opts.fromSwipe) });
-    if (paneChanged && !immediate && !opts.fromSwipe) {
+    if (paneChanged && !immediate && !opts.fromSwipe && !opts.skipHaptic) {
       triggerHaptic('soft', { syncGesture: Boolean(opts.fromUserGesture) });
     }
   }
@@ -1373,13 +1452,13 @@ export function createBottomSheetController(deps) {
     detent = nextDetent;
     const n = getNodes();
     // 僅於回到 PEEK 或內容位於頂端時展開操作列；FULL → HALF 若已在中段瀏覽則維持收折；輸入鍵盤開啟時維持收折讓位
-    const curScrollTop = n.scrollBody ? Math.max(0, n.scrollBody.scrollTop) : 0;
+    const curScrollTop = savedScrollTop[expandedPane] || 0;
     if (activeSheetInput && nextDetent === 'full') {
       setActionsTucked(true);
     } else if (nextDetent === 'peek' || curScrollTop <= 14) {
       setActionsTucked(false);
     }
-    if (detentChanged && !opts.immediate) {
+    if (detentChanged && !opts.immediate && !opts.skipHaptic) {
       triggerHaptic(nextDetent === 'full' ? 'medium' : 'soft', { syncGesture: Boolean(opts.fromUserGesture) });
     }
 
@@ -1392,17 +1471,13 @@ export function createBottomSheetController(deps) {
     const targetY = getDetentY(nextDetent, m);
     syncDetailPortal();
 
-    // 離開 FULL 即喚醒底層地圖 WebGL（操作群組由 is-actions-tucked 狀態 class 驅動，絕不另啟衝突動畫）
-    if (nextDetent !== 'full') {
+    // 離開 FULL 時保留地圖凍結直到 uVeil < 0.92 才喚醒（避免第 0 幀與 renderPreview 疊加負擔）
+    if (nextDetent !== 'full' && (opts.immediate || prevDetent !== 'full')) {
       setMapFrozen(false);
     }
 
     // 先啟動三鍵單軌交棒（掛上 .is-dock-morphing 鎖定定位），再切換 data-detent 避免第 0 幀靜態 flex 標籤先閃現重排
     if (n.actionRow) {
-      if (lastBarMode !== nextDetent) {
-        lastBarMode = nextDetent;
-        n.actionRow.setAttribute('data-bar-mode', nextDetent);
-      }
       const peekSpan = Math.max(120, m.yPeek - m.yHalf);
       const dockImpulse = (!opts.immediate && typeof vyPxPerMs === 'number' && Math.abs(vyPxPerMs) > 0.08)
         ? Math.max(-7.5, Math.min(7.5, (-vyPxPerMs * 1000) / peekSpan))
@@ -1411,61 +1486,41 @@ export function createBottomSheetController(deps) {
     }
     if (n.sheet) {
       n.sheet.classList.remove('is-dragging');
-      if (nextDetent !== 'full') n.sheet.classList.remove('is-full-zone');
       n.sheet.setAttribute('data-detent', nextDetent);
     }
-    // 離開 FULL 即撤下 18px 停穩霧化；折射掛載統一延後至 onSettle
-    if (nextDetent !== 'full' && n.surface) n.surface.classList.remove('is-full-settled');
     if (n.handle) {
-      if (hintExitTimer) { clearTimeout(hintExitTimer); hintExitTimer = null; }
       if (prevDetent === 'full' && nextDetent !== 'full' && !opts.immediate && !prefersReducedMotion()) {
         n.handle.classList.add('is-hint-exiting');
-        hintExitTimer = setTimeout(() => {
-          hintExitTimer = null;
-          n.handle.classList.remove('is-hint-exiting');
-        }, 165);
       } else {
         n.handle.classList.remove('is-hint-exiting');
       }
     }
     updateHintLabel(nextDetent, Boolean(opts.immediate));
 
-    if (opts.immediate || (opts.pane === 'detail' && opts.guideToInfoCard)) {
+    if (opts.immediate) {
       applyScrollPad(n.scrollBody, nextDetent === 'half', m);
     }
     if (opts.pane) {
       setExpandedPane(opts.pane, Boolean(opts.immediate), {
         resetDetailScroll: Boolean(opts.resetDetailScroll),
-        guideToInfoCard: Boolean(opts.guideToInfoCard)
+        guideToInfoCard: Boolean(opts.guideToInfoCard),
+        skipScrollRead: true,
+        skipHaptic: Boolean(opts.skipHaptic)
       });
     } else if (nextDetent !== 'peek') {
+      if (!lastTrackHeightPx) syncTrackHeightForPane(expandedPane);
       const targetP = expandedPane === 'detail' ? 1 : 0;
       if (Math.abs(paneProgress - targetP) >= 0.002) {
-        setExpandedPane(expandedPane, true);
+        setExpandedPane(expandedPane, true, { skipScrollRead: true });
       }
     }
 
     const onSettle = () => {
       if (n.sheet) n.sheet.setAttribute('data-detent', nextDetent);
-      if (nextDetent !== lastBodyDetent) {
-        lastBodyDetent = nextDetent;
-        document.body.setAttribute('data-sheet-detent', nextDetent);
-      }
-      const nextExpanded = nextDetent !== 'peek';
-      if (nextExpanded !== lastBodyExpanded) {
-        lastBodyExpanded = nextExpanded;
-        document.body.classList.toggle('mobile-sheet-expanded', nextExpanded);
-      }
-      if (n.actionRow) {
-        lastBarMode = nextDetent;
-        n.actionRow.setAttribute('data-bar-mode', nextDetent);
-      }
+      if (n.handle) n.handle.classList.remove('is-hint-exiting');
+      if (nextDetent !== 'peek') syncTrackHeightForPane(expandedPane);
       updateScrollPadding(nextDetent, m);
       syncFloatHeaderPosition();
-      // 抽屜停穩於 FULL 後卸載 #mobileSheetShellBg 的 backdrop-filter，徹底釋放全開捲動 GPU 效能
-      if (n.surface) {
-        n.surface.classList.toggle('is-full-settled', nextDetent === 'full');
-      }
       // 抽屜進 FULL 停穩後凍結背景地圖 WebGL（0Hz 休眠、絕不使用 display:none）
       setMapFrozen(nextDetent === 'full');
       callHook('onDetentSettled', nextDetent, opts);
@@ -1502,16 +1557,12 @@ export function createBottomSheetController(deps) {
     const rowEl = document.getElementById('mobileSheetActionRow');
     if (rowEl) cleanupDockBatonMorph(rowEl);
     if (scrollSyncRafId) { cancelAnimationFrame(scrollSyncRafId); scrollSyncRafId = 0; }
+    cancelPendingScrollTop();
     actionsTucked = false;
     floatBackOn = false;
     lastScrolledState = false;
-    lastFullZone = false;
-    lastFullLifted = false;
     lastToolsHidden = false;
-    lastBodyExpanded = null;
-    lastBodyDetent = '';
     detent = 'peek';
-    lastBarMode = '';
     const n = getNodes();
     if (n.floatHeader) {
       n.floatHeader.style.transform = '';
@@ -1523,18 +1574,21 @@ export function createBottomSheetController(deps) {
       n.bodyStage.style.removeProperty('--action-bar-h');
     }
     if (n.sheet) {
-      n.sheet.classList.remove('is-dragging', 'is-full-zone');
+      n.sheet.classList.remove('is-dragging');
       n.sheet.style.transform = '';
       n.sheet.setAttribute('data-detent', 'peek');
     }
     lastIos27MorphSig = '';
     if (n.surface) {
-      n.surface.classList.remove('is-full-lifted', 'is-full-settled', 'is-actions-tucked');
+      n.surface.classList.remove('is-actions-tucked');
     }
     if (n.capsuleBg) { n.capsuleBg.style.transform = ''; n.capsuleBg.style.opacity = ''; n.capsuleBg.style.visibility = ''; n.capsuleBg.style.height = ''; }
     if (n.shellBg) { n.shellBg.style.transform = ''; n.shellBg.style.opacity = ''; n.shellBg.style.visibility = ''; }
     if (n.fullVeil) { n.fullVeil.style.transform = ''; n.fullVeil.style.opacity = ''; }
-    if (n.scrollBody) { n.scrollBody.style.opacity = ''; }
+    if (n.scrollBody) {
+      n.scrollBody.style.opacity = '';
+      n.scrollBody.style.paddingBottom = '';
+    }
     if (n.shadowPad) { n.shadowPad.style.transform = ''; n.shadowPad.style.opacity = ''; n.shadowPad.style.height = ''; }
     if (n.handle) n.handle.classList.remove('has-scrolled');
     if (n.stickyTop) n.stickyTop.classList.remove('has-scrolled');
@@ -1544,13 +1598,12 @@ export function createBottomSheetController(deps) {
     if (n.header) { n.header.style.transform = ''; n.header.style.opacity = ''; n.header.style.pointerEvents = ''; }
     if (n.headerFrost) { n.headerFrost.style.opacity = '0'; }
     if (n.tools) { n.tools.style.opacity = ''; n.tools.style.transform = ''; n.tools.style.visibility = ''; n.tools.classList.remove('is-hidden-tools'); }
-    applyScrollPad(n.scrollBody, false);
-    if (n.actionRow) {
-      n.actionRow.removeAttribute('data-bar-mode');
-      n.actionRow.style.removeProperty('--drawer-p');
-      n.actionRow.style.removeProperty('--drawer-p-low');
-      n.actionRow.style.removeProperty('--drawer-p-high');
-    }
+    lastScrollPadPx = 0;
+    lastAppliedBottomPadPx = -1;
+    lastTrackHeightPx = 0;
+    lastHeaderPeNone = false;
+    lastScrimPeAuto = false;
+    lastToolsVisHidden = false;
     const indicator = document.getElementById('mobileExpandedTabIndicator');
     if (indicator) {
       indicator.classList.remove('is-liquid-moving', 'is-liquefying');
@@ -1558,13 +1611,14 @@ export function createBottomSheetController(deps) {
     }
     updateSegmentedLensMotion('mobileExpandedSegmented', { active: false, immediate: true, progress: expandedPane === 'detail' ? 1 : 0, hold: 0 });
     const track = document.getElementById('mobileSwipeTrack');
-    if (track) track.removeAttribute('data-flow-pane');
+    if (track) {
+      track.removeAttribute('data-flow-pane');
+      track.style.height = '';
+    }
     const paneList = document.getElementById('mobilePaneList');
     const paneDetail = document.getElementById('mobilePaneDetail');
-    if (paneList) { paneList.style.transform = ''; paneList.style.opacity = ''; paneList.classList.remove('is-inactive-pane'); paneList.removeAttribute('aria-hidden'); }
-    if (paneDetail) { paneDetail.style.transform = ''; paneDetail.style.opacity = ''; paneDetail.classList.remove('is-inactive-pane'); paneDetail.removeAttribute('aria-hidden'); }
-    document.body.classList.remove('mobile-sheet-expanded');
-    document.body.removeAttribute('data-sheet-detent');
+    if (paneList) { paneList.style.transform = ''; paneList.style.opacity = ''; paneList.removeAttribute('aria-hidden'); }
+    if (paneDetail) { paneDetail.style.transform = ''; paneDetail.style.opacity = ''; paneDetail.removeAttribute('aria-hidden'); }
   }
 
   function isExcludedFromHorizontalPaneSwipe(targetEl) {
@@ -1631,7 +1685,6 @@ export function createBottomSheetController(deps) {
       }
       if (isSegTrigger && expandedPane === 'list') {
         if (paneDetail) {
-          paneDetail.classList.remove('is-inactive-pane');
           paneDetail.setAttribute('aria-hidden', 'false');
         }
         callHook('onBeforeSwipeToDetail');
@@ -1675,18 +1728,15 @@ export function createBottomSheetController(deps) {
         paneSpring.stop();
         setMotionBusy('pane-swipe', true);
         if (paneList) {
-          paneList.classList.remove('is-inactive-pane');
           paneList.setAttribute('aria-hidden', 'false');
         }
         if (paneDetail) {
-          paneDetail.classList.remove('is-inactive-pane');
           paneDetail.setAttribute('aria-hidden', 'false');
         }
         // 橫向軸鎖定第 1 幀即預渲染右抽屜目標地點，並將詳情視覺頂端對齊目前視口頂部（不閃現舊頁或底部捲動位置）
         if (expandedPane === 'list') {
           savedScrollTop.detail = 0;
-          const scrollBody = document.getElementById('mobileSheetScrollBody');
-          detailSwipeScrollPinY = scrollBody && scrollBody.scrollTop > 0 ? scrollBody.scrollTop : 0;
+          detailSwipeScrollPinY = savedScrollTop.list > 0 ? savedScrollTop.list : 0;
           callHook('onBeforeSwipeToDetail');
         } else {
           detailSwipeScrollPinY = 0;
@@ -1898,9 +1948,6 @@ export function createBottomSheetController(deps) {
       setMotionBusy('sheet-drag', true);
       if (n.sheet) {
         n.sheet.classList.add('is-dragging');
-        if (n.surface) {
-          n.surface.classList.remove('is-full-settled');
-        }
       }
     };
 
@@ -2013,8 +2060,8 @@ export function createBottomSheetController(deps) {
             floatHorizVel.reset(curX, now);
             const pList = document.getElementById('mobilePaneList');
             const pDetail = document.getElementById('mobilePaneDetail');
-            if (pList) pList.classList.remove('is-inactive-pane');
-            if (pDetail) pDetail.classList.remove('is-inactive-pane');
+            if (pList) pList.setAttribute('aria-hidden', 'false');
+            if (pDetail) pDetail.setAttribute('aria-hidden', 'false');
             if (expandedPane === 'list') {
               savedScrollTop.detail = 0;
               detailSwipeScrollPinY = n.scrollBody && n.scrollBody.scrollTop > 0 ? n.scrollBody.scrollTop : 0;
@@ -2257,11 +2304,7 @@ export function createBottomSheetController(deps) {
     lastKbInsetPx = next;
     const n = getNodes();
     if (!n.scrollBody) return;
-    if (next > 0) {
-      n.scrollBody.style.setProperty('--kb-inset-bottom', `${next}px`);
-    } else {
-      n.scrollBody.style.removeProperty('--kb-inset-bottom');
-    }
+    applyMobileScrollBottomPadding(n.scrollBody);
   }
 
   function syncKeyboardAvoidance(targetInput) {
@@ -2360,12 +2403,13 @@ export function createBottomSheetController(deps) {
     }
     lastResizeW = curW;
     lastResizeH = curH;
+    cachedDetailFocusTop = 0;
     syncDetailPortal();
     if (!isMobileViewport()) {
       clearDesktopInlineStyles();
       return;
     }
-    refreshMetrics();
+    refreshMetrics(true);
     snapToDetent(detent, 0, { immediate: true, recenterMap: false });
     if (hasFocusedInput) {
       setActionsTucked(true);
@@ -2416,6 +2460,26 @@ export function createBottomSheetController(deps) {
     }
     measureSegmentedTravelPx();
 
+    const paneListEl = document.getElementById('mobilePaneList');
+    const paneDetailEl = document.getElementById('mobilePaneDetail');
+    if (paneListEl && paneListEl.offsetHeight > 0) {
+      paneHeights.list = Math.ceil(paneListEl.offsetHeight);
+    }
+    if (paneDetailEl && paneDetailEl.offsetHeight > 0) {
+      paneHeights.detail = Math.ceil(paneDetailEl.offsetHeight);
+    }
+    syncTrackHeightForPane(expandedPane);
+
+    const focusEl = getDetailFocusAnchor();
+    if (n.scrollBody && focusEl) {
+      const bodyRect = n.scrollBody.getBoundingClientRect();
+      const focusRect = focusEl.getBoundingClientRect();
+      if (bodyRect.height > 0 && focusRect.height > 0) {
+        const baseTop = detent === 'peek' ? 0 : (savedScrollTop[expandedPane] || 0);
+        cachedDetailFocusTop = Math.max(0, Math.round(baseTop + (focusRect.top - bodyRect.top) - 14));
+      }
+    }
+
     const shouldWarmLayers = !coldLayersWarmed || (forceLayerWarm && !coldDataLayersWarmed);
     if (shouldWarmLayers && detent === 'peek' && !spring.isActive() && !n.sheet?.classList.contains('is-dragging')) {
       coldLayersWarmed = true;
@@ -2430,11 +2494,10 @@ export function createBottomSheetController(deps) {
         requestAnimationFrame(() => {
           if (detent === 'peek' && !spring.isActive() && !n.sheet?.classList.contains('is-dragging')) {
             if (n.shellBg) {
-              n.shellBg.style.visibility = 'hidden';
               n.shellBg.style.opacity = '0';
             }
             if (n.fullVeil) n.fullVeil.style.opacity = '0';
-            if (n.scrollBody) n.scrollBody.style.opacity = '0';
+            if (n.scrollBody) n.scrollBody.style.opacity = '0.001';
           }
         });
       });
@@ -2455,6 +2518,7 @@ export function createBottomSheetController(deps) {
     bindVerticalDrag(n.scrollBody, n.scrollBody);
     if (n.scrollBody) {
       n.scrollBody.addEventListener('scroll', () => {
+        if (performance.now() < programmaticScrollUntil) return;
         if (scrollSyncRafId) return;
         scrollSyncRafId = requestAnimationFrame(() => {
           scrollSyncRafId = 0;
@@ -2473,21 +2537,36 @@ export function createBottomSheetController(deps) {
       const paneDetail = document.getElementById('mobilePaneDetail');
       if (paneList) {
         const listInactive = expandedPane !== 'list';
-        paneList.classList.toggle('is-inactive-pane', listInactive);
         paneList.setAttribute('aria-hidden', String(listInactive));
       }
       if (paneDetail) {
         const detailInactive = expandedPane !== 'detail';
-        paneDetail.classList.toggle('is-inactive-pane', detailInactive);
         paneDetail.setAttribute('aria-hidden', String(detailInactive));
       }
-      refreshMetrics();
+      if (typeof ResizeObserver === 'function' && !paneHeightRo && paneList && paneDetail) {
+        paneHeightRo = new ResizeObserver((entries) => {
+          if (!isMobileViewport()) return;
+          for (let i = 0; i < entries.length; i++) {
+            const entry = entries[i];
+            const h = Math.ceil(entry.contentRect.height);
+            if (!(h > 0)) continue;
+            if (entry.target === paneList) paneHeights.list = h;
+            else if (entry.target === paneDetail) paneHeights.detail = h;
+          }
+          if (!paneSpring.isActive() && !spring.isActive()) {
+            syncTrackHeightForPane(expandedPane);
+          }
+        });
+        paneHeightRo.observe(paneList);
+        paneHeightRo.observe(paneDetail);
+      }
+      refreshMetrics(false);
       snapToDetent('peek', 0, { immediate: true, recenterMap: false });
 
       if (typeof requestIdleCallback === 'function') {
-        requestIdleCallback(warmColdGeometry, { timeout: 320 });
+        requestIdleCallback(warmColdGeometry, { timeout: 140 });
       } else {
-        setTimeout(warmColdGeometry, 120);
+        setTimeout(warmColdGeometry, 48);
       }
     }
   }

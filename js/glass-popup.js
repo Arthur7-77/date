@@ -1757,7 +1757,9 @@ export function closeHeaderGlassPopup(menuEl, opts = {}) {
     return;
   }
 
-  measurePopupPair(st);
+  if (!(st.menuW > 0 && st.menuH > 0)) {
+    measurePopupPair(st);
+  }
   if (!st.active && st.rec.length <= 1) {
     st.rec = buildSyntheticGooeyTape(st.maxIndex, true);
     st.recT = st.rec[st.rec.length - 1].t;

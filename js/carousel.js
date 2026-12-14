@@ -102,10 +102,16 @@ export function createVirtualRingCarousel(options) {
     onCruiseChange(flag);
   }
 
+  function computeFormulaSlotWidth() {
+    const cardW = Math.min(244, Math.max(204, Math.round((window.innerWidth || 390) * 0.60)));
+    return Math.round(cardW * 0.80);
+  }
+
   function refreshMetrics(force = false) {
-    if (!stageEl) return;
-    if (!force && hasMeasuredRealWidth && cachedSlotWidth > 60) return;
-    const measuredW = slotNodes[0]?.el?.offsetWidth || 0;
+    if (!stageEl) return false;
+    const prevW = cachedSlotWidth;
+    if (!force && hasMeasuredRealWidth && cachedSlotWidth > 60) return false;
+    const measuredW = (force || cachedSlotWidth <= 60) ? (slotNodes[0]?.el?.offsetWidth || 0) : 0;
     if (measuredW > 60) {
       hasMeasuredRealWidth = true;
     }
@@ -113,6 +119,7 @@ export function createVirtualRingCarousel(options) {
       ? measuredW
       : Math.min(244, Math.max(204, Math.round((window.innerWidth || 390) * 0.60)));
     cachedSlotWidth = Math.round(cardW * 0.80);
+    return cachedSlotWidth !== prevW;
   }
 
   function ensureSlotPool() {
@@ -145,7 +152,9 @@ export function createVirtualRingCarousel(options) {
         numSpan,
         nameSpan,
         slotOffset,
+        lastSlotOffset: slotOffset,
         lastSpotKey: '',
+        lastBadgeKind: '',
         lastActive: null,
         lastZIndex: '',
         lastVis: '',
@@ -172,8 +181,16 @@ export function createVirtualRingCarousel(options) {
     const baseInt = Math.round(virtualIndex);
     const frac = virtualIndex - baseInt;
 
-    slotNodes.forEach((slot) => {
-      const off = slot.slotOffset;
+    const poolLen = slotNodes.length;
+    for (let s = 0; s < SLOT_OFFSETS.length; s++) {
+      const off = SLOT_OFFSETS[s];
+      const virtualSlot = baseInt + off;
+      const slot = slotNodes[mod(virtualSlot, poolLen)];
+      slot.slotOffset = off;
+      if (slot.lastSlotOffset !== off) {
+        slot.lastSlotOffset = off;
+        slot.el.dataset.slotOffset = String(off);
+      }
       if (count === 1 && off !== 0) {
         if (slot.lastVis !== 'hidden') {
           slot.lastVis = 'hidden';
@@ -187,10 +204,10 @@ export function createVirtualRingCarousel(options) {
           slot.lastAriaHidden = 'true';
           slot.el.setAttribute('aria-hidden', 'true');
         }
-        return;
+        continue;
       }
 
-      const itemIdx = mod(baseInt + off, count);
+      const itemIdx = mod(virtualSlot, count);
       const item = items[itemIdx];
       const d = off - frac;
       const absD = Math.abs(d);
@@ -209,16 +226,20 @@ export function createVirtualRingCarousel(options) {
           slot.lastAriaHidden = 'true';
           slot.el.setAttribute('aria-hidden', 'true');
         }
-        return;
+        continue;
       }
 
       const spotKey = `${item.id}|${item.badge}|${item.name}|${item.isIncluded ? 1 : 0}`;
       if (slot.lastSpotKey !== spotKey) {
         slot.lastSpotKey = spotKey;
-        slot.numSpan.textContent = item.badge;
-        slot.numSpan.setAttribute('data-badge-kind', item.isIncluded ? 'included' : 'candidate');
-        slot.el.setAttribute('data-badge-kind', item.isIncluded ? 'included' : 'candidate');
-        slot.nameSpan.textContent = item.name;
+        const nextBadgeKind = item.isIncluded ? 'included' : 'candidate';
+        if (slot.numSpan.textContent !== item.badge) slot.numSpan.textContent = item.badge;
+        if (slot.lastBadgeKind !== nextBadgeKind) {
+          slot.lastBadgeKind = nextBadgeKind;
+          slot.numSpan.setAttribute('data-badge-kind', nextBadgeKind);
+          slot.el.setAttribute('data-badge-kind', nextBadgeKind);
+        }
+        if (slot.nameSpan.textContent !== item.name) slot.nameSpan.textContent = item.name;
         slot.el.title = `${item.badge} ${item.name}`;
         slot.el.setAttribute('data-spot-id', item.id);
         slot.el.setAttribute('data-spot-index', String(itemIdx));
@@ -277,7 +298,7 @@ export function createVirtualRingCarousel(options) {
       }
       slot.el.style.transform = `translate3d(calc(-50% + ${xPx.toFixed(2)}px), -50%, 0) scale(${scale.toFixed(4)})`;
       slot.el.style.opacity = opacity.toFixed(3);
-    });
+    }
   }
 
   let lastCommittedSpotId = null;
@@ -569,7 +590,7 @@ export function createVirtualRingCarousel(options) {
       !animate &&
       !pendingCommitSpotId &&
       !spring.isActive() &&
-      hasMeasuredRealWidth &&
+      cachedSlotWidth > 60 &&
       slotNodes.length === SLOT_OFFSETS.length &&
       lastSyncKey === nextSyncKey
     ) {
@@ -577,7 +598,9 @@ export function createVirtualRingCarousel(options) {
     }
     lastSyncKey = nextSyncKey;
     if ((orderedSpots || []).length > 0) ensureSlotPool();
-    refreshMetrics(false);
+    if (cachedSlotWidth <= 60) {
+      cachedSlotWidth = computeFormulaSlotWidth();
+    }
 
     let incCounter = 0;
     const nextItems = (orderedSpots || []).map((s) => ({

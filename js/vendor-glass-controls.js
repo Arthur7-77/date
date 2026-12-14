@@ -751,6 +751,11 @@ async function createRuntime() {
   }
 
   function aimLight(v, spec) {
+    if (!spec.cursorLight || pointer.mix === 0) {
+      const same = v.u.lightMix === 0;
+      v.u.lightMix = 0;
+      return !same;
+    }
     const rect = v.canvas.getBoundingClientRect();
     const dx = pointer.x - (rect.left + v.lensX * spec.unit);
     const dy = pointer.y - (rect.top + v.lensY * spec.unit);
@@ -867,7 +872,7 @@ async function createRuntime() {
     u.shift[1] = 0;
     setVec3(u.frostCenter, lens.frostCenter ?? tokens.frostCenter);
     setVec3(u.frostEdge, lens.frostEdge ?? tokens.frostEdge);
-    if (refresh || !v.surface) {
+    if (!v.surface) {
       v.surface = getComputedStyle(v.canvas).getPropertyValue('--glass-surface').trim() || tokens.surface;
     }
     setVec3(u.surface, v.surface.startsWith('#') ? v.surface : tokens.surface);
@@ -950,7 +955,8 @@ async function createRuntime() {
       resizeLayers(view, spec());
       wake();
       return {
-        invalidate: () => {
+        invalidate: (themeChanged = false) => {
+          if (themeChanged) view.surface = '';
           view.dirty = true;
           wake();
         },

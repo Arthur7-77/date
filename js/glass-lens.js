@@ -370,16 +370,18 @@ export function attachGlassTabsLens(containerEl, thumbEl, options = {}) {
     cachedRootBox = a;
     cachedTrackOffsetW = root.offsetWidth;
     cachedTrackOffsetH = root.offsetHeight;
+    const sx = cachedTrackOffsetW > 2 && a.width > 0 ? a.width / cachedTrackOffsetW : 1;
+    const sy = cachedTrackOffsetH > 2 && a.height > 0 ? a.height / cachedTrackOffsetH : 1;
     baseLeft = getBaseLeft();
     cachedOptionBoxes = getOptionButtons().map((el) => {
       const b = el.getBoundingClientRect();
       return {
         el,
-        leftInRoot: b.left - a.left,
-        x: b.left - a.left + b.width / 2,
-        y: b.top - a.top + b.height / 2,
-        w: b.width,
-        h: b.height
+        leftInRoot: (b.left - a.left) / sx,
+        x: (b.left - a.left + b.width / 2) / sx,
+        y: (b.top - a.top + b.height / 2) / sy,
+        w: b.width / sx,
+        h: b.height / sy
       };
     });
     return cachedOptionBoxes;
@@ -390,8 +392,9 @@ export function attachGlassTabsLens(containerEl, thumbEl, options = {}) {
   const computeOptionsPaintKey = () => {
     const theme = document.documentElement.getAttribute('data-theme') || '';
     const mem = document.body.classList.contains('is-memory-mode') ? '1' : '0';
-    const btns = getOptionButtons();
-    const labels = btns.map((b) => b.textContent.trim()).join('|');
+    const labels = (cachedOptionBoxes && cachedOptionBoxes.length)
+      ? cachedOptionBoxes.map((o) => o.el.textContent.trim()).join('|')
+      : getOptionButtons().map((b) => b.textContent.trim()).join('|');
     const w = cachedTrackOffsetW || root.offsetWidth;
     const h = cachedTrackOffsetH || root.offsetHeight;
     return `${theme}|${mem}|${selectedColor}|${w}x${h}|${labels}`;
@@ -433,9 +436,11 @@ export function attachGlassTabsLens(containerEl, thumbEl, options = {}) {
     delete root.dataset.glassTraveling;
     delete root.dataset.glassApart;
     view.dirty = true;
-    const activeBtn = getOptionButtons().find(isBtnSelected);
-    if (activeBtn) {
-      selectedColor = getComputedStyle(activeBtn).color;
+    if (!cachedStyleKey) {
+      const activeBtn = getOptionButtons().find(isBtnSelected);
+      if (activeBtn) {
+        selectedColor = getComputedStyle(activeBtn).color;
+      }
     }
   };
 
@@ -730,6 +735,10 @@ export function attachGlassTabsLens(containerEl, thumbEl, options = {}) {
     const a = root.getBoundingClientRect();
     const b = el.getBoundingClientRect();
     if (a.width < 2 || a.height < 2 || b.width < 2 || b.height < 2) return null;
+    const rw = root.offsetWidth;
+    const rh = root.offsetHeight;
+    const sx = rw > 2 ? a.width / rw : 1;
+    const sy = rh > 2 ? a.height / rh : 1;
 
     const theme = document.documentElement.getAttribute('data-theme') || '';
     const mem = document.body.classList.contains('is-memory-mode') ? '1' : '0';
@@ -758,14 +767,15 @@ export function attachGlassTabsLens(containerEl, thumbEl, options = {}) {
       cachedStyleKey = nextStyleKey;
     }
 
-    const w = b.width;
-    const h = lensGlassEl?.offsetHeight || thumbEl.offsetHeight || b.height;
+    const w = b.width / sx;
+    const bh = b.height / sy;
+    const h = lensGlassEl?.offsetHeight || thumbEl.offsetHeight || bh;
     let r = forcePill ? null : cornerOf(lensGlassEl || thumbEl, w, h);
     if (!forcePill && r >= Math.min(w, h) / 2 - 0.5) r = null;
 
     return {
-      x: b.left - a.left + w / 2,
-      y: b.top - a.top + b.height / 2,
+      x: (b.left - a.left) / sx + w / 2,
+      y: (b.top - a.top) / sy + bh / 2,
       w,
       h,
       r
@@ -773,22 +783,34 @@ export function attachGlassTabsLens(containerEl, thumbEl, options = {}) {
   };
 
   const syncToButton = (activeBtn, opts = {}) => {
-    const btn = activeBtn || getOptionButtons().find(isBtnSelected);
-    if (!btn) return;
-    if (root.id === 'roleNavTrack' && !thumbEl.classList.contains('is-visible')) return;
-
-    const btnLeft = btn.offsetLeft;
-    const btnW = btn.offsetWidth;
-    if (!(btnW > 0)) return;
-
     const immediate = Boolean(opts.immediate);
     const old = target;
-    const next = measure(btn);
-    if (!next) return;
-    if (!cachedOptionBoxes || cachedTrackOffsetW !== root.offsetWidth) {
-      refreshCachedGeometry();
+    let btn = activeBtn;
+    let next = null;
+
+    if (btn && cachedOptionBoxes && cachedOptionBoxes.length >= 2 && target && cachedStyleKey) {
+      const hit = cachedOptionBoxes.find((o) => o.el === btn);
+      if (hit) {
+        next = { x: hit.x, y: hit.y, w: hit.w, h: hit.h, r: target.r };
+        placeThumb(hit.leftInRoot, hit.w);
+      }
     }
-    placeThumb(btnLeft, btnW);
+
+    if (!next) {
+      if (!btn) btn = getOptionButtons().find(isBtnSelected);
+      if (!btn) return;
+      if (root.id === 'roleNavTrack' && !thumbEl.classList.contains('is-visible')) return;
+      const btnLeft = btn.offsetLeft;
+      const btnW = btn.offsetWidth;
+      if (!(btnW > 0)) return;
+      next = measure(btn);
+      if (!next) return;
+      if (!cachedOptionBoxes || cachedTrackOffsetW !== root.offsetWidth) {
+        refreshCachedGeometry();
+      }
+      placeThumb(btnLeft, btnW);
+    }
+
     if (!lastOptionsPaintKey || computeOptionsPaintKey() !== lastOptionsPaintKey) {
       optionsPaintDirty = true;
     }
@@ -814,7 +836,7 @@ export function attachGlassTabsLens(containerEl, thumbEl, options = {}) {
       return;
     }
 
-    const canAnimate = !immediate && !byKey && Boolean(old) && (view.visible || isLayoutVisible()) && !isReducedOrSolid();
+    const canAnimate = !immediate && !byKey && Boolean(old) && (view.visible || (cachedTrackOffsetW > 2 && root.isConnected) || isLayoutVisible()) && !isReducedOrSolid();
     if (!canAnimate) {
       target = next;
       if (active && !pressed) stop();
@@ -859,10 +881,10 @@ export function attachGlassTabsLens(containerEl, thumbEl, options = {}) {
     if (!isActive) {
       pressed = false;
       externalGoal = null;
-      const btns = getOptionButtons();
-      const sel = btns.find(isBtnSelected) || (p >= 0.5 ? btns[btns.length - 1] : btns[0]);
-      const next = measure(sel);
-      if (next) target = next;
+      const hit = boxes.find((o) => isBtnSelected(o.el)) || (p >= 0.5 ? boxes[boxes.length - 1] : boxes[0]);
+      if (hit) {
+        target = { x: hit.x, y: hit.y, w: hit.w, h: hit.h, r: target ? target.r : null };
+      }
       if (active) engine.wake();
       return;
     }
@@ -1070,7 +1092,7 @@ export function attachGlassTabsLens(containerEl, thumbEl, options = {}) {
 
   const ro = typeof ResizeObserver === 'function'
     ? new ResizeObserver(() => {
-      if (lastOptionsPaintKey && cachedTrackOffsetW === root.offsetWidth && cachedTrackOffsetH === root.offsetHeight) {
+      if (cachedTrackOffsetW === root.offsetWidth && cachedTrackOffsetH === root.offsetHeight) {
         return;
       }
       optionsPaintDirty = true;
@@ -1104,7 +1126,7 @@ export function attachGlassTabsLens(containerEl, thumbEl, options = {}) {
       if (!target) return;
       place(target);
       refreshCachedGeometry();
-      if (!lastOptionsPaintKey && optBackCtx && optFrontCtx) {
+      if ((optionsPaintDirty || !lastOptionsPaintKey) && optBackCtx && optFrontCtx) {
         const padX = 16;
         const tall = Math.max(target.h, mh.x);
         const padTop = Math.round(tall * 0.3 + 6);
@@ -1116,6 +1138,15 @@ export function attachGlassTabsLens(containerEl, thumbEl, options = {}) {
         const dpr = Math.min(window.devicePixelRatio || 1, 2);
         const fw = Math.max(2, Math.round(lensBoxW * dpr));
         const fh = Math.max(2, Math.round(lensBoxH * dpr));
+        canvas.style.left = `${-padX}px`;
+        canvas.style.top = `${-padTop}px`;
+        canvas.style.width = `${lensBoxW}px`;
+        canvas.style.height = `${lensBoxH}px`;
+        if (canvas.width !== fw || canvas.height !== fh) {
+          canvas.width = fw;
+          canvas.height = fh;
+        }
+        ctx.clearRect(0, 0, fw, fh);
         if (optBackCanvas.width !== fw || optBackCanvas.height !== fh) {
           optBackCanvas.width = fw;
           optBackCanvas.height = fh;

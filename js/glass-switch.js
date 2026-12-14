@@ -175,6 +175,7 @@ export function attachGlassSwitch(buttonEl, options = {}) {
 
   function syncFromDom() {
     const nextDomOn = readChecked();
+    if (nextDomOn === domOn && optimisticOn === null) return;
     domOn = nextDomOn;
     clearOptimistic();
     viewHandle?.invalidate();
@@ -316,7 +317,7 @@ export function attachGlassSwitch(buttonEl, options = {}) {
   return {
     sync: syncFromDom,
     refreshTheme() {
-      viewHandle?.invalidate();
+      viewHandle?.invalidate(true);
     },
     setSolidMode(isSolid) {
       solidMode = Boolean(isSolid);

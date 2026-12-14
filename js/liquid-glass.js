@@ -21,6 +21,7 @@ import {
   triggerHaptic
 } from './physics.js';
 import { attachGlassTabsLens } from './glass-lens.js';
+import { getGlassEngine } from './vendor-glass-engine.js';
 import { attachGlassSwitch } from './glass-switch.js';
 import {
   openDetailGlassPopup,
@@ -697,10 +698,24 @@ function isElementVisibleForGlass(el) {
   return true;
 }
 
-function updateSingleShell(entry) {
-  const { el, presetName, filterEl, uid } = entry;
+function readShellMeasure(entry) {
+  const { el } = entry;
   const solidDisabled = Boolean(solidMediaQuery?.matches);
   if (!supportsBackdropUrl || solidDisabled || !isElementVisibleForGlass(el)) {
+    return { visible: false };
+  }
+  const w = Math.round(el.offsetWidth);
+  const h = Math.round(el.offsetHeight);
+  if (w < 16 || h < 16) return { visible: null };
+  const cs = getComputedStyle(el);
+  if (cs.display === 'none' || cs.visibility === 'hidden') return { visible: null };
+  const r = parseFloat(cs.borderTopLeftRadius) || 18;
+  return { visible: true, w, h, r };
+}
+
+function applyShellMeasure(entry, m) {
+  const { el, presetName, filterEl, uid } = entry;
+  if (m.visible === false) {
     if (el.classList.contains('is-refracting')) {
       el.classList.remove('is-refracting');
       el.style.removeProperty('backdrop-filter');
@@ -708,16 +723,9 @@ function updateSingleShell(entry) {
     }
     return;
   }
+  if (m.visible !== true) return;
 
-  // 以未受 CSS scale 動畫影響之排版寬高量測（徹底避免展開中途被讀成 86% 裁切框）
-  const w = Math.round(el.offsetWidth);
-  const h = Math.round(el.offsetHeight);
-  if (w < 16 || h < 16) return;
-
-  const cs = getComputedStyle(el);
-  if (cs.display === 'none' || cs.visibility === 'hidden') return;
-  const r = parseFloat(cs.borderTopLeftRadius) || 18;
-
+  const { w, h, r } = m;
   const qr = Math.round(r);
   // 若尺寸未變且已掛載則跳過重建（避免拖曳／重繪震盪）；若由預熱層交棒且尚未掛 is-refracting，直接重用同一 filterId
   if (entry.lastW === w && entry.lastH === h && entry.lastR === qr) {
@@ -769,6 +777,10 @@ function updateSingleShell(entry) {
   el.classList.add('is-refracting');
 }
 
+function updateSingleShell(entry) {
+  applyShellMeasure(entry, readShellMeasure(entry));
+}
+
 export function registerOuterShell(el, presetName = 'header') {
   if (!el || registeredShells.has(el)) return;
   const host = ensureSvgDefsHost();
@@ -815,12 +827,18 @@ export function registerOuterShell(el, presetName = 'header') {
   }
 
   registeredShells.set(el, entry);
-  updateSingleShell(entry);
 }
 
 export function refreshShellGlass(target) {
   if (!target) {
-    registeredShells.forEach((entry) => updateSingleShell(entry));
+    // 批次讀取全部外殼幾何，再統一套用 SVG／backdrop-filter 寫入（零讀寫交錯）
+    const snapshot = [];
+    registeredShells.forEach((entry) => {
+      snapshot.push([entry, readShellMeasure(entry)]);
+    });
+    for (let i = 0; i < snapshot.length; i++) {
+      applyShellMeasure(snapshot[i][0], snapshot[i][1]);
+    }
     return;
   }
   const el = typeof target === 'string' ? document.querySelector(target) : target;
@@ -1196,12 +1214,20 @@ export function animateSegmentedTabTo(containerId, activeBtn, opts) {
   return true;
 }
 
-export function warmGlassTabsEngine() {
-  glassTabControllers.forEach((ctrl) => {
-    if (ctrl && typeof ctrl.warmUp === 'function') {
-      ctrl.warmUp();
-    }
-  });
+export function warmGlassTabsEngine(options) {
+  const phase = options && options.phase ? options.phase : 'all';
+  if (phase === 'all' || phase === 'gpu') {
+    try {
+      getGlassEngine()?.warmUpGpu?.();
+    } catch (_) {}
+  }
+  if (phase === 'all' || phase === 'tabs') {
+    glassTabControllers.forEach((ctrl) => {
+      if (ctrl && typeof ctrl.warmUp === 'function') {
+        ctrl.warmUp();
+      }
+    });
+  }
 }
 
 // ------------------------------------------------------------

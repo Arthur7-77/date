@@ -2222,7 +2222,7 @@ function createEngine()                     {
     const g = m.scale && m.scale > 0 ? m.scale : 1
     const radius = Math.max(0, Math.min(m.radius, m.hx - 0.5, m.hy - 0.5))
     const band = m.refraction ? (m.band ?? 0) * m.unit : 0
-    return {
+  return {
       v,
       m,
       host,
@@ -2419,6 +2419,10 @@ function createEngine()                     {
       v.ctx.clearRect(0, 0, v.canvas.width, v.canvas.height)
       on.sent.length = 0
       return
+    }
+    if (LIGHT.on && m.pointerLight !== false && !(m.lightOf && m.lightOf !== v) && !lights.has(v)) {
+      const host = hostOf(v)
+      lights.set(v, { glow: { x: 0, v: 0 }, x: 0, y: 0, press: false, key: false, free: !!host && getComputedStyle(host).pointerEvents === 'none', sx: 0, sy: 0, hx: 0, hy: 0, bodyX: 0, blob: null, onBlob: false })
     }
     // The canvas's box is written only when it changes.
     const box = `${m.left}|${m.top}|${m.width}|${m.height}`
@@ -3150,6 +3154,7 @@ function createEngine()                     {
     engine = undefined
   })
 
+  let gpuWarmed = false
   return {
     add: (v) => {
       views.add(v)
@@ -3200,6 +3205,33 @@ function createEngine()                     {
       if (dead) startCoast()
       else wake()
       return () => void drivers.delete(step)
+    },
+    warmUpGpu: () => {
+      if (gpuWarmed || dead) return
+      gpuWarmed = true
+      try {
+        if (glCanvas.width < 512 || glCanvas.height < 256) {
+          glCanvas.width = Math.max(glCanvas.width, 512)
+          glCanvas.height = Math.max(glCanvas.height, 256)
+        }
+        gl.viewport(0, 0, 4, 4)
+        gl.activeTexture(gl.TEXTURE0)
+        gl.bindTexture(gl.TEXTURE_2D, blank.back)
+        gl.activeTexture(gl.TEXTURE1)
+        gl.bindTexture(gl.TEXTURE_2D, blank.front)
+        gl.activeTexture(gl.TEXTURE2)
+        gl.bindTexture(gl.TEXTURE_2D, blank.back)
+        gl.activeTexture(gl.TEXTURE3)
+        gl.bindTexture(gl.TEXTURE_2D, blank.front)
+        gl.drawArrays(gl.TRIANGLES, 0, 3)
+        if (strip.ctx) {
+          if (strip.canvas.width < 4 || strip.canvas.height < 4) {
+            strip.canvas.width = 4
+            strip.canvas.height = 4
+          }
+          strip.ctx.drawImage(glCanvas, 0, 0, 4, 4, 0, 0, 4, 4)
+        }
+      } catch {}
     },
     resolveColor,
   }
