@@ -1196,6 +1196,14 @@ export function animateSegmentedTabTo(containerId, activeBtn, opts) {
   return true;
 }
 
+export function warmGlassTabsEngine() {
+  glassTabControllers.forEach((ctrl) => {
+    if (ctrl && typeof ctrl.warmUp === 'function') {
+      ctrl.warmUp();
+    }
+  });
+}
+
 // ------------------------------------------------------------
 // 指尖由內點亮 ＋ 桌機指標邊緣高光跟隨（純 GPU opacity）
 // ------------------------------------------------------------

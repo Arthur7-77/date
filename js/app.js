@@ -50,6 +50,7 @@ import {
   refreshShellGlass,
   syncGlassTheme,
   animateSegmentedTabTo,
+  warmGlassTabsEngine,
   openGlassSelect,
   closeGlassSelect,
   openGlassMenu,
@@ -68,6 +69,7 @@ let isMapFrozenByFullSheet = false;
 let pendingMapRenderAfterUnfreeze = false;
 
 let unsubscribeMapFocusIdle = null;
+let unsubscribeUnfreezeMapIdle = null;
 
 function scheduleMapFocus(spot, immediate) {
   if (mapFocusDebounceTimer) {
@@ -174,12 +176,18 @@ function openSpotDetailFromList(spotId) {
   if (!state.spots.some(s => s.id === spotId)) return;
   if (state.selectedId !== spotId) previewWeeklyDrawerOpen = false;
   state.selectedId = spotId;
+  const isMobile = isMobileSheetViewport();
+  const alreadyOnDetail = isMobile ? getMobileExpandedPane() === 'detail' : true;
   // 零重建原地切換卡片選中態（0 次 FLIP 量測、0 次清單 innerHTML 重寫、0 次地圖標記重建）
   syncSpotListSelectionInPlace(spotId);
-  renderPreview({ smoothRail: true, animateContent: true, slideDirection: 1, skipMapRebuild: true });
+  renderPreview({
+    smoothRail: alreadyOnDetail,
+    animateContent: alreadyOnDetail,
+    slideDirection: 1,
+    skipMapRebuild: true
+  });
   syncMapPinFocusState(spotId);
-  if (isMobileSheetViewport()) {
-    const alreadyOnDetail = getMobileExpandedPane() === 'detail';
+  if (isMobile) {
     if (getMobileSheetDetent() !== 'half') {
       setMobileSheetDetent('half', {
         pane: 'detail',
@@ -197,7 +205,7 @@ function openSpotDetailFromList(spotId) {
     }
     updateMobileSheetSummary();
     const spot = state.spots.find(s => s.id === spotId);
-    if (spot) scheduleMapFocus(spot, true);
+    if (spot) scheduleMapFocus(spot, false);
   }
 }
 
@@ -8318,6 +8326,10 @@ function updateMobileSheetSummary() {
         }
       });
       pendingFlipReorder = null;
+      if (!hasPrewarmedWithSpots && Array.isArray(state.spots) && state.spots.length > 0 && !isMotionBusy()) {
+        hasPrewarmedWithSpots = true;
+        scheduleGpuLayerPrewarm();
+      }
     }
 
     function updateBackendStatusUI() {
@@ -14342,6 +14354,7 @@ function updateMobileSheetSummary() {
 
     let sheetDetentBeforePopover = null;
     const GLASS_SELECT_DROPDOWNS = new Set(['roleSwitcher', 'datePicker', 'dateHoursStatus']);
+    const dropdownCloseGlassTimers = new WeakMap();
 
     function closeAllCustomDropdowns(exceptKey) {
       Object.entries(CUSTOM_DROPDOWNS).forEach(([key, ids]) => {
@@ -14355,18 +14368,34 @@ function updateMobileSheetSummary() {
             delete menu.dataset.lgInstant;
             menu.classList.remove('is-open');
             if (wasOpen) {
-              closeGlassSelect(menu, { instant: lastInputWasKey });
+              closeGlassSelect(menu, {
+                instant: lastInputWasKey,
+                onClosed: () => refreshShellGlass(menu)
+              });
             } else {
               refreshShellGlass(menu);
             }
           }
         } else {
           if (menu) {
+            const pendingCloseTimer = dropdownCloseGlassTimers.get(menu);
+            if (pendingCloseTimer) {
+              clearTimeout(pendingCloseTimer);
+              dropdownCloseGlassTimers.delete(menu);
+            }
             if (lastInputWasKey) menu.dataset.lgInstant = '1';
             else delete menu.dataset.lgInstant;
             menu.classList.remove('is-open');
             menu.style.transform = '';
-            refreshShellGlass(menu);
+            if (wasOpen && !lastInputWasKey) {
+              const t = setTimeout(() => {
+                dropdownCloseGlassTimers.delete(menu);
+                if (!menu.classList.contains('is-open')) refreshShellGlass(menu);
+              }, 175);
+              dropdownCloseGlassTimers.set(menu, t);
+            } else {
+              refreshShellGlass(menu);
+            }
             if (lastInputWasKey) {
               requestAnimationFrame(() => delete menu.dataset.lgInstant);
             }
@@ -14415,6 +14444,11 @@ function updateMobileSheetSummary() {
       const originX = Math.round(Math.max(18, Math.min(menuW - 18, (btnRect.left + btnRect.width / 2) - menuLeft)));
       menu.style.top = `${Math.round((headerRect && headerRect.bottom > 0 ? headerRect.bottom : 72) + (GLASS_SELECT_DROPDOWNS.has(key) ? 12 : 8))}px`;
       btn.setAttribute('aria-expanded', 'true');
+      const pendingCloseTimer = dropdownCloseGlassTimers.get(menu);
+      if (pendingCloseTimer) {
+        clearTimeout(pendingCloseTimer);
+        dropdownCloseGlassTimers.delete(menu);
+      }
 
       if (GLASS_SELECT_DROPDOWNS.has(key)) {
         menu.style.transformOrigin = '50% 50%';
@@ -14424,7 +14458,7 @@ function updateMobileSheetSummary() {
           originEl: btn,
           swayEl: btn,
           mode: 'popover',
-          baseRadius: 26,
+          baseRadius: 28,
           items: collectGlassSelectItems(key, menu),
           instant: lastInputWasKey,
           onOpened: () => {
@@ -14446,11 +14480,11 @@ function updateMobileSheetSummary() {
           delete menu.dataset.lgInstant;
           menu.classList.add('is-open');
         }
+        refreshShellGlass(menu);
+        requestAnimationFrame(() => refreshShellGlass(menu));
       }
       triggerHaptic('light');
       syncHeaderDropdownElevation();
-      refreshShellGlass(menu);
-      requestAnimationFrame(() => refreshShellGlass(menu));
     }
 
     function toggleCustomDropdown(key) {
@@ -15403,6 +15437,90 @@ function updateMobileSheetSummary() {
       exiting: false,
       suppressBackdropClickUntil: 0
     };
+    const activeFlyingQuickImportCards = new Set();
+    let flyingQuickImportCardSeq = 0;
+
+    function clearFlyingQuickImportCards() {
+      Array.from(activeFlyingQuickImportCards).forEach((entry) => {
+        if (entry && entry.spring) entry.spring.stop();
+        if (entry && entry.el && entry.el.parentNode) entry.el.parentNode.removeChild(entry.el);
+      });
+      activeFlyingQuickImportCards.clear();
+    }
+
+    function launchFlyingQuickImportCard(panel, opts) {
+      if (!panel) return;
+      const deck = document.getElementById('qiCardDeck');
+      if (!deck) return;
+
+      const cardW = panel.offsetWidth || 360;
+      const cardH = panel.offsetHeight || 240;
+      const clone = panel.cloneNode(true);
+      clone.removeAttribute('id');
+      clone.querySelectorAll('[id]').forEach((node) => node.removeAttribute('id'));
+      clone.setAttribute('aria-hidden', 'true');
+      clone.setAttribute('inert', '');
+      clone.classList.remove('rb-modal-panel', 'rb-quick-import-panel', 'is-refracting', 'is-swiping');
+      clone.classList.add('rb-qi-flying-card');
+      clone.style.removeProperty('backdrop-filter');
+      clone.style.removeProperty('-webkit-backdrop-filter');
+      clone.style.width = `${cardW}px`;
+      clone.style.height = `${cardH}px`;
+
+      const isSwipeExit = opts && (opts.exitDirection === 'left' || opts.exitDirection === 'right');
+      const dir = opts && opts.exitDirection === 'right' ? 1 : -1;
+      const startTx = isSwipeExit ? (Number(opts.startTx) || 0) : 0;
+      const startRot = Math.max(-14, Math.min(14, startTx / 28));
+      const startTy = Math.min(26, Math.abs(startTx) * 0.05);
+      clone.style.transform = `translate3d(${startTx.toFixed(2)}px, ${startTy.toFixed(2)}px, 0) rotate(${startRot.toFixed(2)}deg)`;
+      clone.style.opacity = '1';
+      deck.appendChild(clone);
+
+      const targetTx = dir * Math.max(380, (window.innerWidth || 412) * 1.15);
+      const travel = Math.max(120, Math.abs(targetTx - startTx));
+      const rawVel = Number(opts && opts.velocityPxPerSec) || 0;
+      const launchVel = dir * Math.max(isSwipeExit ? 1250 : 1450, Math.abs(rawVel));
+      const { cueLeft, cueRight } = getQuickImportSwipeEls();
+      const cueEl = dir > 0 ? cueRight : cueLeft;
+      const cueStartOp = cueEl && cueEl.style.opacity !== '' ? (Number(cueEl.style.opacity) || 0) : 0;
+
+      const flySpring = createSpringDriver({
+        stiffness: 290,
+        damping: 26,
+        mass: 1,
+        settlePosEps: 8,
+        settleVelEps: 48,
+        motionToken: `quick-import-fly-${++flyingQuickImportCardSeq}`
+      });
+      const entry = { el: clone, spring: flySpring };
+      activeFlyingQuickImportCards.add(entry);
+
+      flySpring.start({
+        from: startTx,
+        to: targetTx,
+        velocity: launchVel,
+        onHighFreq(x) {
+          const p = Math.min(1, Math.abs(x - startTx) / travel);
+          const rot = Math.max(-14, Math.min(14, x / 28));
+          const ty = Math.min(26, Math.abs(x) * 0.05);
+          const op = Math.max(0, 1 - Math.max(0, p - 0.18) * 1.25);
+          clone.style.transform = `translate3d(${x.toFixed(2)}px, ${ty.toFixed(2)}px, 0) rotate(${rot.toFixed(2)}deg)`;
+          clone.style.opacity = op.toFixed(3);
+          if (cueEl && !quickImportSwipe.dragging) {
+            cueEl.style.opacity = Math.max(0, cueStartOp * (1 - p * 1.45)).toFixed(3);
+          }
+        },
+        onSettle() {
+          activeFlyingQuickImportCards.delete(entry);
+          if (clone.parentNode) clone.parentNode.removeChild(clone);
+          if (cueEl && !quickImportSwipe.dragging && quickImportSwipe.curTx === 0) {
+            cueEl.style.opacity = '0';
+            cueEl.style.transform = '';
+            cueEl.classList.remove('is-armed');
+          }
+        }
+      });
+    }
 
     function getQuickImportSwipeEls() {
       return {
@@ -15435,14 +15553,17 @@ function updateMobileSheetSummary() {
           const nextItem = rest[0];
           const nextTitleEl = document.getElementById('qiDeckNextTitle');
           const nextCatEl = document.getElementById('qiDeckNextCat');
-          if (nextTitleEl) nextTitleEl.textContent = smartShortSpotName(nextItem.name) || '新分享地點';
-          if (nextCatEl) {
-            const catHint = nextItem.categoryHint || nextItem.category || '';
-            const cat = QUICK_IMPORT_CATEGORIES.includes(nextItem.category)
-              ? nextItem.category
-              : mapInferredCategoryToQuickChip(nextItem.name, catHint);
-            nextCatEl.textContent = cat;
-          }
+          const nextPreviewTitleEl = document.getElementById('qiDeckNextPreviewTitle');
+          const nextPreviewCatEl = document.getElementById('qiDeckNextPreviewCat');
+          const shortNextName = smartShortSpotName(nextItem.name) || '新分享地點';
+          if (nextTitleEl) nextTitleEl.textContent = shortNextName;
+          if (nextPreviewTitleEl) nextPreviewTitleEl.textContent = shortNextName;
+          const catHint = nextItem.categoryHint || nextItem.category || '';
+          const cat = QUICK_IMPORT_CATEGORIES.includes(nextItem.category)
+            ? nextItem.category
+            : mapInferredCategoryToQuickChip(nextItem.name, catHint);
+          if (nextCatEl) nextCatEl.textContent = cat;
+          if (nextPreviewCatEl) nextPreviewCatEl.textContent = cat;
           back1.style.transform = '';
           back1.style.opacity = '';
           back1.classList.remove('hidden');
@@ -15465,16 +15586,19 @@ function updateMobileSheetSummary() {
       }
     }
 
-    function resetQuickImportSwipeVisuals() {
+    function resetQuickImportSwipeVisuals(options) {
+      const opts = options || {};
       const { modal, backdrop, panel, back1, back2, glowConfirm, glowCancel, cueLeft, cueRight } = getQuickImportSwipeEls();
       if (glowConfirm) glowConfirm.style.opacity = '0';
       if (glowCancel) glowCancel.style.opacity = '0';
-      [cueLeft, cueRight].forEach((cue) => {
-        if (!cue) return;
-        cue.style.opacity = '0';
-        cue.style.transform = '';
-        cue.classList.remove('is-armed');
-      });
+      if (!opts.preserveCues) {
+        [cueLeft, cueRight].forEach((cue) => {
+          if (!cue) return;
+          cue.style.opacity = '0';
+          cue.style.transform = '';
+          cue.classList.remove('is-armed');
+        });
+      }
       if (back1) {
         back1.style.transform = '';
         back1.style.opacity = '';
@@ -15485,7 +15609,7 @@ function updateMobileSheetSummary() {
       }
       if (panel) panel.classList.remove('is-swiping');
       if (modal) modal.classList.remove('is-swiping-qi');
-      if (backdrop) backdrop.style.opacity = '';
+      if (backdrop && !opts.preserveBackdrop) backdrop.style.opacity = '';
       quickImportSwipe.curTx = 0;
       quickImportSwipe.curRot = 0;
       quickImportSwipe.armedDir = 0;
@@ -15493,7 +15617,7 @@ function updateMobileSheetSummary() {
     }
 
     function applyQuickImportSwipeVisuals(tx) {
-      const { backdrop, panel, back1, back2, glowConfirm, glowCancel, cueLeft, cueRight } = getQuickImportSwipeEls();
+      const { backdrop, panel, glowConfirm, glowCancel, cueLeft, cueRight } = getQuickImportSwipeEls();
       if (!panel) return;
       const reduced = prefersReducedMotion();
       const rot = reduced ? 0 : Math.max(-8.5, Math.min(8.5, tx / 32));
@@ -15550,20 +15674,6 @@ function updateMobileSheetSummary() {
       const hasNext = hasNextDeckCard();
       if (hasNext) {
         if (backdrop) backdrop.style.opacity = '1';
-        if (back1 && !back1.classList.contains('hidden')) {
-          const b1Ty = reduced ? 28 : 28 * (1 - progress);
-          const b1Sc = reduced ? 0.945 : 0.945 + 0.055 * progress;
-          const b1Op = 0.94 + 0.06 * progress;
-          back1.style.transform = `translate3d(0, ${b1Ty.toFixed(2)}px, 0) scale(${b1Sc.toFixed(4)})`;
-          back1.style.opacity = b1Op.toFixed(3);
-        }
-        if (back2 && !back2.classList.contains('hidden')) {
-          const b2Ty = reduced ? 40 : 40 - 12 * progress;
-          const b2Sc = reduced ? 0.89 : 0.89 + 0.055 * progress;
-          const b2Op = 0.76 + 0.18 * progress;
-          back2.style.transform = `translate3d(0, ${b2Ty.toFixed(2)}px, 0) scale(${b2Sc.toFixed(4)})`;
-          back2.style.opacity = b2Op.toFixed(3);
-        }
       } else if (backdrop) {
         backdrop.style.opacity = tx === 0 ? '' : Math.max(0.68, 1 - progress * 0.28).toFixed(3);
       }
@@ -15964,7 +16074,9 @@ function updateMobileSheetSummary() {
       if (!rawMap || typeof rawMap !== 'object') {
         pendingQuickImportQueue = [];
         updateQuickImportQueueBadge();
-        renderQuickImportDeckPreview();
+        if (!quickImportSwipe.dragging && !quickImportSwipe.exiting) {
+          renderQuickImportDeckPreview();
+        }
         return;
       }
       const now = Date.now();
@@ -15998,7 +16110,9 @@ function updateMobileSheetSummary() {
 
       pendingQuickImportQueue = nextList;
       updateQuickImportQueueBadge();
-      renderQuickImportDeckPreview();
+      if (!quickImportSwipe.dragging && !quickImportSwipe.exiting) {
+        renderQuickImportDeckPreview();
+      }
       maybeOpenNextPendingQuickImport();
     }
 
@@ -16079,34 +16193,70 @@ function updateMobileSheetSummary() {
       if (!modal.classList.contains('is-open')) {
         openUnifiedModal(modal);
       }
-      renderQuickImportResolvedView(candidate, '');
+      renderQuickImportResolvedView(candidate, '', { immediateReveal: fromDeckAdvance });
       if (fromDeckAdvance) {
+        const { backdrop, back1, back2 } = getQuickImportSwipeEls();
         quickImportSpring.stop();
         quickImportSwipe.exiting = false;
-        resetQuickImportSwipeVisuals();
+        resetQuickImportSwipeVisuals({
+          preserveCues: activeFlyingQuickImportCards.size > 0,
+          preserveBackdrop: true
+        });
+        if (backdrop) backdrop.style.opacity = '1';
         modal.style.visibility = '';
         panel.classList.add('is-content-revealed');
         if (prefersReducedMotion()) {
           panel.style.transform = 'translate3d(0, 0, 0) scale(1)';
           panel.style.opacity = '1';
         } else {
-          panel.style.transform = 'translate3d(0, 6px, 0) scale(0.975)';
-          panel.style.opacity = '1';
+          panel.style.transform = 'translate3d(0, 28px, 0) scale(0.945)';
+          panel.style.opacity = '0.94';
+          if (back1 && !back1.classList.contains('hidden')) {
+            back1.style.transform = 'translate3d(0, 40px, 0) scale(0.89)';
+            back1.style.opacity = '0.76';
+          }
+          if (back2 && !back2.classList.contains('hidden')) {
+            back2.style.transform = 'translate3d(0, 48px, 0) scale(0.84)';
+            back2.style.opacity = '0';
+          }
           quickImportSpring.start({
-            stiffness: 420,
-            damping: 32,
+            stiffness: 340,
+            damping: 28,
             from: 0,
             to: 1,
-            velocity: 2.2,
+            velocity: 0.8,
             onHighFreq(p) {
-              const ty = 6 * (1 - p);
-              const sc = 0.975 + 0.025 * p;
+              const ty = 28 * (1 - p);
+              const sc = 0.945 + 0.055 * p;
+              const op = Math.min(1, 0.94 + 0.06 * p);
               panel.style.transform = `translate3d(0, ${ty.toFixed(2)}px, 0) scale(${sc.toFixed(4)})`;
-              panel.style.opacity = '1';
+              panel.style.opacity = op.toFixed(3);
+              if (back1 && !back1.classList.contains('hidden')) {
+                const b1Ty = 40 - 12 * p;
+                const b1Sc = 0.89 + 0.055 * p;
+                const b1Op = 0.76 + 0.18 * p;
+                back1.style.transform = `translate3d(0, ${b1Ty.toFixed(2)}px, 0) scale(${b1Sc.toFixed(4)})`;
+                back1.style.opacity = b1Op.toFixed(3);
+              }
+              if (back2 && !back2.classList.contains('hidden')) {
+                const b2Ty = 48 - 8 * p;
+                const b2Sc = 0.84 + 0.05 * p;
+                const b2Op = Math.min(0.76, 0.76 * p);
+                back2.style.transform = `translate3d(0, ${b2Ty.toFixed(2)}px, 0) scale(${b2Sc.toFixed(4)})`;
+                back2.style.opacity = b2Op.toFixed(3);
+              }
             },
             onSettle() {
               panel.style.transform = 'translate3d(0, 0, 0) scale(1)';
               panel.style.opacity = '1';
+              if (back1) {
+                back1.style.transform = '';
+                back1.style.opacity = '';
+              }
+              if (back2) {
+                back2.style.transform = '';
+                back2.style.opacity = '';
+              }
             }
           });
         }
@@ -16195,64 +16345,14 @@ function updateMobileSheetSummary() {
 
       if (nextDeckItem && modal && modal.classList.contains('is-open') && panel) {
         if (opts.immediate || prefersReducedMotion()) {
+          clearFlyingQuickImportCards();
           quickImportSpring.stop();
           resetQuickImportSwipeVisuals();
           openPendingQuickImportCard(nextDeckItem, { fromDeckAdvance: true });
           return;
         }
-        const isSwipeExit = opts.exitDirection === 'left' || opts.exitDirection === 'right';
-        const dir = opts.exitDirection === 'right' ? 1 : -1;
-        const startTx = isSwipeExit ? (Number(opts.startTx) || 0) : 0;
-        const targetTx = dir * Math.max(360, (window.innerWidth || 412) * 1.08);
-        const travel = Math.max(120, Math.abs(targetTx - startTx));
-        const rawVel = Number(opts.velocityPxPerSec) || 0;
-        const launchVel = dir * Math.max(isSwipeExit ? 1250 : 1450, Math.abs(rawVel));
-        const { cueLeft, cueRight, glowConfirm, glowCancel } = getQuickImportSwipeEls();
-        const cueStartOp = dir > 0
-          ? (cueRight && cueRight.style.opacity !== '' ? Number(cueRight.style.opacity) || 0 : 0)
-          : (cueLeft && cueLeft.style.opacity !== '' ? Number(cueLeft.style.opacity) || 0 : 0);
-
-        quickImportSpring.stop();
-        quickImportSpring.start({
-          stiffness: 340,
-          damping: 28,
-          from: startTx,
-          to: targetTx,
-          velocity: launchVel,
-          settlePosEps: 8,
-          settleVelEps: 48,
-          onHighFreq(x) {
-            const p = Math.min(1, Math.abs(x - startTx) / travel);
-            const rot = Math.max(-14, Math.min(14, x / 28));
-            const ty = Math.min(26, Math.abs(x) * 0.05);
-            const op = Math.max(0, 1 - p * 1.15);
-            panel.style.transform = `translate3d(${x.toFixed(2)}px, ${ty.toFixed(2)}px, 0) rotate(${rot.toFixed(2)}deg)`;
-            panel.style.opacity = op.toFixed(3);
-            const cueEl = dir > 0 ? cueRight : cueLeft;
-            if (cueEl) cueEl.style.opacity = Math.max(0, cueStartOp * (1 - p * 1.4)).toFixed(3);
-            const glowEl = dir > 0 ? glowConfirm : glowCancel;
-            if (glowEl) glowEl.style.opacity = Math.max(0, 1 - p * 1.35).toFixed(3);
-            if (backdrop) backdrop.style.opacity = '1';
-            if (back1 && !back1.classList.contains('hidden')) {
-              const b1Ty = 28 * (1 - p);
-              const b1Sc = 0.945 + 0.055 * p;
-              const b1Op = 0.94 + 0.06 * p;
-              back1.style.transform = `translate3d(0, ${b1Ty.toFixed(2)}px, 0) scale(${b1Sc.toFixed(4)})`;
-              back1.style.opacity = b1Op.toFixed(3);
-            }
-            if (back2 && !back2.classList.contains('hidden')) {
-              const b2Ty = 40 - 12 * p;
-              const b2Sc = 0.89 + 0.055 * p;
-              const b2Op = 0.76 + 0.18 * p;
-              back2.style.transform = `translate3d(0, ${b2Ty.toFixed(2)}px, 0) scale(${b2Sc.toFixed(4)})`;
-              back2.style.opacity = b2Op.toFixed(3);
-            }
-          },
-          onSettle() {
-            resetQuickImportSwipeVisuals();
-            openPendingQuickImportCard(nextDeckItem, { fromDeckAdvance: true });
-          }
-        });
+        launchFlyingQuickImportCard(panel, opts);
+        openPendingQuickImportCard(nextDeckItem, { fromDeckAdvance: true });
         return;
       }
 
@@ -16314,6 +16414,7 @@ function updateMobileSheetSummary() {
       }
 
       const finishClose = () => {
+        clearFlyingQuickImportCards();
         quickImportSwipe.exiting = false;
         resetQuickImportSwipeVisuals();
         renderQuickImportDeckPreview();
@@ -16376,8 +16477,11 @@ function updateMobileSheetSummary() {
             const glowEl = dir > 0 ? glowConfirm : glowCancel;
             if (glowEl) glowEl.style.opacity = Math.max(0, 1 - p * 1.35).toFixed(3);
             if (backdrop) backdrop.style.opacity = Math.max(0, backdropStartOp * (1 - p * 1.25)).toFixed(3);
+            if (back1 && !back1.classList.contains('hidden')) back1.style.opacity = Math.max(0, 0.94 * (1 - p * 1.4)).toFixed(3);
+            if (back2 && !back2.classList.contains('hidden')) back2.style.opacity = Math.max(0, 0.76 * (1 - p * 1.4)).toFixed(3);
           },
           onSettle() {
+            clearFlyingQuickImportCards();
             quickImportSwipe.exiting = false;
             resetQuickImportSwipeVisuals();
             renderQuickImportDeckPreview();
@@ -16410,6 +16514,7 @@ function updateMobileSheetSummary() {
             if (back2 && !back2.classList.contains('hidden')) back2.style.opacity = Math.max(0, 0.76 * (1 - p * 1.4)).toFixed(3);
           },
           onSettle() {
+            clearFlyingQuickImportCards();
             quickImportSwipe.exiting = false;
             resetQuickImportSwipeVisuals();
             renderQuickImportDeckPreview();
@@ -16427,7 +16532,8 @@ function updateMobileSheetSummary() {
       }
     }
 
-    function renderQuickImportResolvedView(candidate, errorMsg) {
+    function renderQuickImportResolvedView(candidate, errorMsg, options) {
+      const opts = options || {};
       const panel = document.getElementById('shareQuickImportPanel');
       const skel = document.getElementById('qiSkeletonView');
       const content = document.getElementById('qiContentView');
@@ -16498,11 +16604,15 @@ function updateMobileSheetSummary() {
 
       if (skel) skel.classList.add('hidden');
       content.classList.remove('hidden');
-      panel.classList.remove('is-content-revealed');
-      void content.offsetHeight;
-      requestAnimationFrame(() => {
+      if (opts.immediateReveal) {
         panel.classList.add('is-content-revealed');
-      });
+      } else {
+        panel.classList.remove('is-content-revealed');
+        void content.offsetHeight;
+        requestAnimationFrame(() => {
+          panel.classList.add('is-content-revealed');
+        });
+      }
     }
 
     function startShareQuickImport(intent, prelaunchedPromise) {
@@ -16800,20 +16910,30 @@ function updateMobileSheetSummary() {
         if (e.pointerType === 'mouse' && e.button !== 0) return;
         if (e.target && e.target.closest('#qiCategoryStrip, button, a, input, textarea, [data-qi-no-swipe]')) return;
 
-        const wasMidFlight = quickImportSwipe.snappingBack && quickImportSpring.isActive();
-        if (wasMidFlight) {
+        const wasSpringActive = quickImportSpring.isActive();
+        const wasSnappingBack = quickImportSwipe.snappingBack && wasSpringActive;
+        if (wasSpringActive) {
           quickImportSpring.stop();
           quickImportSwipe.snappingBack = false;
+          const { back1, back2 } = getQuickImportSwipeEls();
+          if (back1) {
+            back1.style.transform = '';
+            back1.style.opacity = '';
+          }
+          if (back2) {
+            back2.style.transform = '';
+            back2.style.opacity = '';
+          }
         }
 
         quickImportSwipe.pointerId = e.pointerId;
         quickImportSwipe.tracking = true;
         quickImportSwipe.dragging = false;
         quickImportSwipe.lockedAxis = null;
-        quickImportSwipe.wasMidFlight = wasMidFlight;
+        quickImportSwipe.wasMidFlight = wasSpringActive;
         quickImportSwipe.startX = e.clientX;
         quickImportSwipe.startY = e.clientY;
-        quickImportSwipe.baseTx = wasMidFlight ? quickImportSwipe.curTx : 0;
+        quickImportSwipe.baseTx = wasSnappingBack ? quickImportSwipe.curTx : 0;
         const cardW = panel.offsetWidth || 360;
         quickImportSwipe.cardWidth = cardW;
         quickImportSwipe.threshold = Math.max(88, Math.min(124, cardW * 0.30));
@@ -16988,17 +17108,31 @@ function updateMobileSheetSummary() {
       }
     }
 
+    let hasPrewarmedWithSpots = false;
+
     // 首屏載入後 120ms / requestIdleCallback 預熱 GPU 合成層與詳情軌道幾何，消除首次切頁與首次彈窗掉幀
     function scheduleGpuLayerPrewarm(options) {
       const opts = options || {};
       const doPrewarm = () => {
-        if (detailCarousel) detailCarousel.refreshMetrics();
+        const hasSpotData = Array.isArray(state.spots) && state.spots.length > 0;
+        if (hasSpotData && lastRenderedDetailSpotId !== state.selectedId) {
+          try {
+            renderPreview({ skipCarouselSync: true, animateContent: false, skipMapRebuild: true });
+          } catch (_) {}
+        }
+        if (detailCarousel) {
+          detailCarousel.refreshMetrics(true);
+          if (hasSpotData) {
+            detailCarousel.sync(getOrderedSpots(), state.selectedId, false);
+          }
+        }
         if (sheetController) {
           sheetController.refreshMetrics();
           if (typeof sheetController.warmColdGeometry === 'function') {
-            sheetController.warmColdGeometry();
+            sheetController.warmColdGeometry({ forceLayerWarm: hasSpotData });
           }
         }
+        try { warmGlassTabsEngine(); } catch (_) {}
         // 提前對抽屜外殼與前 5 張卡提示 GPU 合成層（已保留 opacity:1 滑離視窗底緣，冷啟動即可完成預光柵化）
         const surfaceEl = document.getElementById('mobileSheetSurface');
         const firstCards = Array.from(document.querySelectorAll('#spotList > [data-spot-id]')).slice(0, 5);
@@ -17064,6 +17198,30 @@ function updateMobileSheetSummary() {
         }
       });
 
+      const closeOpenPopoversIfAny = () => {
+        const hasOpenHeaderPopover = Boolean(document.querySelector('#headerPopoverPortal .rb-header-popover.is-open, #headerPopoverPortal .rb-header-popover[data-lg-select-state="opening"], #headerPopoverPortal .rb-header-popover[data-lg-select-state="open"]'));
+        if (hasOpenHeaderPopover) closeAllCustomDropdowns();
+        const spotPop = document.getElementById('spotActionMenuPopover');
+        const detailMenu = document.getElementById('detailActionMenuDrawer');
+        const hasOpenActionMenu = Boolean(
+          (spotPop && (spotPop.classList.contains('is-open') || spotPop.dataset.lgMenuState === 'open' || spotPop.dataset.lgMenuState === 'opening'))
+          || (detailMenu && (detailMenu.classList.contains('is-open') || detailMenu.dataset.lgMenuState === 'open' || detailMenu.dataset.lgMenuState === 'opening'))
+        );
+        if (hasOpenActionMenu) closeSpotActionMenu();
+      };
+
+      const flushPendingMapUnfreezeRender = () => {
+        if (isMapFrozenByFullSheet || !pendingMapRenderAfterUnfreeze) return;
+        pendingMapRenderAfterUnfreeze = false;
+        renderMapMarkers();
+        syncMapPinFocusState(state.selectedId);
+        const focusAfterUnfreeze = state.spots.find(s => s.id === state.selectedId);
+        if (focusAfterUnfreeze) {
+          const targetDet = getMobileSheetDetent() === 'peek' ? 'peek' : 'half';
+          focusSpotPairOnActiveMap(focusAfterUnfreeze, targetDet);
+        }
+      };
+
       // 2. 底部三段式空間抽屜（120Hz 背景景深同步 ＋ 右抽屜橫滑前預同步 ＋ Full 態 0Hz WebGL 凍結）
       sheetController = createBottomSheetController({
         onBeforeSwipeToDetail() {
@@ -17079,21 +17237,17 @@ function updateMobileSheetSummary() {
         },
         onBeforeSheetDragStart() {
           sheetDetentBeforePopover = null;
-          const hasOpenHeaderPopover = Boolean(document.querySelector('#headerPopoverPortal .rb-header-popover.is-open, #headerPopoverPortal .rb-header-popover[data-lg-select-state="opening"], #headerPopoverPortal .rb-header-popover[data-lg-select-state="open"]'));
-          if (hasOpenHeaderPopover) closeAllCustomDropdowns();
-          const spotPop = document.getElementById('spotActionMenuPopover');
-          const detailMenu = document.getElementById('detailActionMenuDrawer');
-          const hasOpenActionMenu = Boolean(
-            (spotPop && (spotPop.classList.contains('is-open') || spotPop.dataset.lgMenuState === 'open' || spotPop.dataset.lgMenuState === 'opening'))
-            || (detailMenu && (detailMenu.classList.contains('is-open') || detailMenu.dataset.lgMenuState === 'open' || detailMenu.dataset.lgMenuState === 'opening'))
-          );
-          if (hasOpenActionMenu) closeSpotActionMenu();
+          closeOpenPopoversIfAny();
           if (typeof window.finishSortExitAnimations === 'function') {
             window.finishSortExitAnimations();
           }
         },
         onMapFreezeChange(frozen) {
           isMapFrozenByFullSheet = Boolean(frozen);
+          if (unsubscribeUnfreezeMapIdle) {
+            unsubscribeUnfreezeMapIdle();
+            unsubscribeUnfreezeMapIdle = null;
+          }
           if (isMapFrozenByFullSheet) {
             cancelActiveMapCamera();
             if (mapInstance && activeMapEngine === 'leaflet') {
@@ -17104,33 +17258,29 @@ function updateMobileSheetSummary() {
               try { mapInstance.dragging?.enable(); mapInstance.scrollWheelZoom?.enable(); } catch (_) {}
             }
             if (pendingMapRenderAfterUnfreeze) {
-              pendingMapRenderAfterUnfreeze = false;
-              renderMapMarkers();
-              syncMapPinFocusState(state.selectedId);
-              const focusAfterUnfreeze = state.spots.find(s => s.id === state.selectedId);
-              if (focusAfterUnfreeze) {
-                const targetDet = getMobileSheetDetent() === 'peek' ? 'peek' : 'half';
-                focusSpotPairOnActiveMap(focusAfterUnfreeze, targetDet);
+              if (isMotionBusy()) {
+                unsubscribeUnfreezeMapIdle = onMotionIdle(() => {
+                  if (unsubscribeUnfreezeMapIdle) {
+                    unsubscribeUnfreezeMapIdle();
+                    unsubscribeUnfreezeMapIdle = null;
+                  }
+                  flushPendingMapUnfreezeRender();
+                });
+              } else {
+                flushPendingMapUnfreezeRender();
               }
             }
           }
         },
-        onPaneChanged(pane) {
+        onPaneChanged(pane, meta) {
           sheetDetentBeforePopover = null;
-          closeAllCustomDropdowns();
-          closeSpotActionMenu();
+          closeOpenPopoversIfAny();
           updateMobileSheetSummary();
-          if (pane === 'detail') {
-            if (detailCarousel) {
-              detailCarousel.refreshMetrics();
-              detailCarousel.sync(getOrderedSpots(), state.selectedId, false);
-            }
-            if (state.selectedId) {
-              syncMapPinFocusState(state.selectedId);
-              const curSpot = state.spots.find(s => s.id === state.selectedId);
-              if (curSpot && !isMapFrozenByFullSheet && getMobileSheetDetent() !== 'full') {
-                scheduleMapFocus(curSpot, true);
-              }
+          if (pane === 'detail' && state.selectedId) {
+            syncMapPinFocusState(state.selectedId);
+            const curSpot = state.spots.find(s => s.id === state.selectedId);
+            if (curSpot && !isMapFrozenByFullSheet && getMobileSheetDetent() !== 'full') {
+              scheduleMapFocus(curSpot, Boolean(meta && meta.immediate));
             }
           }
         },

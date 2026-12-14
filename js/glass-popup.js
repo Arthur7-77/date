@@ -26,8 +26,6 @@ import {
 import { drawDom } from './vendor-dom-snapshot.js';
 import { prefersReducedMotion, setMotionBusy, shouldSkipFrame60Hz } from './physics.js';
 
-const HEADER_FLIGHT_BACKDROP = 'blur(8px) saturate(1.9)';
-
 const CARD = {
   tint: 0.54,
   darkTint: 0.56,
@@ -1678,7 +1676,9 @@ export function openHeaderGlassPopup(menuEl, opts = {}) {
   st.snapEpoch++;
   if (st.page) st.page.stale = true;
   st.colorsDirty = true;
-  st.liveFilterValue = '';
+  st.liveFilterValue = (!solidMode && typeof st.prepareFilter === 'function')
+    ? st.prepareFilter(menuEl)
+    : '';
 
   if (instant || prefersReducedMotion()) {
     hideHeaderGlassEl(st);
@@ -1698,7 +1698,7 @@ export function openHeaderGlassPopup(menuEl, opts = {}) {
   glassEl.style.height = `${st.c.height.toFixed(2)}px`;
   glassEl.style.zIndex = '2';
   glassEl.style.display = 'block';
-  syncHeaderGlassBackdrop(st, !solidMode ? HEADER_FLIGHT_BACKDROP : '');
+  syncHeaderGlassBackdrop(st, !solidMode ? st.liveFilterValue : '');
   menuEl.style.zIndex = '3';
 
   if (sameReversing) {
@@ -1780,6 +1780,15 @@ export function closeHeaderGlassPopup(menuEl, opts = {}) {
   }
 
   if (st.view) detachEngineView(st);
+  const activeFilterValue = menuEl.style.backdropFilter
+    || st.liveFilterValue
+    || ((!solidMode && typeof st.prepareFilter === 'function') ? st.prepareFilter(menuEl) : '');
+  st.liveFilterValue = activeFilterValue;
+  if (menuEl.classList.contains('is-refracting')) {
+    menuEl.classList.remove('is-refracting');
+    menuEl.style.removeProperty('backdrop-filter');
+    menuEl.style.removeProperty('-webkit-backdrop-filter');
+  }
 
   const glassEl = ensureHeaderGlassEl(st);
   glassEl.style.left = `${st.c.left.toFixed(2)}px`;
@@ -1790,7 +1799,7 @@ export function closeHeaderGlassPopup(menuEl, opts = {}) {
   glassEl.style.opacity = '1';
   glassEl.style.zIndex = '0';
   glassEl.style.display = 'block';
-  syncHeaderGlassBackdrop(st, !solidMode ? HEADER_FLIGHT_BACKDROP : '');
+  syncHeaderGlassBackdrop(st, !solidMode ? activeFilterValue : '');
 
   st.goal = 0;
   st.active = true;

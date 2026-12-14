@@ -315,6 +315,7 @@ export function attachGlassTabsLens(containerEl, thumbEl, options = {}) {
   let cachedOptionBoxes = null;
   let cachedTrackOffsetW = 0;
   let cachedTrackOffsetH = 0;
+  let cachedStyleKey = '';
   let optionsPaintDirty = true;
   let lastOptionsPaintKey = '';
   let lastPaintBw = 0;
@@ -390,8 +391,10 @@ export function attachGlassTabsLens(containerEl, thumbEl, options = {}) {
     const theme = document.documentElement.getAttribute('data-theme') || '';
     const mem = document.body.classList.contains('is-memory-mode') ? '1' : '0';
     const btns = getOptionButtons();
-    const labels = btns.map((b) => `${b.textContent.trim()}:${isBtnSelected(b) ? 1 : 0}`).join('|');
-    return `${theme}|${mem}|${selectedColor}|${root.offsetWidth}x${root.offsetHeight}|${labels}`;
+    const labels = btns.map((b) => b.textContent.trim()).join('|');
+    const w = cachedTrackOffsetW || root.offsetWidth;
+    const h = cachedTrackOffsetH || root.offsetHeight;
+    return `${theme}|${mem}|${selectedColor}|${w}x${h}|${labels}`;
   };
 
   const nearest = (x, y, boxes = null) => {
@@ -561,11 +564,31 @@ export function attachGlassTabsLens(containerEl, thumbEl, options = {}) {
         edgeClear: 0,
         refraction: {
           paint: (back, front) => {
-            const key = computeOptionsPaintKey();
             const bw = back.canvas.width;
             const bh = back.canvas.height;
             const fw = front.canvas.width;
             const fh = front.canvas.height;
+            if (!optionsPaintDirty && lastOptionsPaintKey) {
+              if (bw === lastPaintBw && bh === lastPaintBh && fw === lastPaintFw && fh === lastPaintFh) {
+                return false;
+              }
+              if (optBackCtx && optFrontCtx && optFrontCanvas.width === fw && optFrontCanvas.height === fh) {
+                back.save();
+                back.setTransform(1, 0, 0, 1, 0, 0);
+                back.drawImage(optBackCanvas, 0, 0, optBackCanvas.width, optBackCanvas.height, 0, 0, bw, bh);
+                back.restore();
+                front.save();
+                front.setTransform(1, 0, 0, 1, 0, 0);
+                front.drawImage(optFrontCanvas, 0, 0);
+                front.restore();
+                lastPaintBw = bw;
+                lastPaintBh = bh;
+                lastPaintFw = fw;
+                lastPaintFh = fh;
+                return;
+              }
+            }
+            const key = computeOptionsPaintKey();
             if (!optionsPaintDirty && key === lastOptionsPaintKey) {
               if (bw === lastPaintBw && bh === lastPaintBh && fw === lastPaintFw && fh === lastPaintFh) {
                 return false;
@@ -645,37 +668,39 @@ export function attachGlassTabsLens(containerEl, thumbEl, options = {}) {
         },
         cursorLight: true,
         pointerLight: true,
-        reflection: {
-          height: tall,
-          paint: (around, reach) => {
-            const aroundRoot =
-              root.closest('#mobileSheetFloatHeader, #mobilePaneList, #roleSwitcherPopover, .rb-toolbar, #mobileSheetSurface') ||
-              root.parentElement ||
-              root;
-            drawAround(
-              around,
-              aroundRoot,
-              {
-                left: box.left - padX,
-                top: box.top - padTop,
-                width: lensBoxW,
-                height: lensBoxH
-              },
-              reach,
-              {
-                skip: (el) =>
-                  el === canvas ||
-                  el.hasAttribute('data-glass-skip') ||
-                  el.id === 'interactiveMap' ||
-                  el.classList.contains('rb-map-canvas-stage'),
-                onStale: () => {
-                  view.dirty = true;
-                  engine.wake();
-                }
+        reflection: (root.id === 'mobileExpandedSegmented' || root.id === 'mobileTravelModeSegmented')
+          ? undefined
+          : {
+              height: tall,
+              paint: (around, reach) => {
+                const aroundRoot =
+                  root.closest('#mobileSheetFloatHeader, #mobilePaneList, #roleSwitcherPopover, .rb-toolbar, #mobileSheetSurface') ||
+                  root.parentElement ||
+                  root;
+                drawAround(
+                  around,
+                  aroundRoot,
+                  {
+                    left: box.left - padX,
+                    top: box.top - padTop,
+                    width: lensBoxW,
+                    height: lensBoxH
+                  },
+                  reach,
+                  {
+                    skip: (el) =>
+                      el === canvas ||
+                      el.hasAttribute('data-glass-skip') ||
+                      el.id === 'interactiveMap' ||
+                      el.classList.contains('rb-map-canvas-stage'),
+                    onStale: () => {
+                      view.dirty = true;
+                      engine.wake();
+                    }
+                  }
+                );
               }
-            );
-          }
-        },
+            },
         screenX: box.left + mx.x,
         screenY: box.top + my.x
       };
@@ -698,7 +723,7 @@ export function attachGlassTabsLens(containerEl, thumbEl, options = {}) {
     }
   };
 
-  const measure = (preferredBtn = null) => {
+  const measure = (preferredBtn = null, forceStyleRead = false) => {
     const el = preferredBtn || getOptionButtons().find(isBtnSelected);
     if (!el) return null;
     if (root.id === 'roleNavTrack' && !thumbEl.classList.contains('is-visible')) return null;
@@ -706,26 +731,32 @@ export function attachGlassTabsLens(containerEl, thumbEl, options = {}) {
     const b = el.getBoundingClientRect();
     if (a.width < 2 || a.height < 2 || b.width < 2 || b.height < 2) return null;
 
-    const rootCs = getComputedStyle(root);
-    const lensColorVar = rootCs.getPropertyValue('--lg-tabs-lens-color').trim();
-    const thumbBg = isVisibleColor(lensColorVar) ? lensColorVar : getComputedStyle(thumbEl).backgroundColor;
-    const c = engine.resolveColor(isVisibleColor(thumbBg) ? thumbBg : 'white');
-    color = [c[0], c[1], c[2]];
+    const theme = document.documentElement.getAttribute('data-theme') || '';
+    const mem = document.body.classList.contains('is-memory-mode') ? '1' : '0';
+    const nextStyleKey = `${theme}|${mem}|${root.id}`;
+    if (forceStyleRead || cachedStyleKey !== nextStyleKey) {
+      const rootCs = getComputedStyle(root);
+      const lensColorVar = rootCs.getPropertyValue('--lg-tabs-lens-color').trim();
+      const thumbBg = isVisibleColor(lensColorVar) ? lensColorVar : getComputedStyle(thumbEl).backgroundColor;
+      const c = engine.resolveColor(isVisibleColor(thumbBg) ? thumbBg : 'white');
+      color = [c[0], c[1], c[2]];
 
-    const surfVar = rootCs.getPropertyValue('--lg-tabs-surface-color').trim();
-    const s = engine.resolveColor(isVisibleColor(surfVar) ? surfVar : surfaceColorOf(root.parentElement));
-    surface = [s[0], s[1], s[2]];
+      const surfVar = rootCs.getPropertyValue('--lg-tabs-surface-color').trim();
+      const s = engine.resolveColor(isVisibleColor(surfVar) ? surfVar : surfaceColorOf(root.parentElement));
+      surface = [s[0], s[1], s[2]];
 
-    const troughEl = root.querySelector('.lg-dual-pill-trough');
-    let trackCss = troughEl ? getComputedStyle(troughEl).backgroundColor : rootCs.backgroundColor;
-    if (!isVisibleColor(trackCss) && root.classList.contains('rb-ios-track')) {
-      trackCss = getComputedStyle(root, '::before').backgroundColor;
+      const troughEl = root.querySelector('.lg-dual-pill-trough');
+      let trackCss = troughEl ? getComputedStyle(troughEl).backgroundColor : rootCs.backgroundColor;
+      if (!isVisibleColor(trackCss) && root.classList.contains('rb-ios-track')) {
+        trackCss = getComputedStyle(root, '::before').backgroundColor;
+      }
+      const t = engine.resolveColor(isVisibleColor(trackCss) ? trackCss : 'transparent');
+      track = [lerp(s[0], t[0], t[3]), lerp(s[1], t[1], t[3]), lerp(s[2], t[2], t[3])];
+
+      const st = getComputedStyle(el);
+      if (!active) selectedColor = st.color;
+      cachedStyleKey = nextStyleKey;
     }
-    const t = engine.resolveColor(isVisibleColor(trackCss) ? trackCss : 'transparent');
-    track = [lerp(s[0], t[0], t[3]), lerp(s[1], t[1], t[3]), lerp(s[2], t[2], t[3])];
-
-    const st = getComputedStyle(el);
-    if (!active) selectedColor = st.color;
 
     const w = b.width;
     const h = lensGlassEl?.offsetHeight || thumbEl.offsetHeight || b.height;
@@ -743,18 +774,24 @@ export function attachGlassTabsLens(containerEl, thumbEl, options = {}) {
 
   const syncToButton = (activeBtn, opts = {}) => {
     const btn = activeBtn || getOptionButtons().find(isBtnSelected);
-    if (!btn || !(btn.offsetWidth > 0)) return;
+    if (!btn) return;
     if (root.id === 'roleNavTrack' && !thumbEl.classList.contains('is-visible')) return;
 
-    placeThumb(btn.offsetLeft, btn.offsetWidth);
+    const btnLeft = btn.offsetLeft;
+    const btnW = btn.offsetWidth;
+    if (!(btnW > 0)) return;
 
     const immediate = Boolean(opts.immediate);
     const old = target;
     const next = measure(btn);
     if (!next) return;
-    selectedColor = getComputedStyle(btn).color;
-    refreshCachedGeometry();
-    optionsPaintDirty = true;
+    if (!cachedOptionBoxes || cachedTrackOffsetW !== root.offsetWidth) {
+      refreshCachedGeometry();
+    }
+    placeThumb(btnLeft, btnW);
+    if (!lastOptionsPaintKey || computeOptionsPaintKey() !== lastOptionsPaintKey) {
+      optionsPaintDirty = true;
+    }
 
     if (apart) {
       apart = false;
@@ -810,7 +847,9 @@ export function attachGlassTabsLens(containerEl, thumbEl, options = {}) {
       return;
     }
 
-    const boxes = ((!active && isActive) || !cachedOptionBoxes || cachedOptionBoxes.length < 2) ? optionBoxes() : cachedOptionBoxes;
+    const boxes = (cachedOptionBoxes && cachedOptionBoxes.length >= 2 && cachedTrackOffsetW > 0)
+      ? cachedOptionBoxes
+      : optionBoxes();
     if (boxes.length < 2) return;
 
     const firstBox = boxes[0];
@@ -842,7 +881,7 @@ export function attachGlassTabsLens(containerEl, thumbEl, options = {}) {
     pressed = isPressed;
     view.visible = true;
     if (!active) {
-      optionsPaintDirty = true;
+      if (!lastOptionsPaintKey) optionsPaintDirty = true;
       active = true;
       place(externalGoal);
       press.x = 0;
@@ -1031,6 +1070,9 @@ export function attachGlassTabsLens(containerEl, thumbEl, options = {}) {
 
   const ro = typeof ResizeObserver === 'function'
     ? new ResizeObserver(() => {
+      if (lastOptionsPaintKey && cachedTrackOffsetW === root.offsetWidth && cachedTrackOffsetH === root.offsetHeight) {
+        return;
+      }
       optionsPaintDirty = true;
       if (active) return;
       refreshCachedGeometry();
@@ -1055,14 +1097,63 @@ export function attachGlassTabsLens(containerEl, thumbEl, options = {}) {
   const ctrl = {
     syncToButton,
     setExternalProgress,
+    warmUp() {
+      if (isReducedOrSolid() || !root.isConnected) return;
+      if (root.offsetWidth <= 2 || root.offsetHeight <= 2) return;
+      if (!target) target = measure(null, true);
+      if (!target) return;
+      place(target);
+      refreshCachedGeometry();
+      if (!lastOptionsPaintKey && optBackCtx && optFrontCtx) {
+        const padX = 16;
+        const tall = Math.max(target.h, mh.x);
+        const padTop = Math.round(tall * 0.3 + 6);
+        const padBottom = Math.round(tall * 1.1 + 8);
+        const trackW = cachedTrackOffsetW || root.offsetWidth;
+        const trackH = cachedTrackOffsetH || root.offsetHeight;
+        const lensBoxW = trackW + 2 * padX;
+        const lensBoxH = trackH + padTop + padBottom;
+        const dpr = Math.min(window.devicePixelRatio || 1, 2);
+        const fw = Math.max(2, Math.round(lensBoxW * dpr));
+        const fh = Math.max(2, Math.round(lensBoxH * dpr));
+        if (optBackCanvas.width !== fw || optBackCanvas.height !== fh) {
+          optBackCanvas.width = fw;
+          optBackCanvas.height = fh;
+        }
+        if (optFrontCanvas.width !== fw || optFrontCanvas.height !== fh) {
+          optFrontCanvas.width = fw;
+          optFrontCanvas.height = fh;
+        }
+        const sx = fw / Math.max(1, lensBoxW);
+        const sy = fh / Math.max(1, lensBoxH);
+        optBackCtx.setTransform(1, 0, 0, 1, 0, 0);
+        optBackCtx.clearRect(0, 0, fw, fh);
+        optBackCtx.setTransform(sx, 0, 0, sy, 0, 0);
+        optBackCtx.translate(padX, padTop);
+        optFrontCtx.setTransform(1, 0, 0, 1, 0, 0);
+        optFrontCtx.clearRect(0, 0, fw, fh);
+        optFrontCtx.setTransform(sx, 0, 0, sy, 0, 0);
+        optFrontCtx.translate(padX, padTop);
+        paintOptions(optBackCtx, optFrontCtx, root, selectedColor, through, () => {
+          optionsPaintDirty = true;
+          if (active) {
+            view.dirty = true;
+            engine.wake();
+          }
+        });
+        lastOptionsPaintKey = computeOptionsPaintKey();
+        optionsPaintDirty = false;
+      }
+    },
     refreshTheme() {
+      cachedStyleKey = '';
       optionsPaintDirty = true;
       view.dirty = true;
       const activeBtn = getOptionButtons().find(isBtnSelected);
       if (activeBtn) {
         selectedColor = getComputedStyle(activeBtn).color;
         if (!active) {
-          const refreshed = measure(activeBtn);
+          const refreshed = measure(activeBtn, true);
           if (refreshed) target = refreshed;
         }
       }

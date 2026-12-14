@@ -67,6 +67,8 @@ export function createVirtualRingCarousel(options) {
   let activeId = null;
   let virtualIndex = 0;
   let cachedSlotWidth = 196;
+  let hasMeasuredRealWidth = false;
+  let lastSyncKey = '';
   let isCruising = false;
   let dragRafId = 0;
   let pointerActive = false;
@@ -100,9 +102,13 @@ export function createVirtualRingCarousel(options) {
     onCruiseChange(flag);
   }
 
-  function refreshMetrics() {
+  function refreshMetrics(force = false) {
     if (!stageEl) return;
+    if (!force && hasMeasuredRealWidth && cachedSlotWidth > 60) return;
     const measuredW = slotNodes[0]?.el?.offsetWidth || 0;
+    if (measuredW > 60) {
+      hasMeasuredRealWidth = true;
+    }
     const cardW = measuredW > 60
       ? measuredW
       : Math.min(244, Math.max(204, Math.round((window.innerWidth || 390) * 0.60)));
@@ -558,8 +564,20 @@ export function createVirtualRingCarousel(options) {
 
   function sync(orderedSpots, selectedId, animate) {
     bindGestures();
+    const nextSyncKey = `${(orderedSpots || []).map((s) => `${s.id}:${s.checked ? 1 : 0}:${s.name || ''}`).join('|')}||${selectedId || ''}`;
+    if (
+      !animate &&
+      !pendingCommitSpotId &&
+      !spring.isActive() &&
+      hasMeasuredRealWidth &&
+      slotNodes.length === SLOT_OFFSETS.length &&
+      lastSyncKey === nextSyncKey
+    ) {
+      return;
+    }
+    lastSyncKey = nextSyncKey;
     if ((orderedSpots || []).length > 0) ensureSlotPool();
-    refreshMetrics();
+    refreshMetrics(false);
 
     let incCounter = 0;
     const nextItems = (orderedSpots || []).map((s) => ({
@@ -630,7 +648,9 @@ export function createVirtualRingCarousel(options) {
   }
 
   window.addEventListener('resize', () => {
-    refreshMetrics();
+    hasMeasuredRealWidth = false;
+    lastSyncKey = '';
+    refreshMetrics(true);
     renderFrame();
   }, { passive: true });
 

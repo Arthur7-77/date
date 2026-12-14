@@ -193,6 +193,7 @@ export function createBottomSheetController(deps) {
   let cachedDockLbls = null;
   let hintExitTimer = null;
   let coldLayersWarmed = false;
+  let coldDataLayersWarmed = false;
   let activeSheetInput = null;
   let kbResetTimer = null;
   let kbScrollTimer1 = null;
@@ -1201,12 +1202,18 @@ export function createBottomSheetController(deps) {
     const detailBtn = document.getElementById('mobileExpandedTabDetailBtn');
     const paneList = document.getElementById('mobilePaneList');
     const paneDetail = document.getElementById('mobilePaneDetail');
+    const track = document.getElementById('mobileSwipeTrack');
     const n = getNodes();
+
+    if (track) track.setAttribute('data-flow-pane', nextPane);
 
     // 切換至右抽屜前即刻預渲染目標站點；僅點選新地點開詳情時歸零，左右切頁各自保留 scrollTop
     if (nextPane === 'detail') {
       if (opts.resetDetailScroll) savedScrollTop.detail = 0;
-      if (paneDetail) paneDetail.classList.remove('is-inactive-pane');
+      if (paneDetail) {
+        paneDetail.classList.remove('is-inactive-pane');
+        paneDetail.setAttribute('aria-hidden', 'false');
+      }
       callHook('onBeforeSwipeToDetail');
     }
 
@@ -1223,12 +1230,16 @@ export function createBottomSheetController(deps) {
       detailBtn.setAttribute('aria-selected', String(nextPane === 'detail'));
     }
 
+    const skipTabLensAnim = Boolean(
+      immediate ||
+      (nextPane === 'detail' && opts.guideToInfoCard && detent !== 'peek')
+    );
     const targetP = nextPane === 'detail' ? 1 : 0;
     if (!opts.fromSwipe) {
       animateSegmentedTabTo(
         'mobileExpandedSegmented',
         nextPane === 'detail' ? detailBtn : listBtn,
-        { immediate: Boolean(immediate) }
+        { immediate: skipTabLensAnim }
       );
     } else {
       updateSegmentedLensMotion('mobileExpandedSegmented', {
@@ -1243,8 +1254,16 @@ export function createBottomSheetController(deps) {
     const paneGuideToken = scrollAnimToken;
     let shouldCaptureOnSettle = false;
     const finalizePaneSettle = () => {
-      if (paneList) paneList.classList.toggle('is-inactive-pane', nextPane !== 'list');
-      if (paneDetail) paneDetail.classList.toggle('is-inactive-pane', nextPane !== 'detail');
+      if (paneList) {
+        const listInactive = nextPane !== 'list';
+        paneList.classList.toggle('is-inactive-pane', listInactive);
+        paneList.setAttribute('aria-hidden', String(listInactive));
+      }
+      if (paneDetail) {
+        const detailInactive = nextPane !== 'detail';
+        paneDetail.classList.toggle('is-inactive-pane', detailInactive);
+        paneDetail.setAttribute('aria-hidden', String(detailInactive));
+      }
       detailSwipeScrollPinY = 0;
       if (n.scrollBody && isMobileViewport() && nextPane === 'detail' && opts.resetDetailScroll && !opts.guideToInfoCard && n.scrollBody.scrollTop !== 0) {
         n.scrollBody.scrollTop = 0;
@@ -1302,8 +1321,14 @@ export function createBottomSheetController(deps) {
       finalizePaneSettle();
     } else {
       // 飛行期間雙頁皆保持可見以完整呈現 1:1 休眠↔喚醒景深與 18px 縫隙
-      if (paneList) paneList.classList.remove('is-inactive-pane');
-      if (paneDetail) paneDetail.classList.remove('is-inactive-pane');
+      if (paneList) {
+        paneList.classList.remove('is-inactive-pane');
+        paneList.setAttribute('aria-hidden', 'false');
+      }
+      if (paneDetail) {
+        paneDetail.classList.remove('is-inactive-pane');
+        paneDetail.setAttribute('aria-hidden', 'false');
+      }
       shouldCaptureOnSettle = true;
 
       let lastVal = paneProgress;
@@ -1405,7 +1430,9 @@ export function createBottomSheetController(deps) {
     }
     updateHintLabel(nextDetent, Boolean(opts.immediate));
 
-    applyScrollPad(n.scrollBody, nextDetent === 'half', m);
+    if (opts.immediate || (opts.pane === 'detail' && opts.guideToInfoCard)) {
+      applyScrollPad(n.scrollBody, nextDetent === 'half', m);
+    }
     if (opts.pane) {
       setExpandedPane(opts.pane, Boolean(opts.immediate), {
         resetDetailScroll: Boolean(opts.resetDetailScroll),
@@ -1530,10 +1557,12 @@ export function createBottomSheetController(deps) {
       delete indicator.dataset.moveDir;
     }
     updateSegmentedLensMotion('mobileExpandedSegmented', { active: false, immediate: true, progress: expandedPane === 'detail' ? 1 : 0, hold: 0 });
+    const track = document.getElementById('mobileSwipeTrack');
+    if (track) track.removeAttribute('data-flow-pane');
     const paneList = document.getElementById('mobilePaneList');
     const paneDetail = document.getElementById('mobilePaneDetail');
-    if (paneList) { paneList.style.transform = ''; paneList.style.opacity = ''; paneList.classList.remove('is-inactive-pane'); }
-    if (paneDetail) { paneDetail.style.transform = ''; paneDetail.style.opacity = ''; paneDetail.classList.remove('is-inactive-pane'); }
+    if (paneList) { paneList.style.transform = ''; paneList.style.opacity = ''; paneList.classList.remove('is-inactive-pane'); paneList.removeAttribute('aria-hidden'); }
+    if (paneDetail) { paneDetail.style.transform = ''; paneDetail.style.opacity = ''; paneDetail.classList.remove('is-inactive-pane'); paneDetail.removeAttribute('aria-hidden'); }
     document.body.classList.remove('mobile-sheet-expanded');
     document.body.removeAttribute('data-sheet-detent');
   }
@@ -1601,7 +1630,10 @@ export function createBottomSheetController(deps) {
         swipeRafId = 0;
       }
       if (isSegTrigger && expandedPane === 'list') {
-        if (paneDetail) paneDetail.classList.remove('is-inactive-pane');
+        if (paneDetail) {
+          paneDetail.classList.remove('is-inactive-pane');
+          paneDetail.setAttribute('aria-hidden', 'false');
+        }
         callHook('onBeforeSwipeToDetail');
       }
       active = true;
@@ -1642,8 +1674,14 @@ export function createBottomSheetController(deps) {
         swiping = true;
         paneSpring.stop();
         setMotionBusy('pane-swipe', true);
-        if (paneList) paneList.classList.remove('is-inactive-pane');
-        if (paneDetail) paneDetail.classList.remove('is-inactive-pane');
+        if (paneList) {
+          paneList.classList.remove('is-inactive-pane');
+          paneList.setAttribute('aria-hidden', 'false');
+        }
+        if (paneDetail) {
+          paneDetail.classList.remove('is-inactive-pane');
+          paneDetail.setAttribute('aria-hidden', 'false');
+        }
         // 橫向軸鎖定第 1 幀即預渲染右抽屜目標地點，並將詳情視覺頂端對齊目前視口頂部（不閃現舊頁或底部捲動位置）
         if (expandedPane === 'list') {
           savedScrollTop.detail = 0;
@@ -2343,8 +2381,10 @@ export function createBottomSheetController(deps) {
   }
 
   // 冷啟動／彈窗收合後幾何與圖層預熱：快取操作列寬度、三鍵文字寬度與抽屜玻璃圖層，消滅首次展開抽屜時的卡頓
-  function warmColdGeometry() {
+  function warmColdGeometry(options) {
     if (!isMobileViewport()) return;
+    const opts = options || {};
+    const forceLayerWarm = Boolean(opts.forceLayerWarm);
     const n = getNodes();
     if (n.actionRow) {
       if (n.actionRow.clientWidth > 200) {
@@ -2376,8 +2416,10 @@ export function createBottomSheetController(deps) {
     }
     measureSegmentedTravelPx();
 
-    if (!coldLayersWarmed && detent === 'peek' && !spring.isActive() && !n.sheet?.classList.contains('is-dragging')) {
+    const shouldWarmLayers = !coldLayersWarmed || (forceLayerWarm && !coldDataLayersWarmed);
+    if (shouldWarmLayers && detent === 'peek' && !spring.isActive() && !n.sheet?.classList.contains('is-dragging')) {
       coldLayersWarmed = true;
+      if (forceLayerWarm) coldDataLayersWarmed = true;
       if (n.shellBg) {
         n.shellBg.style.visibility = 'visible';
         n.shellBg.style.opacity = '0.001';
@@ -2425,10 +2467,20 @@ export function createBottomSheetController(deps) {
     window.addEventListener('orientationchange', () => setTimeout(() => handleViewportResize(true), 120), { passive: true });
 
     if (isMobileViewport()) {
+      const trackEl = document.getElementById('mobileSwipeTrack');
+      if (trackEl) trackEl.setAttribute('data-flow-pane', expandedPane);
       const paneList = document.getElementById('mobilePaneList');
       const paneDetail = document.getElementById('mobilePaneDetail');
-      if (paneList) paneList.classList.toggle('is-inactive-pane', expandedPane !== 'list');
-      if (paneDetail) paneDetail.classList.toggle('is-inactive-pane', expandedPane !== 'detail');
+      if (paneList) {
+        const listInactive = expandedPane !== 'list';
+        paneList.classList.toggle('is-inactive-pane', listInactive);
+        paneList.setAttribute('aria-hidden', String(listInactive));
+      }
+      if (paneDetail) {
+        const detailInactive = expandedPane !== 'detail';
+        paneDetail.classList.toggle('is-inactive-pane', detailInactive);
+        paneDetail.setAttribute('aria-hidden', String(detailInactive));
+      }
       refreshMetrics();
       snapToDetent('peek', 0, { immediate: true, recenterMap: false });
 
@@ -2474,11 +2526,6 @@ export function createBottomSheetController(deps) {
     },
     handleTabClick(pane) {
       const next = pane === 'detail' ? 'detail' : 'list';
-      if (next === 'detail') {
-        const paneDetail = document.getElementById('mobilePaneDetail');
-        if (paneDetail) paneDetail.classList.remove('is-inactive-pane');
-        callHook('onBeforeSwipeToDetail');
-      }
       if (isMobileViewport() && detent === 'peek') {
         snapToDetent('half', 0, { pane: next, fromUserGesture: true });
         return;
