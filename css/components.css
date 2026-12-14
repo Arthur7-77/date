@@ -6396,8 +6396,8 @@ body.is-memory-mode #appHeader #dateHoursStatusBtn[aria-expanded="true"] {
     align-items: center !important;
     transition: none !important;
     overflow: hidden !important;
-    contain: layout style;
-    will-change: auto;
+    contain: size layout style;
+    will-change: transform;
   }
   #spotListSection[data-detent] #mobileSheetActionRow.is-dock-morphing > button.rb-action-pill::before,
   #spotListSection[data-detent] #mobileSheetActionRow.is-dock-morphing > button.rb-action-pill::after {
@@ -6658,8 +6658,7 @@ body.is-memory-mode #mobileMemoryActionRow .lg-btn-gem {
   color: #64748B !important;
   box-shadow: none !important;
 }
-.detail-carousel-card::before {
-  content: '';
+.detail-carousel-card > .detail-carousel-halo {
   position: absolute;
   inset: -1px;
   border-radius: inherit;
@@ -6675,10 +6674,10 @@ body.is-memory-mode #mobileMemoryActionRow .lg-btn-gem {
     inset 0 -1px 1px rgba(15, 23, 42, 0.04),
     0 10px 24px -6px rgba(15, 23, 42, 0.16),
     0 3px 8px -2px rgba(225, 29, 72, 0.12);
-  opacity: var(--hero-p, 0);
+  opacity: 0;
   will-change: opacity;
 }
-.detail-carousel-card[data-badge-kind="candidate"]::before {
+.detail-carousel-card[data-badge-kind="candidate"] > .detail-carousel-halo {
   background:
     radial-gradient(92% 72% at 50% 0%, #FFFFFF 0%, rgba(255, 255, 255, 0) 60%),
     radial-gradient(54% 120% at 22% 50%, rgba(245, 158, 11, 0.11) 0%, rgba(245, 158, 11, 0) 68%),
@@ -6699,7 +6698,7 @@ body.is-memory-mode #mobileMemoryActionRow .lg-btn-gem {
   font-weight: 700 !important;
   letter-spacing: -0.015em;
 }
-.detail-carousel-card.is-active::before {
+.detail-carousel-card.is-active > .detail-carousel-halo {
   border-color: rgba(225, 29, 72, 0.24);
   box-shadow:
     inset 0 1.5px 1px #FFFFFF,
@@ -6707,7 +6706,7 @@ body.is-memory-mode #mobileMemoryActionRow .lg-btn-gem {
     0 10px 24px -6px rgba(15, 23, 42, 0.16),
     0 3px 8px -2px rgba(225, 29, 72, 0.12);
 }
-.detail-carousel-card.is-active[data-badge-kind="candidate"]::before {
+.detail-carousel-card.is-active[data-badge-kind="candidate"] > .detail-carousel-halo {
   border-color: rgba(217, 119, 6, 0.28);
   box-shadow:
     inset 0 1.5px 1px #FFFFFF,
@@ -6715,8 +6714,8 @@ body.is-memory-mode #mobileMemoryActionRow .lg-btn-gem {
     0 10px 24px -6px rgba(15, 23, 42, 0.16),
     0 3px 8px -2px rgba(217, 119, 6, 0.12);
 }
-body.is-memory-mode .detail-carousel-card::before,
-body.is-memory-mode .detail-carousel-card.is-active::before {
+body.is-memory-mode .detail-carousel-card > .detail-carousel-halo,
+body.is-memory-mode .detail-carousel-card.is-active > .detail-carousel-halo {
   background:
     radial-gradient(92% 72% at 50% 0%, #FFFDF8 0%, rgba(255, 253, 248, 0) 60%),
     radial-gradient(54% 120% at 22% 50%, rgba(196, 127, 53, 0.12) 0%, rgba(196, 127, 53, 0) 68%),
@@ -7783,7 +7782,7 @@ body.is-memory-mode .rb-qi-vote-row.is-voted {
 #previewSection .rb-map-canvas-stage,
 #headerDynamicTitle,
 #headerDepthFrost,
-.detail-carousel-card::before,
+.detail-carousel-card > .detail-carousel-halo,
 #lgScrubPickerPopover:not(.is-open),
 #lgScrubPickerPopover:not(.is-open) #lgScrubHighlightPill,
 #spotActionMenuPopover:not([data-lg-menu-state="opening"]):not([data-lg-menu-state="closing"]) #spotActionMenuGlass,
@@ -7797,12 +7796,6 @@ body.is-memory-mode .rb-qi-vote-row.is-voted {
 .rb-role-nav-thumb:not(.is-liquid-moving) > .rb-lens-glass,
 #mobileExpandedSegmented #mobileExpandedTabIndicator:not(.is-liquid-moving) > .rb-lens-glass {
   will-change: auto !important;
-}
-/* 行動端地圖舞台會隨抽屜每幀 scale／translate 後縮：鎖定 raster scale，避免縮放中重新點陣化導致圖磚空白破圖與掉幀 */
-@media (max-width: 767px) {
-  #previewSection .rb-map-canvas-stage {
-    will-change: transform !important;
-  }
 }
 body:not(.is-quick-import-open) #shareQuickImportPanel.rb-quick-import-panel {
   will-change: auto !important;
@@ -8271,8 +8264,8 @@ html[data-theme="dark"] .detail-carousel-card:not(.is-active) .detail-carousel-n
   color: rgba(186, 198, 214, 0.82) !important;
   box-shadow: none !important;
 }
-html[data-theme="dark"] .detail-carousel-card::before,
-html[data-theme="dark"] .detail-carousel-card.is-active::before {
+html[data-theme="dark"] .detail-carousel-card > .detail-carousel-halo,
+html[data-theme="dark"] .detail-carousel-card.is-active > .detail-carousel-halo {
   background:
     radial-gradient(92% 72% at 50% 0%, rgba(255, 255, 255, 0.24) 0%, rgba(255, 255, 255, 0) 58%),
     radial-gradient(56% 120% at 24% 50%, rgba(244, 63, 94, 0.22) 0%, rgba(244, 63, 94, 0) 70%),
@@ -8286,8 +8279,8 @@ html[data-theme="dark"] .detail-carousel-card.is-active::before {
     0 3px 9px -1px rgba(2, 6, 23, 0.48),
     0 0 22px -6px rgba(244, 63, 94, 0.28);
 }
-html[data-theme="dark"] .detail-carousel-card[data-badge-kind="candidate"]::before,
-html[data-theme="dark"] .detail-carousel-card.is-active[data-badge-kind="candidate"]::before {
+html[data-theme="dark"] .detail-carousel-card[data-badge-kind="candidate"] > .detail-carousel-halo,
+html[data-theme="dark"] .detail-carousel-card.is-active[data-badge-kind="candidate"] > .detail-carousel-halo {
   background:
     radial-gradient(92% 72% at 50% 0%, rgba(255, 255, 255, 0.24) 0%, rgba(255, 255, 255, 0) 58%),
     radial-gradient(56% 120% at 24% 50%, rgba(245, 158, 11, 0.22) 0%, rgba(245, 158, 11, 0) 70%),
@@ -8301,8 +8294,8 @@ html[data-theme="dark"] .detail-carousel-card.is-active[data-badge-kind="candida
     0 3px 9px -1px rgba(2, 6, 23, 0.48),
     0 0 22px -6px rgba(245, 158, 11, 0.24);
 }
-html[data-theme="dark"] body.is-memory-mode .detail-carousel-card::before,
-html[data-theme="dark"] body.is-memory-mode .detail-carousel-card.is-active::before {
+html[data-theme="dark"] body.is-memory-mode .detail-carousel-card > .detail-carousel-halo,
+html[data-theme="dark"] body.is-memory-mode .detail-carousel-card.is-active > .detail-carousel-halo {
   background:
     radial-gradient(92% 72% at 50% 0%, rgba(255, 248, 235, 0.22) 0%, rgba(255, 248, 235, 0) 58%),
     radial-gradient(56% 120% at 24% 50%, rgba(217, 155, 68, 0.22) 0%, rgba(217, 155, 68, 0) 70%),

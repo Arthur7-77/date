@@ -67,10 +67,16 @@ let mapFocusDebounceTimer = null;
 let isMapFrozenByFullSheet = false;
 let pendingMapRenderAfterUnfreeze = false;
 
+let unsubscribeMapFocusIdle = null;
+
 function scheduleMapFocus(spot, immediate) {
   if (mapFocusDebounceTimer) {
     clearTimeout(mapFocusDebounceTimer);
     mapFocusDebounceTimer = null;
+  }
+  if (unsubscribeMapFocusIdle) {
+    unsubscribeMapFocusIdle();
+    unsubscribeMapFocusIdle = null;
   }
   if (!spot) return;
   if (isMapFrozenByFullSheet) {
@@ -79,6 +85,23 @@ function scheduleMapFocus(spot, immediate) {
   }
   const run = () => {
     mapFocusDebounceTimer = null;
+    if (!immediate && isMotionBusy()) {
+      unsubscribeMapFocusIdle = onMotionIdle(() => {
+        if (unsubscribeMapFocusIdle) {
+          unsubscribeMapFocusIdle();
+          unsubscribeMapFocusIdle = null;
+        }
+        if (isMapFrozenByFullSheet) {
+          pendingMapRenderAfterUnfreeze = true;
+          return;
+        }
+        const curDetent = isMobileSheetViewport()
+          ? (getMobileSheetDetent() === 'peek' ? 'peek' : 'half')
+          : undefined;
+        focusSpotPairOnActiveMap(spot, curDetent);
+      });
+      return;
+    }
     const detent = isMobileSheetViewport()
       ? (getMobileSheetDetent() === 'peek' ? 'peek' : 'half')
       : undefined;
@@ -9341,6 +9364,14 @@ function updateMobileSheetSummary() {
 
     let detailSwitchExitTimer = null;
     let detailSwitchToken = 0;
+    let cachedDetailAnimBody = null;
+    let detailDragCancelledAnims = false;
+
+    function getDetailAnimBodyEl() {
+      if (cachedDetailAnimBody && cachedDetailAnimBody.isConnected) return cachedDetailAnimBody;
+      cachedDetailAnimBody = document.getElementById('previewDetailAnimBody');
+      return cachedDetailAnimBody;
+    }
 
     function resetDetailAnimBodyStyle(el) {
       el.style.transform = 'translate3d(0, 0, 0) scale(1)';
@@ -9349,15 +9380,18 @@ function updateMobileSheetSummary() {
 
     // 詳情即時連動微跟手（柔和水平微位移與輕縮放，零生硬垂直震動）
     function applyDetailDragDepth(dxPx, progress01, isDragging) {
-      const animBody = document.getElementById('previewDetailAnimBody');
+      const animBody = getDetailAnimBodyEl();
       if (!animBody) return;
       if (isDragging) {
         if (detailSwitchExitTimer) {
           clearTimeout(detailSwitchExitTimer);
           detailSwitchExitTimer = null;
         }
-        if (typeof animBody.getAnimations === 'function') {
-          animBody.getAnimations().forEach(a => a.cancel());
+        if (!detailDragCancelledAnims) {
+          detailDragCancelledAnims = true;
+          if (typeof animBody.getAnimations === 'function') {
+            animBody.getAnimations().forEach(a => a.cancel());
+          }
         }
         const p = Math.max(0, Math.min(1, Number(progress01) || 0));
         const scale = 1 - 0.015 * p;
@@ -9366,6 +9400,7 @@ function updateMobileSheetSummary() {
         animBody.style.transform = `translate3d(${tx.toFixed(2)}px, 0, 0) scale(${scale.toFixed(4)})`;
         animBody.style.opacity = op.toFixed(3);
       } else {
+        detailDragCancelledAnims = false;
         resetDetailAnimBodyStyle(animBody);
       }
     }
@@ -12892,6 +12927,9 @@ function updateMobileSheetSummary() {
       let floatBody = null;
       let floatBadge = null;
       let edgeRaf = 0;
+      let dragMoveRafId = 0;
+      let pendingTilt = 0;
+      let tiltDirty = false;
       let settleTimer = null;
       let landFallbackTimer = null;
       let bloomTimer = null;
@@ -13308,6 +13346,8 @@ function updateMobileSheetSummary() {
         if (settleTimer) { clearTimeout(settleTimer); settleTimer = null; }
         if (landFallbackTimer) { clearTimeout(landFallbackTimer); landFallbackTimer = null; }
         if (bloomTimer) { clearTimeout(bloomTimer); bloomTimer = null; }
+        if (dragMoveRafId) { cancelAnimationFrame(dragMoveRafId); dragMoveRafId = 0; }
+        tiltDirty = false;
         if (edgeRaf) { cancelAnimationFrame(edgeRaf); edgeRaf = 0; }
         listEl.classList.remove('is-connectors-blooming');
         shockAnims.forEach((a) => { try { a.cancel(); } catch (_) {} });
@@ -13848,6 +13888,22 @@ function updateMobileSheetSummary() {
         }
       };
 
+      const applyDragMoveFrame = (s, syncGesture) => {
+        if (!s || phase !== 'dragging') return;
+        if (tiltDirty && floatBody && !prefersReducedMotion()) {
+          tiltDirty = false;
+          floatBody.style.rotate = `${pendingTilt.toFixed(2)}deg`;
+          if (tiltTimer) clearTimeout(tiltTimer);
+          tiltTimer = setTimeout(() => {
+            tiltTimer = null;
+            if (floatBody) floatBody.style.rotate = '0deg';
+          }, 90);
+        }
+        updateFloat(s);
+        syncSwap(s, syncGesture);
+        ensureEdge(s);
+      };
+
       const onPointerMove = (e) => {
         if (outsideTap && e.pointerId === outsideTap.pointerId) {
           if (Math.hypot(e.clientX - outsideTap.x, e.clientY - outsideTap.y) > 10) {
@@ -13864,15 +13920,11 @@ function updateMobileSheetSummary() {
         const y = e.clientY;
         const step = y - s.fingerY;
         s.fingerY = y;
-        velTracker.push(y, performance.now());
+        const now = performance.now();
+        velTracker.push(y, now);
         if (floatBody && !prefersReducedMotion()) {
-          const tilt = clamp(velTracker.getVelocity(performance.now()) * 1.4, -TILT_MAX_DEG, TILT_MAX_DEG);
-          floatBody.style.rotate = `${tilt.toFixed(2)}deg`;
-          if (tiltTimer) clearTimeout(tiltTimer);
-          tiltTimer = setTimeout(() => {
-            tiltTimer = null;
-            if (floatBody) floatBody.style.rotate = '0deg';
-          }, 90);
+          pendingTilt = clamp(velTracker.getVelocity(now) * 1.4, -TILT_MAX_DEG, TILT_MAX_DEG);
+          tiltDirty = true;
         }
         if (s.residual !== 0 && step !== 0) {
           const take = Math.min(Math.abs(s.residual), Math.abs(step) * 0.6);
@@ -13880,9 +13932,12 @@ function updateMobileSheetSummary() {
           if (Math.abs(s.residual) < 0.1) s.residual = 0;
         }
         if (!s.swapUnlocked && Math.abs(y - s.downY) >= SWAP_UNLOCK_PX) s.swapUnlocked = true;
-        updateFloat(s);
-        syncSwap(s, true);
-        ensureEdge(s);
+        if (!dragMoveRafId) {
+          dragMoveRafId = requestAnimationFrame(() => {
+            dragMoveRafId = 0;
+            applyDragMoveFrame(session, true);
+          });
+        }
       };
 
       const onPointerUp = (e) => {
@@ -13892,6 +13947,12 @@ function updateMobileSheetSummary() {
         }
         const s = session;
         if (!s || phase !== 'dragging' || e.pointerId !== s.pointerId) return;
+        if (dragMoveRafId) {
+          cancelAnimationFrame(dragMoveRafId);
+          dragMoveRafId = 0;
+          applyDragMoveFrame(s, false);
+        }
+        tiltDirty = false;
         try { listEl.releasePointerCapture(s.pointerId); } catch (_) {}
         stopEdge();
         if (tiltTimer) { clearTimeout(tiltTimer); tiltTimer = null; }
@@ -13920,8 +13981,8 @@ function updateMobileSheetSummary() {
         });
         landFallbackTimer = setTimeout(() => {
           landFallbackTimer = null;
-          land();
-        }, 420);
+          if (!settleSpring.isActive()) land();
+        }, 750);
       };
 
       // 托盤外暗幕單擊退出（捕獲階段僅攔截同一觸點的合成 click，避免 iOS 未合成 click 時誤吞隨後點擊頂部熱區／回地圖鈕）
@@ -17018,8 +17079,15 @@ function updateMobileSheetSummary() {
         },
         onBeforeSheetDragStart() {
           sheetDetentBeforePopover = null;
-          closeAllCustomDropdowns();
-          closeSpotActionMenu();
+          const hasOpenHeaderPopover = Boolean(document.querySelector('#headerPopoverPortal .rb-header-popover.is-open, #headerPopoverPortal .rb-header-popover[data-lg-select-state="opening"], #headerPopoverPortal .rb-header-popover[data-lg-select-state="open"]'));
+          if (hasOpenHeaderPopover) closeAllCustomDropdowns();
+          const spotPop = document.getElementById('spotActionMenuPopover');
+          const detailMenu = document.getElementById('detailActionMenuDrawer');
+          const hasOpenActionMenu = Boolean(
+            (spotPop && (spotPop.classList.contains('is-open') || spotPop.dataset.lgMenuState === 'open' || spotPop.dataset.lgMenuState === 'opening'))
+            || (detailMenu && (detailMenu.classList.contains('is-open') || detailMenu.dataset.lgMenuState === 'open' || detailMenu.dataset.lgMenuState === 'opening'))
+          );
+          if (hasOpenActionMenu) closeSpotActionMenu();
           if (typeof window.finishSortExitAnimations === 'function') {
             window.finishSortExitAnimations();
           }

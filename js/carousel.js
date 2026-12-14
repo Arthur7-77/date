@@ -119,17 +119,34 @@ export function createVirtualRingCarousel(options) {
       btn.className = 'detail-carousel-card';
       btn.dataset.slotOffset = String(slotOffset);
 
+      const haloSpan = document.createElement('span');
+      haloSpan.className = 'detail-carousel-halo';
+      haloSpan.setAttribute('aria-hidden', 'true');
       const numSpan = document.createElement('span');
       numSpan.className = 'detail-carousel-num';
       const nameSpan = document.createElement('span');
       nameSpan.className = 'detail-carousel-name';
 
+      btn.appendChild(haloSpan);
       btn.appendChild(numSpan);
       btn.appendChild(nameSpan);
       btn.addEventListener('click', () => handleSlotClick(btn));
 
       stageEl.appendChild(btn);
-      slotNodes.push({ el: btn, numSpan, nameSpan, slotOffset, lastSpotKey: '' });
+      slotNodes.push({
+        el: btn,
+        haloSpan,
+        numSpan,
+        nameSpan,
+        slotOffset,
+        lastSpotKey: '',
+        lastActive: null,
+        lastZIndex: '',
+        lastVis: '',
+        lastPe: '',
+        lastAriaHidden: '',
+        lastHaloOp: ''
+      });
     });
   }
 
@@ -152,9 +169,18 @@ export function createVirtualRingCarousel(options) {
     slotNodes.forEach((slot) => {
       const off = slot.slotOffset;
       if (count === 1 && off !== 0) {
-        slot.el.style.visibility = 'hidden';
-        slot.el.style.pointerEvents = 'none';
-        slot.el.setAttribute('aria-hidden', 'true');
+        if (slot.lastVis !== 'hidden') {
+          slot.lastVis = 'hidden';
+          slot.el.style.visibility = 'hidden';
+        }
+        if (slot.lastPe !== 'none') {
+          slot.lastPe = 'none';
+          slot.el.style.pointerEvents = 'none';
+        }
+        if (slot.lastAriaHidden !== 'true') {
+          slot.lastAriaHidden = 'true';
+          slot.el.setAttribute('aria-hidden', 'true');
+        }
         return;
       }
 
@@ -164,10 +190,19 @@ export function createVirtualRingCarousel(options) {
       const absD = Math.abs(d);
 
       if (absD >= 2.08 || !item) {
-        slot.el.style.visibility = 'hidden';
+        if (slot.lastVis !== 'hidden') {
+          slot.lastVis = 'hidden';
+          slot.el.style.visibility = 'hidden';
+        }
         slot.el.style.opacity = '0';
-        slot.el.style.pointerEvents = 'none';
-        slot.el.setAttribute('aria-hidden', 'true');
+        if (slot.lastPe !== 'none') {
+          slot.lastPe = 'none';
+          slot.el.style.pointerEvents = 'none';
+        }
+        if (slot.lastAriaHidden !== 'true') {
+          slot.lastAriaHidden = 'true';
+          slot.el.setAttribute('aria-hidden', 'true');
+        }
         return;
       }
 
@@ -204,14 +239,36 @@ export function createVirtualRingCarousel(options) {
 
       const xPx = d * cachedSlotWidth;
       const isCenterHero = absD < 0.42;
+      const nextZ = String(zIndex);
+      const nextPe = opacity > 0.18 ? 'auto' : 'none';
+      const nextAriaHidden = opacity < 0.03 ? 'true' : 'false';
+      const nextHaloOp = heroP.toFixed(3);
 
-      slot.el.classList.toggle('is-active', isCenterHero);
-      slot.el.setAttribute('aria-selected', isCenterHero ? 'true' : 'false');
-      slot.el.setAttribute('aria-hidden', opacity < 0.03 ? 'true' : 'false');
-      slot.el.style.visibility = 'visible';
-      slot.el.style.pointerEvents = opacity > 0.18 ? 'auto' : 'none';
-      slot.el.style.zIndex = String(zIndex);
-      slot.el.style.setProperty('--hero-p', heroP.toFixed(3));
+      if (slot.lastActive !== isCenterHero) {
+        slot.lastActive = isCenterHero;
+        slot.el.classList.toggle('is-active', isCenterHero);
+        slot.el.setAttribute('aria-selected', isCenterHero ? 'true' : 'false');
+      }
+      if (slot.lastAriaHidden !== nextAriaHidden) {
+        slot.lastAriaHidden = nextAriaHidden;
+        slot.el.setAttribute('aria-hidden', nextAriaHidden);
+      }
+      if (slot.lastVis !== 'visible') {
+        slot.lastVis = 'visible';
+        slot.el.style.visibility = 'visible';
+      }
+      if (slot.lastPe !== nextPe) {
+        slot.lastPe = nextPe;
+        slot.el.style.pointerEvents = nextPe;
+      }
+      if (slot.lastZIndex !== nextZ) {
+        slot.lastZIndex = nextZ;
+        slot.el.style.zIndex = nextZ;
+      }
+      if (slot.lastHaloOp !== nextHaloOp) {
+        slot.lastHaloOp = nextHaloOp;
+        slot.haloSpan.style.opacity = nextHaloOp;
+      }
       slot.el.style.transform = `translate3d(calc(-50% + ${xPx.toFixed(2)}px), -50%, 0) scale(${scale.toFixed(4)})`;
       slot.el.style.opacity = opacity.toFixed(3);
     });
@@ -450,13 +507,30 @@ export function createVirtualRingCarousel(options) {
       animateToVirtualIndex(targetIdx, velSlotsPerSec, dir, true);
     };
 
+    let pointerStoppedSpring = false;
     stageEl.addEventListener('pointerdown', () => {
       // 桌機與觸控皆保障 0ms 打斷飛行中的彈簧
-      if (spring.isActive()) wasMidFlight = true;
+      if (spring.isActive()) {
+        wasMidFlight = true;
+        pointerStoppedSpring = true;
+      }
       spring.stop();
     }, { passive: true });
 
+    const snapBackIfPointerOnly = () => {
+      if (!pointerStoppedSpring) return;
+      pointerStoppedSpring = false;
+      if (pointerActive || items.length === 0) return;
+      if (wasMidFlight || Math.abs(virtualIndex - Math.round(virtualIndex)) > 0.01) {
+        wasMidFlight = false;
+        animateToVirtualIndex(Math.round(virtualIndex), 0, 0, false);
+      }
+    };
+    stageEl.addEventListener('pointerup', snapBackIfPointerOnly, { passive: true });
+    stageEl.addEventListener('pointercancel', snapBackIfPointerOnly, { passive: true });
+
     stageEl.addEventListener('touchstart', (e) => {
+      pointerStoppedSpring = false;
       if (!e.touches || e.touches.length !== 1) return;
       onStart(e.touches[0].clientX, e.touches[0].clientY);
     }, { passive: true });

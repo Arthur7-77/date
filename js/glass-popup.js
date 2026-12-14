@@ -24,7 +24,9 @@ import {
   surfaceColorOf
 } from './vendor-glass-engine.js';
 import { drawDom } from './vendor-dom-snapshot.js';
-import { prefersReducedMotion } from './physics.js';
+import { prefersReducedMotion, setMotionBusy, shouldSkipFrame60Hz } from './physics.js';
+
+const HEADER_FLIGHT_BACKDROP = 'blur(8px) saturate(1.9)';
 
 const CARD = {
   tint: 0.54,
@@ -175,17 +177,27 @@ function ensurePageBuffer(st) {
   return st.page;
 }
 
+function syncInlineScrollOffset(st) {
+  if (!st || st.mode === 'header-popover' || !st.measuredScrollEl) return;
+  const curScroll = st.measuredScrollEl.scrollTop || 0;
+  const dy = curScroll - (st.measuredScrollTop || 0);
+  if (Math.abs(dy) < 0.25) return;
+  st.baseTop = st.rawBaseTop - dy;
+  st.c.top = st.baseTop + st.openMarginTop * clamp(st.open.x, 0, 1);
+  st.a.top = st.rawATop - dy;
+}
+
 function measurePopupPair(st) {
   const { drawerEl, stageEl, originEl, swayEl, openMarginTop, mode } = st;
   if (mode === 'header-popover') {
-    const vw = (typeof window !== 'undefined' && window.innerWidth) || 390;
-    const dRect = drawerEl.getBoundingClientRect();
-    const cW = Math.max(drawerEl.offsetWidth || dRect.width || 300, 1);
-    const cH = Math.max(drawerEl.offsetHeight || dRect.height || 180, 1);
+    const vw = document.documentElement?.clientWidth || window.innerWidth || 390;
+    const cW = Math.max(drawerEl.offsetWidth || 300, 1);
+    const cH = Math.max(drawerEl.offsetHeight || 180, 1);
     const parsedTop = parseFloat(drawerEl.style.top || '');
-    const cTop = Number.isFinite(parsedTop) ? parsedTop : (dRect.top || 84);
+    const cTop = Number.isFinite(parsedTop) ? parsedTop : (drawerEl.getBoundingClientRect().top || 84);
     const cLeft = (vw - cW) / 2;
     st.baseTop = cTop;
+    st.rawBaseTop = cTop;
     st.c = { left: cLeft, top: cTop, width: cW, height: cH };
   } else {
     const dRect = drawerEl.getBoundingClientRect();
@@ -195,6 +207,9 @@ function measurePopupPair(st) {
     const cW = Math.max(stageEl.offsetWidth || sRect.width || 180, 1);
     const cH = Math.max(stageEl.offsetHeight || sRect.height || 80, 1);
     st.baseTop = baseTop;
+    st.rawBaseTop = baseTop;
+    st.measuredScrollEl = drawerEl.closest('#mobileSheetScrollBody, #previewSection');
+    st.measuredScrollTop = st.measuredScrollEl ? (st.measuredScrollEl.scrollTop || 0) : 0;
     st.c = {
       left: sRect.left,
       top: baseTop + openMarginTop * clamp(st.open.x, 0, 1),
@@ -220,15 +235,18 @@ function measurePopupPair(st) {
         width: oW,
         height: oH
       };
+      st.rawATop = aTop;
       return;
     }
   }
+  const fallbackATop = st.baseTop - 38;
   st.a = {
     left: st.c.left + st.c.width - 30,
-    top: st.baseTop - 38,
+    top: fallbackATop,
     width: 30,
     height: 30
   };
+  st.rawATop = fallbackATop;
 }
 
 function readPopupColors(st, engine) {
@@ -783,10 +801,6 @@ function writePopupDomFrame(st) {
           const sx = Math.max(0.08, (s.panel.hx * 2) / Math.max(s.c.width, 1));
           const sy = Math.max(0.08, (s.panel.hy * 2) / Math.max(s.c.height, 1));
           const alpha = smooth(0, 0.08, t);
-          st.headerGlassEl.style.left = `${s.c.left.toFixed(2)}px`;
-          st.headerGlassEl.style.top = `${s.c.top.toFixed(2)}px`;
-          st.headerGlassEl.style.width = `${s.c.width.toFixed(2)}px`;
-          st.headerGlassEl.style.height = `${s.c.height.toFixed(2)}px`;
           st.headerGlassEl.style.transform = `translate3d(${dx.toFixed(2)}px, ${dy.toFixed(2)}px, 0) scale(${sx.toFixed(4)}, ${sy.toFixed(4)})`;
           st.headerGlassEl.style.opacity = alpha.toFixed(3);
         }
@@ -811,10 +825,26 @@ function writePopupDomFrame(st) {
       }
     }
 
-    drawerEl.style.setProperty('--glass-items', st.reveal.toFixed(3));
-    drawerEl.style.setProperty('--glass-out', st.out.toFixed(3));
-    drawerEl.style.setProperty('--glass-gap', String(isHeaderMode ? HEADER_ITEMS.gap : GOOEY.itemsGap));
-    drawerEl.style.setProperty('--glass-fade', String(isHeaderMode ? HEADER_ITEMS.fade : GOOEY.itemsFade));
+    if (Array.isArray(st.itemEntries) && st.itemEntries.length > 0) {
+      const gap = isHeaderMode ? HEADER_ITEMS.gap : GOOEY.itemsGap;
+      const fade = Math.max(1e-4, isHeaderMode ? HEADER_ITEMS.fade : GOOEY.itemsFade);
+      const outVal = settledOpen ? 1 : st.out;
+      for (let i = 0; i < st.itemEntries.length; i++) {
+        const item = st.itemEntries[i];
+        if (!item || !item.el) continue;
+        const itemIn = settledOpen ? 1 : clamp((st.reveal - item.index * gap) / fade, 0, 1);
+        const itemOp = (outVal * itemIn).toFixed(3);
+        const itemTy = itemIn < 0.999 ? `0px ${((1 - itemIn) * 6).toFixed(2)}px` : '0px 0px';
+        if (item.lastOp !== itemOp) {
+          item.lastOp = itemOp;
+          item.el.style.opacity = itemOp;
+        }
+        if (item.lastTy !== itemTy) {
+          item.lastTy = itemTy;
+          item.el.style.translate = itemTy;
+        }
+      }
+    }
   } else {
     const { cx, cy, hx, hy, r } = s.panel;
     const boxW = Math.max(2, hx * 2);
@@ -903,6 +933,16 @@ function clearInlineDomStyles(st) {
   st.drawerEl.style.removeProperty('--glass-out');
   st.drawerEl.style.removeProperty('--glass-gap');
   st.drawerEl.style.removeProperty('--glass-fade');
+  if (Array.isArray(st.itemEntries)) {
+    for (let i = 0; i < st.itemEntries.length; i++) {
+      const item = st.itemEntries[i];
+      if (!item || !item.el) continue;
+      item.lastOp = '';
+      item.lastTy = '';
+      item.el.style.opacity = '';
+      item.el.style.translate = '';
+    }
+  }
 }
 
 function scheduleInlineDetach(st) {
@@ -1139,7 +1179,10 @@ function stepGrow(st, dt) {
 let stopEngineDriver = null;
 
 function stepActivePopups(dtRaw) {
-  if (activePopups.size === 0) return false;
+  if (activePopups.size === 0) {
+    setMotionBusy('glass-popup', false);
+    return false;
+  }
   if (document.hidden) {
     Array.from(activePopups).forEach((drawerEl) => {
       const st = popupStates.get(drawerEl);
@@ -1148,6 +1191,7 @@ function stepActivePopups(dtRaw) {
       else finalizeClose(st);
     });
     activePopups.clear();
+    setMotionBusy('glass-popup', false);
     return false;
   }
 
@@ -1161,10 +1205,13 @@ function stepActivePopups(dtRaw) {
     }
     return true;
   });
-  if (list.length === 0) return false;
+  if (list.length === 0) {
+    setMotionBusy('glass-popup', false);
+    return false;
+  }
 
-  // Batch READ phase first across all active drawers (zero Read-Write thrashing)
-  list.forEach((el) => measurePopupPair(popupStates.get(el)));
+  // Batch READ phase first across all active drawers (track container scroll delta without per-frame getBoundingClientRect)
+  list.forEach((el) => syncInlineScrollOffset(popupStates.get(el)));
 
   const engine = solidMode ? null : getGlassEngine();
 
@@ -1234,11 +1281,17 @@ function stepActivePopups(dtRaw) {
     }
   });
 
-  return activePopups.size > 0;
+  const stillGoing = activePopups.size > 0;
+  if (!stillGoing) setMotionBusy('glass-popup', false);
+  return stillGoing;
 }
 
 function startPopupLoop() {
-  if (activePopups.size === 0) return;
+  if (activePopups.size === 0) {
+    setMotionBusy('glass-popup', false);
+    return;
+  }
+  setMotionBusy('glass-popup', true);
   const needsWebgl = Array.from(activePopups).some((el) => Boolean(popupStates.get(el)?.view));
   const engine = needsWebgl && !solidMode ? getGlassEngine() : null;
   if (engine && typeof engine.drive === 'function') {
@@ -1260,15 +1313,15 @@ function startPopupLoop() {
   }
 
   if (popupRafId) return;
-  popupLastTs = performance.now() - 16.7;
+  popupLastTs = 0;
 
   const tick = (now) => {
     popupRafId = 0;
-    const elapsed = now - popupLastTs;
-    if (elapsed < 13.5) {
+    if (shouldSkipFrame60Hz(now, popupLastTs)) {
       popupRafId = requestAnimationFrame(tick);
       return;
     }
+    const elapsed = popupLastTs > 0 ? Math.max(1, now - popupLastTs) : 16.67;
     popupLastTs = now;
     const keepGoing = stepActivePopups(elapsed / 1000);
     if (keepGoing) {
@@ -1368,6 +1421,7 @@ export function openDetailGlassPopup(drawerEl, opts = {}) {
   }
 
   let stretchMaxIndex = 0;
+  const itemEntries = [];
   if (opening === 'stretch') {
     drawerEl.dataset.lgDropdownStretch = '1';
     const rawItems = Array.isArray(items) && items.length > 0
@@ -1379,11 +1433,13 @@ export function openDetailGlassPopup(drawerEl, opts = {}) {
       const itemIdx = raw && typeof raw.index === 'number' ? raw.index : idx;
       el.dataset.glassItem = '1';
       el.style.setProperty('--glass-i', String(itemIdx));
+      itemEntries.push({ el, index: itemIdx, lastOp: '', lastTy: '' });
       if (itemIdx > stretchMaxIndex) stretchMaxIndex = itemIdx;
     });
   } else {
     delete drawerEl.dataset.lgDropdownStretch;
   }
+  st.itemEntries = itemEntries;
   st.maxIndex = stretchMaxIndex;
 
   if (originEl && originEl.isConnected) {
@@ -1587,6 +1643,7 @@ export function openHeaderGlassPopup(menuEl, opts = {}) {
   }
 
   let maxIdx = 0;
+  const headerItemEntries = [];
   const rawItems = Array.isArray(items) ? items : [];
   rawItems.forEach((raw, idx) => {
     const el = raw && raw.el ? raw.el : raw;
@@ -1594,8 +1651,10 @@ export function openHeaderGlassPopup(menuEl, opts = {}) {
     const itemIdx = raw && typeof raw.index === 'number' ? raw.index : idx;
     el.dataset.lgSelectItem = '1';
     el.style.setProperty('--glass-i', String(itemIdx));
+    headerItemEntries.push({ el, index: itemIdx, lastOp: '', lastTy: '' });
     if (itemIdx > maxIdx) maxIdx = itemIdx;
   });
+  st.itemEntries = headerItemEntries;
   st.maxIndex = maxIdx;
 
   [originEl, swayEl].forEach((el) => {
@@ -1619,9 +1678,7 @@ export function openHeaderGlassPopup(menuEl, opts = {}) {
   st.snapEpoch++;
   if (st.page) st.page.stale = true;
   st.colorsDirty = true;
-  st.liveFilterValue = (!solidMode && typeof st.prepareFilter === 'function')
-    ? st.prepareFilter(menuEl)
-    : '';
+  st.liveFilterValue = '';
 
   if (instant || prefersReducedMotion()) {
     hideHeaderGlassEl(st);
@@ -1641,7 +1698,7 @@ export function openHeaderGlassPopup(menuEl, opts = {}) {
   glassEl.style.height = `${st.c.height.toFixed(2)}px`;
   glassEl.style.zIndex = '2';
   glassEl.style.display = 'block';
-  syncHeaderGlassBackdrop(st, st.liveFilterValue);
+  syncHeaderGlassBackdrop(st, !solidMode ? HEADER_FLIGHT_BACKDROP : '');
   menuEl.style.zIndex = '3';
 
   if (sameReversing) {
@@ -1723,10 +1780,6 @@ export function closeHeaderGlassPopup(menuEl, opts = {}) {
   }
 
   if (st.view) detachEngineView(st);
-  const activeFilterValue = menuEl.style.backdropFilter
-    || st.liveFilterValue
-    || ((!solidMode && typeof st.prepareFilter === 'function') ? st.prepareFilter(menuEl) : '');
-  st.liveFilterValue = activeFilterValue;
 
   const glassEl = ensureHeaderGlassEl(st);
   glassEl.style.left = `${st.c.left.toFixed(2)}px`;
@@ -1737,7 +1790,7 @@ export function closeHeaderGlassPopup(menuEl, opts = {}) {
   glassEl.style.opacity = '1';
   glassEl.style.zIndex = '0';
   glassEl.style.display = 'block';
-  syncHeaderGlassBackdrop(st, activeFilterValue);
+  syncHeaderGlassBackdrop(st, !solidMode ? HEADER_FLIGHT_BACKDROP : '');
 
   st.goal = 0;
   st.active = true;

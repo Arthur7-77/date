@@ -1,13 +1,29 @@
-# Local tooling & Wrangler isolated Worker dependencies
+# Local tooling, editor & AI assistant files
+.agents/
+.claude/
+.impeccable/
+.trail/
+.vscode/
+skills-lock.json
+
+# Local Wrangler / npm dependencies & stray backups
 node_modules/
 .wrangler/
 worker/.wrangler/
 worker/node_modules/
 worker/.dev.vars
 .dev.vars
+wrangler.jsonc.txt
 *.log
 .DS_Store
 Thumbs.db
+
+# Dev-only docs & reference packages (kept locally, not deployed to GitHub)
+AGENTS.md
+LIQUID_GLASS.md
+docs/
+package.json
+package-lock.json
 
 # Nested standalone repo (bilalgursen/liquid-glass reference copy, not deployed)
 liquid-glass/

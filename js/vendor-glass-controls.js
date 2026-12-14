@@ -613,25 +613,52 @@ async function createRuntime() {
     }
   }
 
+  const hasVisibleView = (needCursorLight = false) => {
+    for (const v of views) {
+      if (v.visible && (!needCursorLight || v.spec().cursorLight)) return true;
+    }
+    return false;
+  };
+  const isTargetInAnyView = (target) => {
+    if (!(target instanceof Node)) return false;
+    for (const v of views) {
+      const host = v.canvas.parentElement;
+      if (host && (host.contains(target) || host.parentElement?.contains(target))) return true;
+    }
+    return false;
+  };
+  const hasLitView = () => {
+    for (const v of views) {
+      if (v.light.press || v.light.glow.x > 0.002) return true;
+    }
+    return false;
+  };
+
   const pointer = { x: 0, y: 0, active: false, moved: false, mix: 0 };
   window.addEventListener('pointermove', (e) => {
+    if (e.pointerType !== 'mouse') return;
     pointer.x = e.clientX;
     pointer.y = e.clientY;
     pointer.active = true;
     pointer.moved = true;
-    wake();
+    if (hasVisibleView(true) || pointer.mix > 0) wake();
   }, { passive: true });
   window.addEventListener('scroll', () => {
+    if (!pointer.active || !hasVisibleView(true)) return;
     pointer.moved = true;
     wake();
   }, { passive: true, capture: true });
   document.documentElement.addEventListener('pointerleave', () => {
+    if (!pointer.active && pointer.mix === 0) return;
     pointer.active = false;
     pointer.moved = true;
-    wake();
+    if (hasVisibleView(true) || pointer.mix > 0) wake();
   });
+  const wakeIfRelevant = (e) => {
+    if (hasLitView() || isTargetInAnyView(e?.target)) wake();
+  };
   for (const type of ['pointerdown', 'pointerup', 'pointercancel', 'pointerout']) {
-    window.addEventListener(type, wake, { passive: true, capture: true });
+    window.addEventListener(type, wakeIfRelevant, { passive: true, capture: true });
   }
 
   const beam = { x: 0, y: 0, over: null, id: -1 };
@@ -643,6 +670,7 @@ async function createRuntime() {
   }, { passive: true, capture: true });
   window.addEventListener('pointerdown', (e) => {
     if (!LIGHT.on || e.button !== 0 || HANDED_ON.has(e)) return;
+    if (!isTargetInAnyView(e.target)) return;
     beam.x = e.clientX;
     beam.y = e.clientY;
     beam.over = e.target;

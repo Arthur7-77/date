@@ -11,9 +11,12 @@
 
 import {
   applyCappedRubberBand,
+  isMotionBusy,
   LIQUID_SPRINGS,
+  onMotionIdle,
   prefersReducedMotion,
   rubberBandHyperbolic,
+  shouldSkipFrame60Hz,
   stepSpring,
   triggerHaptic
 } from './physics.js';
@@ -784,6 +787,7 @@ export function registerOuterShell(el, presetName = 'header') {
     lastR: -1,
     lastFilterValue: '',
     debounceTimer: null,
+    idleUnsub: null,
     ro: null
   };
 
@@ -792,6 +796,18 @@ export function registerOuterShell(el, presetName = 'header') {
       if (entry.debounceTimer) clearTimeout(entry.debounceTimer);
       entry.debounceTimer = setTimeout(() => {
         entry.debounceTimer = null;
+        if (isMotionBusy()) {
+          if (!entry.idleUnsub) {
+            entry.idleUnsub = onMotionIdle(() => {
+              if (entry.idleUnsub) {
+                entry.idleUnsub();
+                entry.idleUnsub = null;
+              }
+              updateSingleShell(entry);
+            });
+          }
+          return;
+        }
         updateSingleShell(entry);
       }, 90);
     });
@@ -1324,7 +1340,10 @@ function attachGelButtonPhysics() {
         h: 44,
         maxSide: 44,
         isSmall: true,
-        maxReach: 10
+        maxReach: 10,
+        hasBleed: el.hasAttribute('data-lg-bleed-left') || el.hasAttribute('data-lg-bleed-right') || el.hasAttribute('data-lg-bleed-self'),
+        lastTranslate: '',
+        lastScale: ''
       };
       gelStates.set(el, st);
     }
@@ -1339,8 +1358,14 @@ function attachGelButtonPhysics() {
   };
 
   const clearInlineGel = (st) => {
-    st.el.style.translate = '';
-    st.el.style.scale = '';
+    if (st.lastTranslate !== '') {
+      st.el.style.translate = '';
+      st.lastTranslate = '';
+    }
+    if (st.lastScale !== '') {
+      st.el.style.scale = '';
+      st.lastScale = '';
+    }
     st.el.style.removeProperty('--lg-bleed-boost');
     delete st.el.dataset.lgGelActive;
     st.tx.x = st.tx.v = 0;
@@ -1354,18 +1379,18 @@ function attachGelButtonPhysics() {
 
   const startLoop = () => {
     if (rafId || activeAnimSet.size === 0) return;
-    lastTickTs = performance.now();
+    lastTickTs = 0;
     const tick = (now) => {
       rafId = 0;
       if (document.hidden) {
         Array.from(activeAnimSet).forEach((st) => clearInlineGel(st));
         return;
       }
-      const elapsed = now - lastTickTs;
-      if (elapsed < 13.5) {
+      if (shouldSkipFrame60Hz(now, lastTickTs)) {
         rafId = requestAnimationFrame(tick);
         return;
       }
+      const elapsed = lastTickTs > 0 ? Math.max(1, now - lastTickTs) : 16.67;
       lastTickTs = now;
       const dt = Math.min(0.034, Math.max(0.001, elapsed / 1000));
 
@@ -1400,12 +1425,20 @@ function attachGelButtonPhysics() {
         const sx = st.grow.x * stretchSx * (1 + wobbleX);
         const sy = st.grow.x * stretchSy * (1 + wobbleY);
 
-        st.el.style.translate = (Math.abs(st.tx.x) > 0.01 || Math.abs(st.ty.x) > 0.01)
+        const nextTranslate = (Math.abs(st.tx.x) > 0.01 || Math.abs(st.ty.x) > 0.01)
           ? `${st.tx.x.toFixed(2)}px ${st.ty.x.toFixed(2)}px`
           : '';
-        st.el.style.scale = (Math.abs(sx - 1) > 1e-4 || Math.abs(sy - 1) > 1e-4)
+        if (nextTranslate !== st.lastTranslate) {
+          st.lastTranslate = nextTranslate;
+          st.el.style.translate = nextTranslate;
+        }
+        const nextScale = (Math.abs(sx - 1) > 1e-4 || Math.abs(sy - 1) > 1e-4)
           ? `${sx.toFixed(4)} ${sy.toFixed(4)}`
           : '';
+        if (nextScale !== st.lastScale) {
+          st.lastScale = nextScale;
+          st.el.style.scale = nextScale;
+        }
 
         const moving = mx || my || mg || mhx || mhy;
         if (!moving) {
@@ -1547,7 +1580,7 @@ function attachGelButtonPhysics() {
     st.targetTy = ty;
 
     const pullFrac = Math.min(1, Math.hypot(tx, ty) / Math.max(1, maxReach));
-    if (st.el.hasAttribute('data-lg-bleed-left') || st.el.hasAttribute('data-lg-bleed-right') || st.el.hasAttribute('data-lg-bleed-self')) {
+    if (st.hasBleed) {
       st.el.style.setProperty('--lg-bleed-boost', (1 + pullFrac * 0.38).toFixed(3));
     }
     activeAnimSet.add(st);
@@ -1853,7 +1886,7 @@ function finalizeGlassSelectClose(st) {
 
 function startGlassSelectLoop() {
   if (glassSelectRafId || activeGlassSelectPanels.size === 0) return;
-  glassSelectLastTs = performance.now() - 16.7;
+  glassSelectLastTs = 0;
 
   const tick = (now) => {
     glassSelectRafId = 0;
@@ -1876,11 +1909,11 @@ function startGlassSelectLoop() {
       return;
     }
 
-    const elapsed = now - glassSelectLastTs;
-    if (elapsed < 13.5) {
+    if (shouldSkipFrame60Hz(now, glassSelectLastTs)) {
       glassSelectRafId = requestAnimationFrame(tick);
       return;
     }
+    const elapsed = glassSelectLastTs > 0 ? Math.max(1, now - glassSelectLastTs) : 16.67;
     glassSelectLastTs = now;
     const dt = Math.min(0.034, Math.max(0.001, elapsed / 1000));
     const reduced = prefersReducedMotion();
@@ -2810,7 +2843,7 @@ function stepStretchMenuFrame(st, dt) {
 
 function startGlassMenuLoop() {
   if (glassMenuRafId || activeGlassMenuPopovers.size === 0) return;
-  glassMenuLastTs = performance.now() - 16.7;
+  glassMenuLastTs = 0;
 
   const tick = (now) => {
     glassMenuRafId = 0;
@@ -2825,11 +2858,11 @@ function startGlassMenuLoop() {
       return;
     }
 
-    const elapsed = now - glassMenuLastTs;
-    if (elapsed < 13.5) {
+    if (shouldSkipFrame60Hz(now, glassMenuLastTs)) {
       glassMenuRafId = requestAnimationFrame(tick);
       return;
     }
+    const elapsed = glassMenuLastTs > 0 ? Math.max(1, now - glassMenuLastTs) : 16.67;
     glassMenuLastTs = now;
     const dt = Math.min(0.034, Math.max(0.001, elapsed / 1000));
     const reduced = prefersReducedMotion();

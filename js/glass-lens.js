@@ -232,10 +232,13 @@ export function attachGlassTabsLens(containerEl, thumbEl, options = {}) {
     return Number.isFinite(raw) ? raw : 0;
   };
   let baseLeft = getBaseLeft();
+  let lastThumbW = -1;
 
   const placeThumb = (left, w) => {
-    baseLeft = getBaseLeft();
-    if (w > 0) thumbEl.style.width = `${w}px`;
+    if (w > 0 && Math.abs(w - lastThumbW) > 0.25) {
+      lastThumbW = w;
+      thumbEl.style.width = `${w}px`;
+    }
     thumbEl.style.transform = `translate3d(${(left - baseLeft).toFixed(2)}px, 0, 0)`;
     thumbEl.dataset.lastLeft = String(left);
     if (!thumbEl.classList.contains('rb-role-nav-thumb')) {
@@ -308,6 +311,20 @@ export function attachGlassTabsLens(containerEl, thumbEl, options = {}) {
   let ioVisible = false;
   let wasTraveling = false;
   let lastHapticBtn = null;
+  let cachedRootBox = null;
+  let cachedOptionBoxes = null;
+  let cachedTrackOffsetW = 0;
+  let cachedTrackOffsetH = 0;
+  let optionsPaintDirty = true;
+  let lastOptionsPaintKey = '';
+  let lastPaintBw = 0;
+  let lastPaintBh = 0;
+  let lastPaintFw = 0;
+  let lastPaintFh = 0;
+  const optBackCanvas = document.createElement('canvas');
+  const optFrontCanvas = document.createElement('canvas');
+  const optBackCtx = optBackCanvas.getContext('2d');
+  const optFrontCtx = optFrontCanvas.getContext('2d');
 
   const isLayoutVisible = () =>
     root.isConnected &&
@@ -349,22 +366,39 @@ export function attachGlassTabsLens(containerEl, thumbEl, options = {}) {
 
   const optionBoxes = () => {
     const a = root.getBoundingClientRect();
-    return getOptionButtons().map((el) => {
+    cachedRootBox = a;
+    cachedTrackOffsetW = root.offsetWidth;
+    cachedTrackOffsetH = root.offsetHeight;
+    baseLeft = getBaseLeft();
+    cachedOptionBoxes = getOptionButtons().map((el) => {
       const b = el.getBoundingClientRect();
       return {
         el,
+        leftInRoot: b.left - a.left,
         x: b.left - a.left + b.width / 2,
         y: b.top - a.top + b.height / 2,
         w: b.width,
         h: b.height
       };
     });
+    return cachedOptionBoxes;
   };
 
-  const nearest = (x, y) => {
+  const refreshCachedGeometry = () => optionBoxes();
+
+  const computeOptionsPaintKey = () => {
+    const theme = document.documentElement.getAttribute('data-theme') || '';
+    const mem = document.body.classList.contains('is-memory-mode') ? '1' : '0';
+    const btns = getOptionButtons();
+    const labels = btns.map((b) => `${b.textContent.trim()}:${isBtnSelected(b) ? 1 : 0}`).join('|');
+    return `${theme}|${mem}|${selectedColor}|${root.offsetWidth}x${root.offsetHeight}|${labels}`;
+  };
+
+  const nearest = (x, y, boxes = null) => {
     let best = null;
     let d = Infinity;
-    for (const o of optionBoxes()) {
+    const list = boxes || cachedOptionBoxes || optionBoxes();
+    for (const o of list) {
       const dd = Math.abs(o.x - x) + Math.abs(o.y - y) * 4;
       if (dd < d) {
         d = dd;
@@ -434,8 +468,8 @@ export function attachGlassTabsLens(containerEl, thumbEl, options = {}) {
       }
       let goal = target;
       if (dragX !== null) {
-        const all = optionBoxes();
-        const near = nearest(dragX, dragY ?? my.x);
+        const all = cachedOptionBoxes || optionBoxes();
+        const near = nearest(dragX, dragY ?? my.x, all);
         if (near && all.length) {
           const xs = all.map((o) => o.x);
           goal = { x: clamp(dragX, Math.min(...xs), Math.max(...xs)), y: near.y, w: near.w, h: near.h, r: target.r };
@@ -488,7 +522,14 @@ export function attachGlassTabsLens(containerEl, thumbEl, options = {}) {
       const isCompactPill = tall <= 30;
       const padTop = Math.round(tall * 0.3 + 6);
       const padBottom = Math.round(tall * 1.1 + 8);
-      const box = root.getBoundingClientRect();
+      if (!cachedRootBox || !(cachedTrackOffsetW > 0)) {
+        refreshCachedGeometry();
+      }
+      const box = cachedRootBox;
+      const trackW = cachedTrackOffsetW || root.offsetWidth;
+      const trackH = cachedTrackOffsetH || root.offsetHeight;
+      const lensBoxW = trackW + 2 * padX;
+      const lensBoxH = trackH + padTop + padBottom;
       const unit = (mh.x / OPTION_UNITS) * s;
       const swell = 1 + TRAVEL_H * p;
       const hx = (mw.x / 2) * (1 + TRAVEL_W * p) * s;
@@ -500,8 +541,8 @@ export function attachGlassTabsLens(containerEl, thumbEl, options = {}) {
       return {
         left: -padX,
         top: -padTop,
-        width: root.offsetWidth + 2 * padX,
-        height: root.offsetHeight + padTop + padBottom,
+        width: lensBoxW,
+        height: lensBoxH,
         unit,
         cx: padX + mx.x,
         cy: padTop + my.x,
@@ -520,12 +561,80 @@ export function attachGlassTabsLens(containerEl, thumbEl, options = {}) {
         edgeClear: 0,
         refraction: {
           paint: (back, front) => {
+            const key = computeOptionsPaintKey();
+            const bw = back.canvas.width;
+            const bh = back.canvas.height;
+            const fw = front.canvas.width;
+            const fh = front.canvas.height;
+            if (!optionsPaintDirty && key === lastOptionsPaintKey) {
+              if (bw === lastPaintBw && bh === lastPaintBh && fw === lastPaintFw && fh === lastPaintFh) {
+                return false;
+              }
+              if (optBackCtx && optFrontCtx && optFrontCanvas.width === fw && optFrontCanvas.height === fh) {
+                back.save();
+                back.setTransform(1, 0, 0, 1, 0, 0);
+                back.drawImage(optBackCanvas, 0, 0, optBackCanvas.width, optBackCanvas.height, 0, 0, bw, bh);
+                back.restore();
+                front.save();
+                front.setTransform(1, 0, 0, 1, 0, 0);
+                front.drawImage(optFrontCanvas, 0, 0);
+                front.restore();
+                lastPaintBw = bw;
+                lastPaintBh = bh;
+                lastPaintFw = fw;
+                lastPaintFh = fh;
+                return;
+              }
+            }
+            if (optBackCtx && optFrontCtx) {
+              if (optBackCanvas.width !== fw || optBackCanvas.height !== fh) {
+                optBackCanvas.width = fw;
+                optBackCanvas.height = fh;
+              }
+              if (optFrontCanvas.width !== fw || optFrontCanvas.height !== fh) {
+                optFrontCanvas.width = fw;
+                optFrontCanvas.height = fh;
+              }
+              const sx = fw / Math.max(1, lensBoxW);
+              const sy = fh / Math.max(1, lensBoxH);
+              optBackCtx.setTransform(1, 0, 0, 1, 0, 0);
+              optBackCtx.clearRect(0, 0, fw, fh);
+              optBackCtx.setTransform(sx, 0, 0, sy, 0, 0);
+              optBackCtx.translate(padX, padTop);
+              optFrontCtx.setTransform(1, 0, 0, 1, 0, 0);
+              optFrontCtx.clearRect(0, 0, fw, fh);
+              optFrontCtx.setTransform(sx, 0, 0, sy, 0, 0);
+              optFrontCtx.translate(padX, padTop);
+              paintOptions(optBackCtx, optFrontCtx, root, selectedColor, through, () => {
+                optionsPaintDirty = true;
+                view.dirty = true;
+                engine.wake();
+              });
+              back.save();
+              back.setTransform(1, 0, 0, 1, 0, 0);
+              back.drawImage(optBackCanvas, 0, 0, fw, fh, 0, 0, bw, bh);
+              back.restore();
+              front.save();
+              front.setTransform(1, 0, 0, 1, 0, 0);
+              front.drawImage(optFrontCanvas, 0, 0);
+              front.restore();
+              lastOptionsPaintKey = key;
+              optionsPaintDirty = false;
+              lastPaintBw = bw;
+              lastPaintBh = bh;
+              lastPaintFw = fw;
+              lastPaintFh = fh;
+              return;
+            }
             back.translate(padX, padTop);
             front.translate(padX, padTop);
             paintOptions(back, front, root, selectedColor, through, () => {
+              optionsPaintDirty = true;
               view.dirty = true;
               engine.wake();
             });
+            lastOptionsPaintKey = key;
+            optionsPaintDirty = false;
           },
           refract: lerp(6, isCompactPill ? 22 : 37, pc) * OPTICS * lerp(0.06, 1, pc),
           magnify: 0.12 * pc,
@@ -539,14 +648,18 @@ export function attachGlassTabsLens(containerEl, thumbEl, options = {}) {
         reflection: {
           height: tall,
           paint: (around, reach) => {
+            const aroundRoot =
+              root.closest('#mobileSheetFloatHeader, #mobilePaneList, #roleSwitcherPopover, .rb-toolbar, #mobileSheetSurface') ||
+              root.parentElement ||
+              root;
             drawAround(
               around,
-              document.body,
+              aroundRoot,
               {
                 left: box.left - padX,
                 top: box.top - padTop,
-                width: root.offsetWidth + 2 * padX,
-                height: root.offsetHeight + padTop + padBottom
+                width: lensBoxW,
+                height: lensBoxH
               },
               reach,
               {
@@ -640,6 +753,8 @@ export function attachGlassTabsLens(containerEl, thumbEl, options = {}) {
     const next = measure(btn);
     if (!next) return;
     selectedColor = getComputedStyle(btn).color;
+    refreshCachedGeometry();
+    optionsPaintDirty = true;
 
     if (apart) {
       apart = false;
@@ -679,17 +794,14 @@ export function attachGlassTabsLens(containerEl, thumbEl, options = {}) {
     const isActive = Boolean(opts.active);
     const immediate = Boolean(opts.immediate);
     const isPressed = Boolean(opts.pressed);
-    const btns = getOptionButtons();
-    if (btns.length < 2) return;
-
     const p = Math.max(0, Math.min(1, Number(rawProgress) || 0));
-    const first = btns[0];
-    const last = btns[btns.length - 1];
-    const left = lerp(first.offsetLeft, last.offsetLeft, p);
-    const w = lerp(first.offsetWidth, last.offsetWidth, p);
-    placeThumb(left, w);
 
     if (immediate || isReducedOrSolid()) {
+      const btns = getOptionButtons();
+      if (btns.length < 2) return;
+      const first = btns[0];
+      const last = btns[btns.length - 1];
+      placeThumb(lerp(first.offsetLeft, last.offsetLeft, p), lerp(first.offsetWidth, last.offsetWidth, p));
       pressed = false;
       externalGoal = null;
       const sel = btns.find(isBtnSelected) || (p >= 0.5 ? last : first);
@@ -698,23 +810,30 @@ export function attachGlassTabsLens(containerEl, thumbEl, options = {}) {
       return;
     }
 
+    const boxes = ((!active && isActive) || !cachedOptionBoxes || cachedOptionBoxes.length < 2) ? optionBoxes() : cachedOptionBoxes;
+    if (boxes.length < 2) return;
+
+    const firstBox = boxes[0];
+    const lastBox = boxes[boxes.length - 1];
+    placeThumb(lerp(firstBox.leftInRoot, lastBox.leftInRoot, p), lerp(firstBox.w, lastBox.w, p));
+
     if (!isActive) {
       pressed = false;
       externalGoal = null;
-      const sel = btns.find(isBtnSelected) || (p >= 0.5 ? last : first);
+      const btns = getOptionButtons();
+      const sel = btns.find(isBtnSelected) || (p >= 0.5 ? btns[btns.length - 1] : btns[0]);
       const next = measure(sel);
       if (next) target = next;
       if (active) engine.wake();
       return;
     }
 
-    const boxes = optionBoxes();
-    if (boxes.length < 2) return;
-    if (!target) target = measure(btns.find(isBtnSelected) || first);
+    if (!target) {
+      const btns = getOptionButtons();
+      target = measure(btns.find(isBtnSelected) || btns[0]);
+    }
     if (!target) return;
 
-    const firstBox = boxes[0];
-    const lastBox = boxes[boxes.length - 1];
     const gx = lerp(firstBox.x, lastBox.x, p);
     const gy = lerp(firstBox.y, lastBox.y, p);
     const gw = lerp(firstBox.w, lastBox.w, p);
@@ -723,6 +842,7 @@ export function attachGlassTabsLens(containerEl, thumbEl, options = {}) {
     pressed = isPressed;
     view.visible = true;
     if (!active) {
+      optionsPaintDirty = true;
       active = true;
       place(externalGoal);
       press.x = 0;
@@ -742,11 +862,13 @@ export function attachGlassTabsLens(containerEl, thumbEl, options = {}) {
     holdTimer = 0;
     if (!pressed || active || !target || !(view.visible || isLayoutVisible())) return;
     const x = dragX ?? downX;
-    const near = nearest(x, downY);
+    const all = refreshCachedGeometry();
+    const near = nearest(x, downY, all);
     if (!near) return;
-    const xs = optionBoxes().map((o) => o.x);
+    const xs = all.map((o) => o.x);
     if (!xs.length) return;
     view.visible = true;
+    optionsPaintDirty = true;
     place({ x: clamp(x, Math.min(...xs), Math.max(...xs)), y: near.y, w: near.w, h: near.h, r: target.r });
     bud.x = 0;
     bud.v = 0;
@@ -776,7 +898,7 @@ export function attachGlassTabsLens(containerEl, thumbEl, options = {}) {
 
   const onMove = (e) => {
     if (e.pointerId !== finger) return;
-    const rect = root.getBoundingClientRect();
+    const rect = cachedRootBox || root.getBoundingClientRect();
     const x = e.clientX - rect.left;
     const y = e.clientY - rect.top;
     if (!moved) {
@@ -861,8 +983,11 @@ export function attachGlassTabsLens(containerEl, thumbEl, options = {}) {
     finger = e.pointerId;
     moved = false;
     externalGoal = null;
-    downX = localX(e);
-    downY = e.clientY - root.getBoundingClientRect().top;
+    refreshCachedGeometry();
+    optionsPaintDirty = true;
+    const rootRect = cachedRootBox || root.getBoundingClientRect();
+    downX = e.clientX - rootRect.left;
+    downY = e.clientY - rootRect.top;
     lastHapticBtn = option;
     triggerHaptic('soft', { syncGesture: true });
 
@@ -892,7 +1017,7 @@ export function attachGlassTabsLens(containerEl, thumbEl, options = {}) {
   const io = typeof IntersectionObserver === 'function'
     ? new IntersectionObserver(([entry]) => {
       ioVisible = Boolean(entry?.isIntersecting);
-      view.visible = ioVisible;
+      if (!active) view.visible = ioVisible;
       if (ioVisible && !target) {
         const initBtn = getOptionButtons().find(isBtnSelected);
         if (initBtn) {
@@ -906,7 +1031,9 @@ export function attachGlassTabsLens(containerEl, thumbEl, options = {}) {
 
   const ro = typeof ResizeObserver === 'function'
     ? new ResizeObserver(() => {
+      optionsPaintDirty = true;
       if (active) return;
+      refreshCachedGeometry();
       const activeBtn = getOptionButtons().find(isBtnSelected);
       if (activeBtn && activeBtn.offsetWidth > 0) {
         placeThumb(activeBtn.offsetLeft, activeBtn.offsetWidth);
@@ -929,6 +1056,7 @@ export function attachGlassTabsLens(containerEl, thumbEl, options = {}) {
     syncToButton,
     setExternalProgress,
     refreshTheme() {
+      optionsPaintDirty = true;
       view.dirty = true;
       const activeBtn = getOptionButtons().find(isBtnSelected);
       if (activeBtn) {

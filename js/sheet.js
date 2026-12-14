@@ -181,8 +181,8 @@ export function createBottomSheetController(deps) {
     damping: 28,
     mass: 1,
     maxVelocityPxPerSec: 16,
-    settlePosEps: 0.008,
-    settleVelEps: 0.08,
+    settlePosEps: 0.002,
+    settleVelEps: 0.02,
     tailDownshiftVelPxPerSec: 0.6,
     motionToken: 'dock-morph'
   });
@@ -475,8 +475,10 @@ export function createBottomSheetController(deps) {
       lbl1W: lbls.w1,
       lbl2W: lbls.w2,
       w0Exp, w1Exp, w2Peek,
+      lastU: -1,
       lastVisH: -1,
       lastW0: -1,
+      lastW1: -1,
       lastW2: -1
     };
     return dockMorphGeom;
@@ -485,6 +487,8 @@ export function createBottomSheetController(deps) {
   function renderDockBatonFrame(actionRow, rawT, g) {
     if (!actionRow || !g) return;
     const u = Number(rawT) || 0;
+    if (Math.abs(u - g.lastU) < 1e-4) return;
+    g.lastU = u;
     const c = clamp01(u);
     const sc = smoothstep(c);
     const uEff = u > 1
@@ -505,21 +509,21 @@ export function createBottomSheetController(deps) {
       g.segNav.style.transform = `translate3d(0, ${segTy.toFixed(2)}px, 0) scale3d(${segS.toFixed(4)}, ${segS.toFixed(4)}, 1)`;
     }
 
-    // 三顆按鈕寬度嚴格守恆 w0 + gap + w1 + gap + w2 === g.W（間距恆為 8.0px 絕不碰撞；整數像素量化減少盒尺寸重排）
+    // 三顆按鈕寬度嚴格守恆 w0 + gap + w1 + gap + w2 === g.W（間距恆為 8.0px 絕不碰撞；以 translate3d 定位零重排）
     const w2 = qInt(Math.max(35, Math.min(g.w2Peek + 8, g.w2Peek + (38 - g.w2Peek) * uEff)));
     const remW = Math.max(100, g.W - w2 - gap * 2);
     const ratio0 = (54 + (g.w0Exp - 54) * uEff) / Math.max(1, 108 + (g.w0Exp + g.w1Exp - 108) * uEff);
     const w0 = qInt(Math.max(46, remW * ratio0));
-    const w1 = Math.max(46, g.W - w0 - w2 - gap * 2);
+    const w1 = qInt(Math.max(46, g.W - w0 - w2 - gap * 2));
     const x1 = w0 + gap;
     const x2 = g.W - w2;
 
-    const geomChanged = visH !== g.lastVisH || w0 !== g.lastW0 || w2 !== g.lastW2;
+    const geomChanged = visH !== g.lastVisH || w0 !== g.lastW0 || w1 !== g.lastW1 || w2 !== g.lastW2;
     const hPx = `${visH}px`;
-    const topPx = `${topY}px`;
     if (geomChanged) {
       g.lastVisH = visH;
       g.lastW0 = w0;
+      g.lastW1 = w1;
       g.lastW2 = w2;
     }
 
@@ -528,9 +532,8 @@ export function createBottomSheetController(deps) {
     const btn2 = g.btn2;
 
     if (btn0) {
+      btn0.style.transform = `translate3d(0px, ${topY}px, 0)`;
       if (geomChanged) {
-        btn0.style.left = '0px';
-        btn0.style.top = topPx;
         btn0.style.width = `${w0}px`;
         btn0.style.height = hPx;
       }
@@ -546,10 +549,9 @@ export function createBottomSheetController(deps) {
     }
 
     if (btn1) {
+      btn1.style.transform = `translate3d(${x1}px, ${topY}px, 0)`;
       if (geomChanged) {
-        btn1.style.left = `${x1}px`;
-        btn1.style.top = topPx;
-        btn1.style.width = `${w1.toFixed(1)}px`;
+        btn1.style.width = `${w1}px`;
         btn1.style.height = hPx;
       }
       const tx1Start = 18.25;
@@ -564,9 +566,8 @@ export function createBottomSheetController(deps) {
     }
 
     if (btn2) {
+      btn2.style.transform = `translate3d(${x2}px, ${topY}px, 0)`;
       if (geomChanged) {
-        btn2.style.left = `${x2}px`;
-        btn2.style.top = topPx;
         btn2.style.width = `${w2}px`;
         btn2.style.height = hPx;
       }
@@ -656,8 +657,9 @@ export function createBottomSheetController(deps) {
         n.capsuleBg.style.transform = `translate3d(0, 0, 0) scaleX(${capsuleSx.toFixed(4)})`;
       }
       if (n.shellBg) {
+        const shellVisible = shellOp > 0.002 && uVeil < 0.999;
         n.shellBg.style.opacity = shellOp.toFixed(3);
-        n.shellBg.style.visibility = shellOp > 0.002 ? 'visible' : 'hidden';
+        n.shellBg.style.visibility = shellVisible ? 'visible' : 'hidden';
         n.shellBg.style.transform = `translate3d(0, 0, 0) scaleX(${sheetSx.toFixed(4)})`;
       }
       if (n.fullVeil) {
@@ -680,9 +682,11 @@ export function createBottomSheetController(deps) {
     return { uDepth, uVeil };
   }
 
-  // 120Hz 滿血主軌：抽屜本體、iOS 27 連續幾何變形、全幅柔和景深、頂欄微退與地圖浮動工具退隱
+  // 60Hz 穩幀主軌：抽屜本體、iOS 27 連續幾何變形、全幅柔和景深、頂欄微退與地圖浮動工具退隱
   let lastRenderFrameY = 0;
   let lastRenderFrameTs = 0;
+  let lastToolsAtRest = false;
+  let lastGrabberStretched = false;
 
   function renderHighFreqFrame(yPx, metrics, forceLowFreq) {
     const m = metrics || getDetentMetrics();
@@ -711,7 +715,7 @@ export function createBottomSheetController(deps) {
           if (alreadyMorphing || Math.abs(dragDockT - dockMorphT) > 0.006) {
             dockSpring.stop();
             const g = ensureDockMorphActive(n.actionRow);
-            if (g) {
+            if (g && Math.abs(dragDockT - g.lastU) > 1e-4) {
               const stepVel = dt > 0 ? ((dragDockT - dockMorphT) * 1000) / dt : 0;
               dockMorphVel = dockMorphVel * 0.5 + Math.max(-7.5, Math.min(7.5, stepVel)) * 0.5;
               dockMorphT = dragDockT;
@@ -756,15 +760,19 @@ export function createBottomSheetController(deps) {
 
     if (n.tools) {
       if (p <= 0.52) {
-        n.tools.style.opacity = '1';
-        n.tools.style.transform = 'translate3d(0, 0, 0) scale(1)';
-        n.tools.style.visibility = 'visible';
+        if (!lastToolsAtRest) {
+          lastToolsAtRest = true;
+          n.tools.style.opacity = '1';
+          n.tools.style.transform = 'translate3d(0, 0, 0) scale(1)';
+          n.tools.style.visibility = 'visible';
+        }
         if (lastToolsHidden) {
           lastToolsHidden = false;
           n.tools.style.pointerEvents = '';
           n.tools.classList.remove('is-hidden-tools');
         }
       } else {
+        lastToolsAtRest = false;
         const rawU = Math.min(1, (p - 0.52) / 0.26);
         const easedU = 1 - (1 - rawU) * (1 - rawU);
         n.tools.style.opacity = Math.max(0, 1 - easedU).toFixed(3);
@@ -782,8 +790,10 @@ export function createBottomSheetController(deps) {
     if (n.grabber) {
       const overTop = clampedY < m.yFull ? Math.min(1, (m.yFull - clampedY) / 28) : 0;
       if (overTop > 0.005) {
+        lastGrabberStretched = true;
         n.grabber.style.transform = `scaleX(${(1 + 0.12 * overTop).toFixed(4)})`;
-      } else {
+      } else if (lastGrabberStretched) {
+        lastGrabberStretched = false;
         n.grabber.style.transform = '';
       }
     }
@@ -866,16 +876,21 @@ export function createBottomSheetController(deps) {
     const duration = typeof opts.duration === 'number'
       ? opts.duration
       : Math.min(420, Math.max(220, 180 + Math.abs(dist) * 0.45));
-    const startTs = performance.now();
+    const callTs = performance.now();
+    let originTs = 0;
     const step = (now) => {
       if (myToken !== scrollAnimToken) return;
-      const t = clamp01((now - startTs) / duration);
+      if (originTs === 0) {
+        const delayMs = now - callTs;
+        originTs = delayMs > 32 ? (now - 16.67) : Math.min(callTs, now);
+      }
+      const t = clamp01((now - originTs) / duration);
       const eased = 1 - Math.pow(1 - t, 4);
       const nextTop = startTop + dist * eased;
       n.scrollBody.scrollTop = nextTop;
       savedScrollTop[expandedPane] = nextTop;
       syncFrame();
-      if (t < 1 && Math.abs(n.scrollBody.scrollTop - destTop) > 0.6) {
+      if (t < 1 && Math.abs(nextTop - destTop) > 0.6) {
         scrollToTopRafId = requestAnimationFrame(step);
       } else {
         scrollToTopRafId = 0;
@@ -1069,26 +1084,39 @@ export function createBottomSheetController(deps) {
     }
   }
 
+  let swipeNodesCache = null;
+  function getSwipeNodes() {
+    if (swipeNodesCache && swipeNodesCache.track && swipeNodesCache.track.isConnected) {
+      return swipeNodesCache;
+    }
+    swipeNodesCache = {
+      viewport: document.getElementById('mobileSwipeViewport'),
+      track: document.getElementById('mobileSwipeTrack'),
+      indicator: document.getElementById('mobileExpandedTabIndicator'),
+      paneList: document.getElementById('mobilePaneList'),
+      paneDetail: document.getElementById('mobilePaneDetail'),
+      listBtn: document.getElementById('mobileExpandedTabListBtn'),
+      detailBtn: document.getElementById('mobileExpandedTabDetailBtn')
+    };
+    return swipeNodesCache;
+  }
+
   // 整合式方案 A 左右切頁：純單一軌道 translate3d 平移（禁止縮放、雙速視差與動態 z-index 防糊字閃爍）
   // ＋ 退場微暗 opacity(1 -> 0.85) / 進場提亮 opacity(0.85 -> 1)
   // ＋ 速度連動膠囊微縮（|vx| 越快越小，最小 scale3d(0.82, 0.88)；停止後回靜止態 scale3d(1, 1, 1)）
   function applySwipeProgress(p, velocityPxPerMs, isMoving, launchProgress) {
-    const viewport = document.getElementById('mobileSwipeViewport');
-    const track = document.getElementById('mobileSwipeTrack');
-    const indicator = document.getElementById('mobileExpandedTabIndicator');
-    const lens = indicator ? indicator.querySelector('.rb-lens-glass') : null;
-    const paneList = document.getElementById('mobilePaneList');
-    const paneDetail = document.getElementById('mobilePaneDetail');
-    const absV = Math.abs(Number(velocityPxPerMs) || 0);
+    const sn = getSwipeNodes();
+    const viewport = sn.viewport;
+    const track = sn.track;
+    const indicator = sn.indicator;
+    const paneList = sn.paneList;
+    const paneDetail = sn.paneDetail;
     const isSyncTouch = launchProgress === 'sync-touch';
     const isSwipeSource = isSyncTouch || launchProgress === 'fast-flick';
-    const speedNorm = (isMoving && isSwipeSource) ? Math.min(1, absV / 1.4) : 0;
 
     const rawP = Number(p) || 0;
     const clamped = clamp01(rawP);
-    const deltaP = rawP - lastPaneProgress;
     lastPaneProgress = rawP;
-    const moveDir = Math.abs(deltaP) > 0.0005 ? (deltaP > 0 ? 1 : -1) : 0;
     paneProgress = rawP;
 
     const stepPx = cachedSwipeStepPx || (Math.max(240, (viewport && viewport.clientWidth) || cachedViewportW || 360) + SHEET_PHYSICS.paneGutterPx);
@@ -1116,24 +1144,18 @@ export function createBottomSheetController(deps) {
     }
 
     // 極簡速度微縮液態膠囊指示器（雙靜點 ＋ 單一浮動水滴膠囊）：
-    // 16px 行程內依 VelocityTracker |vx| 驅動微縮（最小 scaleX(0.82) scaleY(0.88)）＋ 清澈水滴相變（0.96 -> 0.45）
     const activeSide = clamped >= 0.5 ? 1 : 0;
     if (activeSide !== lastActiveTabSide) {
       lastActiveTabSide = activeSide;
-      const listBtn = document.getElementById('mobileExpandedTabListBtn');
-      const detailBtn = document.getElementById('mobileExpandedTabDetailBtn');
-      if (listBtn) {
-        listBtn.classList.toggle('is-active', activeSide === 0);
-        listBtn.setAttribute('aria-selected', String(activeSide === 0));
+      if (sn.listBtn) {
+        sn.listBtn.classList.toggle('is-active', activeSide === 0);
+        sn.listBtn.setAttribute('aria-selected', String(activeSide === 0));
       }
-      if (detailBtn) {
-        detailBtn.classList.toggle('is-active', activeSide === 1);
-        detailBtn.setAttribute('aria-selected', String(activeSide === 1));
+      if (sn.detailBtn) {
+        sn.detailBtn.classList.toggle('is-active', activeSide === 1);
+        sn.detailBtn.setAttribute('aria-selected', String(activeSide === 1));
       }
     }
-    const travelPx = cachedSegTravelPx > 16 ? cachedSegTravelPx : measureSegmentedTravelPx();
-    const pillW = cachedSegPillW > 30 ? cachedSegPillW : Math.max(44, travelPx);
-    const tx = Math.max(0, Math.min(travelPx, clamped * travelPx));
 
     if (indicator && isSyncTouch && isMoving) {
       const goalSide = expandedPane === 'detail' ? 1 : 0;
@@ -1144,7 +1166,6 @@ export function createBottomSheetController(deps) {
         pressed: true,
         progress: clamped
       });
-      indicator.style.transform = `translate3d(${tx.toFixed(2)}px, 0, 0)`;
     }
 
     // 跨越 50% 門檻：僅於同步手指拖曳（isSyncTouch）觸發 iOS Taptic，非同步彈簧幀改標記 syncGesture: false
@@ -1542,9 +1563,22 @@ export function createBottomSheetController(deps) {
     let lastX = 0;
     let startPaneP = 0;
     let startTime = 0;
+    let cachedDragSpanW = 360;
+    let swipeRafId = 0;
+    let pendingSwipeP = 0;
+    let pendingSwipeVx = 0;
+    let wasPaneMidFlight = false;
     const computeSpanW = () => (fromSlider
       ? Math.max(44, cachedSegTravelPx > 16 ? cachedSegTravelPx : measureSegmentedTravelPx())
       : Math.max(240, (viewport && viewport.clientWidth) || cachedViewportW || 360));
+
+    const flushSwipeFrame = () => {
+      if (swipeRafId) {
+        cancelAnimationFrame(swipeRafId);
+        swipeRafId = 0;
+        applySwipeProgress(pendingSwipeP, pendingSwipeVx, true, 'sync-touch');
+      }
+    };
 
     const handleTouchStart = (e, isSegTrigger) => {
       if (isReorderLocked()) {
@@ -1559,8 +1593,13 @@ export function createBottomSheetController(deps) {
         active = false;
         return;
       }
-      // 0ms 可打斷物理：手指觸碰瞬間煞停飛行中的橫滑彈簧，無縫接手當前進度
+      // 0ms 可打斷物理：先記錄是否正處於飛行中，再立刻煞停橫滑彈簧
+      if (paneSpring.isActive()) wasPaneMidFlight = true;
       paneSpring.stop();
+      if (swipeRafId) {
+        cancelAnimationFrame(swipeRafId);
+        swipeRafId = 0;
+      }
       if (isSegTrigger && expandedPane === 'list') {
         if (paneDetail) paneDetail.classList.remove('is-inactive-pane');
         callHook('onBeforeSwipeToDetail');
@@ -1569,6 +1608,7 @@ export function createBottomSheetController(deps) {
       fromSlider = Boolean(isSegTrigger);
       swiping = false;
       axisLock = null;
+      cachedDragSpanW = computeSpanW();
       startX = e.touches[0].clientX;
       startY = e.touches[0].clientY;
       lastX = startX;
@@ -1576,7 +1616,6 @@ export function createBottomSheetController(deps) {
       const now = performance.now();
       swipeVelTracker.reset(startX, now);
       startTime = Date.now();
-      if (paneSpring.isActive()) wasPaneMidFlight = true;
     };
 
     const handleTouchMove = (e) => {
@@ -1618,7 +1657,7 @@ export function createBottomSheetController(deps) {
         if (indicator) indicator.classList.add('is-swiping');
       }
 
-      const spanW = computeSpanW();
+      const spanW = cachedDragSpanW;
       const rawP = fromSlider ? (startPaneP + dx / spanW) : (startPaneP - dx / spanW);
       let dampedP = rawP;
       if (rawP < 0) {
@@ -1626,12 +1665,20 @@ export function createBottomSheetController(deps) {
       } else if (rawP > 1) {
         dampedP = 1 + applyRubberBand((rawP - 1) * spanW * 0.42, SHEET_PHYSICS.rubberBandK) / spanW;
       }
-      applySwipeProgress(dampedP, smoothVx, true, 'sync-touch');
+      pendingSwipeP = dampedP;
+      pendingSwipeVx = smoothVx;
+      if (!swipeRafId) {
+        swipeRafId = requestAnimationFrame(() => {
+          swipeRafId = 0;
+          applySwipeProgress(pendingSwipeP, pendingSwipeVx, true, 'sync-touch');
+        });
+      }
     };
 
     const handleTouchEnd = () => {
       if (!active) return;
       active = false;
+      flushSwipeFrame();
       if (!swiping) {
         axisLock = null;
         const needsSnap = wasPaneMidFlight || (paneProgress > 0.005 && paneProgress < 0.995);
@@ -1646,7 +1693,7 @@ export function createBottomSheetController(deps) {
       setMotionBusy('pane-swipe', false);
 
       const dx = lastX - startX;
-      const spanW = computeSpanW();
+      const spanW = cachedDragSpanW;
       const sampledVx = swipeVelTracker.getVelocity(performance.now());
       const fallbackVx = dx / Math.max(1, Date.now() - startTime);
       const velocity = Math.abs(sampledVx) > 0.01 ? sampledVx : fallbackVx;
@@ -1674,11 +1721,18 @@ export function createBottomSheetController(deps) {
       axisLock = null;
     };
 
-    let wasPaneMidFlight = false;
     viewport.addEventListener('pointerdown', () => {
       if (paneSpring.isActive()) wasPaneMidFlight = true;
       paneSpring.stop();
     }, { passive: true });
+    const ensurePaneSettledIfIdle = () => {
+      if (active || !wasPaneMidFlight) return;
+      wasPaneMidFlight = false;
+      const nearestPane = paneProgress >= 0.5 ? 'detail' : 'list';
+      setExpandedPane(nearestPane, false, { fromSwipe: true, fromUserGesture: false });
+    };
+    viewport.addEventListener('pointerup', ensurePaneSettledIfIdle, { passive: true });
+    viewport.addEventListener('pointercancel', ensurePaneSettledIfIdle, { passive: true });
     viewport.addEventListener('touchstart', (e) => handleTouchStart(e, false), { passive: true });
     viewport.addEventListener('touchmove', handleTouchMove, { passive: false });
     viewport.addEventListener('touchend', handleTouchEnd, { passive: true });
@@ -1710,8 +1764,20 @@ export function createBottomSheetController(deps) {
     let floatHorizSwiping = false;
     let floatStartPaneP = 0;
     let floatSwipeStartTs = 0;
+    let floatSwipeRafId = 0;
+    let floatPendingP = 0;
+    let floatPendingVx = 0;
+    let floatCachedSpanW = 360;
     const floatHorizVel = createVelocityTracker({ maxSamples: 4, maxAgeMs: 50 });
     const velTracker = createVelocityTracker({ maxSamples: 4, maxAgeMs: 50 });
+
+    const flushFloatSwipe = () => {
+      if (floatSwipeRafId) {
+        cancelAnimationFrame(floatSwipeRafId);
+        floatSwipeRafId = 0;
+        applySwipeProgress(floatPendingP, floatPendingVx, true, 'sync-touch');
+      }
+    };
 
     const findTrackedTouch = (touchList, touchId) => {
       if (!touchList || touchList.length === 0) return null;
@@ -1752,7 +1818,9 @@ export function createBottomSheetController(deps) {
     }, true);
 
     let lastYTs = 0;
+    let startTs = 0;
     let wasSheetMidFlight = false;
+    let pointerStoppedMidFlight = false;
 
     const findNearestDetent = (y, m) => {
       const candidates = ['peek', 'half', 'full'];
@@ -1778,9 +1846,12 @@ export function createBottomSheetController(deps) {
       dragOriginY = curY;
       dragStartSheetY = currentY;
       pendingY = dragStartSheetY;
-      // 保留捲動→拖曳邊界交接初速，避免臨界上／下拉時速度歸零回彈
-      if (lastY !== curY && lastYTs > 0 && (now - lastYTs) < 60) {
+      // 保留捲動／起手→拖曳交接初速，避免臨界上／下拉時速度歸零或首幀延遲
+      if (lastY !== curY && lastYTs > 0 && (now - lastYTs) < 80) {
         velTracker.reset(lastY, lastYTs);
+        velTracker.push(curY, now);
+      } else if (startY !== curY && startTs > 0 && (now - startTs) < 80) {
+        velTracker.reset(startY, startTs);
         velTracker.push(curY, now);
       } else {
         velTracker.reset(curY, now);
@@ -1797,17 +1868,36 @@ export function createBottomSheetController(deps) {
 
     const isAtBottom = (pane) => !pane || pane.scrollTop + pane.clientHeight >= pane.scrollHeight - 2;
 
-    // 0ms 可打斷物理：手指觸碰瞬間立刻停止飛行中的抽屜彈簧、操作列交棒彈簧與回頂動畫，並讓排序退場動畫優先讓道
+    // 0ms 可打斷物理：手指觸碰瞬間立刻停止飛行中的抽屜彈簧與操作列交棒彈簧（排除互動控制項以免誤殺）
     el.addEventListener('pointerdown', (e) => {
-      if (e.target && typeof e.target.closest === 'function' && e.target.closest('#mobileSheetHandleHint')) return;
-      if (!isReorderLocked()) callHook('onBeforeSheetDragStart');
-      if (spring.isActive() || dockSpring.isActive()) wasSheetMidFlight = true;
+      if (isReorderLocked() || !isMobileViewport()) return;
+      const targetEl = e.target;
+      if (targetEl && typeof targetEl.closest === 'function') {
+        if (targetEl.closest(`#mobileSheetHandleHint, ${INTERACTIVE_EXCLUDE_SELECTOR}`)) return;
+      }
+      if (spring.isActive() || dockSpring.isActive()) {
+        wasSheetMidFlight = true;
+        pointerStoppedMidFlight = true;
+      }
       spring.stop();
       dockSpring.stop();
       cancelScrollToTop();
     }, { passive: true });
 
+    const recoverInterruptedSheetIfNoDrag = () => {
+      if (!pointerStoppedMidFlight) return;
+      pointerStoppedMidFlight = false;
+      if (tracking) return;
+      wasSheetMidFlight = false;
+      const m = cachedMetrics || getDetentMetrics();
+      const nearest = findNearestDetent(currentY, m);
+      snapToDetent(nearest, 0, { metrics: m, recenterMap: nearest !== 'full', fromUserGesture: false });
+    };
+    el.addEventListener('pointerup', recoverInterruptedSheetIfNoDrag, { passive: true });
+    el.addEventListener('pointercancel', recoverInterruptedSheetIfNoDrag, { passive: true });
+
     el.addEventListener('touchstart', (e) => {
+      pointerStoppedMidFlight = false;
       if (isReorderLocked() || !isMobileViewport() || !e.touches) {
         if (tracking) finishDrag(e);
         return;
@@ -1815,7 +1905,6 @@ export function createBottomSheetController(deps) {
       // 拖曳中若有第二指／掌緣誤觸，維持原主指追蹤絕不中途清掉 tracking（防懸空凍結與鎖洩漏）
       if (tracking && activeTouchId !== null) return;
       if (e.touches.length !== 1) return;
-      callHook('onBeforeSheetDragStart');
       const targetEl = e.target;
       // 嚴格限定起點必須在抽屜本體內；地圖區域、≡ 排序把手與「回地圖」鈕 100% 交還各自引擎
       if (n.surface && targetEl && !n.surface.contains(targetEl)) { tracking = false; return; }
@@ -1827,11 +1916,13 @@ export function createBottomSheetController(deps) {
         }
         startedInHorizontalZone = Boolean(targetEl.closest(`${CAROUSEL_ZONE_SELECTOR}, #mobileExpandedSegmented`));
       }
+      callHook('onBeforeSheetDragStart');
       if (spring.isActive() || dockSpring.isActive()) wasSheetMidFlight = true;
       spring.stop();
       dockSpring.stop();
       cancelScrollToTop();
       if (dragRafId) { cancelAnimationFrame(dragRafId); dragRafId = 0; }
+      if (floatSwipeRafId) { cancelAnimationFrame(floatSwipeRafId); floatSwipeRafId = 0; }
       const primaryTouch = e.touches[0];
       tracking = true;
       activeTouchId = primaryTouch.identifier;
@@ -1842,7 +1933,8 @@ export function createBottomSheetController(deps) {
       startY = primaryTouch.clientY;
       lastY = startY;
       holdMinY = startY;
-      lastYTs = performance.now();
+      startTs = performance.now();
+      lastYTs = startTs;
       cachedMetrics = getDetentMetrics();
       // 空中攔截飛行中抽屜時，以目前實際位置最近錨點為起點，避免誤用舊目標 detent
       startDetent = wasSheetMidFlight ? findNearestDetent(currentY, cachedMetrics) : detent;
@@ -1879,6 +1971,7 @@ export function createBottomSheetController(deps) {
             setMotionBusy('pane-swipe', true);
             floatStartPaneP = clamp01(paneProgress);
             floatSwipeStartTs = Date.now();
+            floatCachedSpanW = Math.max(240, cachedViewportW || 360);
             floatHorizVel.reset(curX, now);
             const pList = document.getElementById('mobilePaneList');
             const pDetail = document.getElementById('mobilePaneDetail');
@@ -1930,12 +2023,19 @@ export function createBottomSheetController(deps) {
           if (e.cancelable) e.preventDefault();
           floatHorizVel.push(curX, now);
           const vx = floatHorizVel.getVelocity(now);
-          const spanW = Math.max(240, cachedViewportW || 360);
+          const spanW = floatCachedSpanW;
           const rawP = floatStartPaneP - dx / spanW;
           let dampedP = rawP;
           if (rawP < 0) dampedP = applyRubberBand(rawP * spanW * 0.42, SHEET_PHYSICS.rubberBandK) / spanW;
           else if (rawP > 1) dampedP = 1 + applyRubberBand((rawP - 1) * spanW * 0.42, SHEET_PHYSICS.rubberBandK) / spanW;
-          applySwipeProgress(dampedP, vx, true, 'sync-touch');
+          floatPendingP = dampedP;
+          floatPendingVx = vx;
+          if (!floatSwipeRafId) {
+            floatSwipeRafId = requestAnimationFrame(() => {
+              floatSwipeRafId = 0;
+              applySwipeProgress(floatPendingP, floatPendingVx, true, 'sync-touch');
+            });
+          }
         }
         lastY = curY;
         return;
@@ -2009,6 +2109,7 @@ export function createBottomSheetController(deps) {
       tracking = false;
       activeTouchId = null;
       const m = cachedMetrics || getDetentMetrics();
+      flushFloatSwipe();
       if (dragRafId) {
         cancelAnimationFrame(dragRafId);
         dragRafId = 0;

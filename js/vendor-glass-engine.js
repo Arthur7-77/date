@@ -2894,6 +2894,17 @@ function createEngine()                     {
     wake()
   }
 
+  const hasWakeableView = (target) => {
+    for (const v of views) {
+      if (!v.visible) continue
+      if (lights.get(v)?.press || (lights.get(v)?.glow.x ?? 0) > 0.002 || (flashes.get(v)?.glow.x ?? 0) > 0.002) return true
+      const host = hostOf(v)
+      if (host && target instanceof Node && host.contains(target)) return true
+      if (host && host.dataset.glassMoving !== undefined) return true
+    }
+    return false
+  }
+
   window.addEventListener(
     'pointermove',
     (e) => {
@@ -2902,14 +2913,15 @@ function createEngine()                     {
       pointer.y = e.clientY
       pointer.active = true
       pointer.moved = true
-      wake()
+      if (pointer.mix > 0 || hasWakeableView(e.target)) wake()
     },
     { passive: true },
   )
   document.documentElement.addEventListener('pointerleave', () => {
+    if (!pointer.active && pointer.mix === 0) return
     pointer.active = false
     pointer.moved = true
-    wake()
+    if (pointer.mix > 0 || hasWakeableView(null)) wake()
   })
   // Pull (PULL): a press holds the innermost glass under it that asks to be pulled, and it is
   // followed over the whole window until it lets go.
@@ -2978,7 +2990,7 @@ function createEngine()                     {
       beam.x = e.clientX
       beam.y = e.clientY
       beam.over = e.target
-      lightMoved()
+      if (hasWakeableView(e.target)) lightMoved()
     },
     { passive: true, capture: true },
   )
@@ -2986,6 +2998,7 @@ function createEngine()                     {
     'pointerdown',
     (e) => {
       if (!LIGHT.on || e.button !== 0 || HANDED_ON.has(e)) return
+      if (!hasWakeableView(e.target)) return
       beam.x = e.clientX
       beam.y = e.clientY
       beam.over = e.target
@@ -2997,8 +3010,12 @@ function createEngine()                     {
   const lift = (e              ) => {
     if (e.pointerId !== beam.id) return
     beam.id = -1
-    for (const s of lights.values()) s.press = false
-    lightMoved()
+    let hadLit = false
+    for (const s of lights.values()) {
+      if (s.press || s.glow.x > 0.002) hadLit = true
+      s.press = false
+    }
+    if (hadLit) lightMoved()
   }
   window.addEventListener('pointerup', lift, { passive: true, capture: true })
   window.addEventListener('pointercancel', lift, { passive: true, capture: true })

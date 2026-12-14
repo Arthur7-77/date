@@ -12,6 +12,7 @@ const refreshState = {
 
 // 全域動畫忙碌仲裁器（供 Firebase 遠端回呼延後套用，杜絕動畫中途搶幀）
 const activeMotionTokens = new Set();
+const motionHoldTimers = new Map();
 const idleListeners = new Set();
 const activeSpringStops = new Set();
 const visibilityListeners = new Set();
@@ -20,6 +21,11 @@ if (typeof document !== 'undefined') {
   document.addEventListener('visibilitychange', () => {
     const hidden = Boolean(document.hidden);
     if (hidden) {
+      motionHoldTimers.forEach((timerId, token) => {
+        clearTimeout(timerId);
+        activeMotionTokens.delete(token);
+      });
+      motionHoldTimers.clear();
       Array.from(activeSpringStops).forEach((stopFn) => {
         try { stopFn(); } catch (_) {}
       });
@@ -61,6 +67,29 @@ export function onMotionIdle(callback) {
   return () => idleListeners.delete(callback);
 }
 
+/**
+ * 在指定毫秒內保護短促 WAAPI 微動效不被遠端回呼／背景重繪打斷
+ */
+export function holdMotionBusy(token, durationMs = 360) {
+  if (!token) return;
+  const prevTimer = motionHoldTimers.get(token);
+  if (prevTimer) {
+    clearTimeout(prevTimer);
+    motionHoldTimers.delete(token);
+  }
+  const ms = Math.max(16, Math.round(Number(durationMs) || 360));
+  if (typeof document !== 'undefined' && document.hidden) {
+    setMotionBusy(token, false);
+    return;
+  }
+  setMotionBusy(token, true);
+  const tid = setTimeout(() => {
+    motionHoldTimers.delete(token);
+    setMotionBusy(token, false);
+  }, ms);
+  motionHoldTimers.set(token, tid);
+}
+
 // 全域排序手勢互斥鎖（isReordering）：站點把手抓起期間，凍結抽屜三段垂直拖拉、左右切頁，並鎖隱頂部浮動操作群組
 let reorderLocked = false;
 
@@ -88,7 +117,16 @@ function applyMedianDt(dts) {
   refreshState.detectedHz = refreshState.isHighRefresh ? 120 : 60;
 }
 
-// 啟動期一次性螢幕更新率偵測（僅跑 8 幀立即休眠回 0fps）
+/**
+ * 時間戳感知 60Hz 穩幀閘門：僅在已確認高刷（>= 120Hz）且距上次實際繪製 < 12.5ms 時才跳過半幀
+ * （若前幀已耗時 >= 12.5ms 則立刻補繪，避免 VSync 輕微抖動連續掉成 30fps）
+ */
+export function shouldSkipFrame60Hz(now, lastPaintedTs) {
+  if (!refreshState.isHighRefresh || !(lastPaintedTs > 0)) return false;
+  return (now - lastPaintedTs) < 12.5;
+}
+
+// 啟動期一次性螢幕更新率偵測（僅採樣連續兩次 rAF VSync 間隔，至少收集 >= 8 幀，完成後立即休眠 0fps）
 export function probeDisplayRefreshRate() {
   if (refreshState.probeComplete || typeof requestAnimationFrame !== 'function') return;
   let lastTs = 0;
@@ -102,12 +140,12 @@ export function probeDisplayRefreshRate() {
     }
     lastTs = now;
     count++;
-    if (count < 9) {
+    if (count < 11 && dts.length < 8) {
       requestAnimationFrame(sample);
       return;
     }
     refreshState.probeComplete = true;
-    if (dts.length >= 3) applyMedianDt(dts);
+    if (dts.length >= 6) applyMedianDt(dts);
   }
   requestAnimationFrame(sample);
 }
@@ -176,18 +214,16 @@ export function createLowFreqThrottle(callback, options) {
   const minDelta = Number(opts.minDelta) || 0.002;
   let lastInvokeTs = 0;
   let lastP = -1;
-  let tick = 0;
 
   return {
     emit(rawP, force) {
       const p = rawP < 0 ? 0 : rawP > 1 ? 1 : rawP;
       const now = performance.now();
-      tick++;
       if (!force) {
         if (lastP >= 1 && p >= 1) return false;
         if (lastP <= 0 && p <= 0) return false;
         if (Math.abs(p - lastP) < minDelta) return false;
-        if (refreshState.isHighRefresh && (tick % 2 === 1) && (now - lastInvokeTs < 24)) return false;
+        if (shouldSkipFrame60Hz(now, lastInvokeTs)) return false;
         if (now - lastInvokeTs < minIntervalMs) return false;
       }
       lastP = p;
@@ -198,7 +234,6 @@ export function createLowFreqThrottle(callback, options) {
     reset() {
       lastP = -1;
       lastInvokeTs = 0;
-      tick = 0;
     }
   };
 }
@@ -343,7 +378,7 @@ export function playLiquidPulse(el, opts = {}) {
   activeLiquidPulses.add(st);
 
   if (liquidPulseRafId) return;
-  liquidPulseLastTs = performance.now();
+  liquidPulseLastTs = 0;
   liquidPulseTick = 0;
   const stepPulseLoop = (now) => {
     liquidPulseRafId = 0;
@@ -355,11 +390,13 @@ export function playLiquidPulse(el, opts = {}) {
       return;
     }
     liquidPulseTick++;
-    if (refreshState.isHighRefresh && (liquidPulseTick % 2 === 1)) {
+    if (shouldSkipFrame60Hz(now, liquidPulseLastTs)) {
       liquidPulseRafId = requestAnimationFrame(stepPulseLoop);
       return;
     }
-    const dt = Math.min(0.034, Math.max(0.001, (now - liquidPulseLastTs) / 1000));
+    const dt = liquidPulseLastTs > 0
+      ? Math.min(0.034, Math.max(0.001, (now - liquidPulseLastTs) / 1000))
+      : (1 / 60);
     liquidPulseLastTs = now;
 
     Array.from(activeLiquidPulses).forEach((p) => {
@@ -430,12 +467,12 @@ export function createLensWobble(options) {
       return;
     }
     tick++;
-    if (refreshState.isHighRefresh && (tick % 2 === 1)) {
+    if (shouldSkipFrame60Hz(now, prevStamp)) {
       rafId = requestAnimationFrame(step);
       return;
     }
 
-    const gap = Math.max(0.001, (now - prevStamp) / 1000);
+    const gap = prevStamp > 0 ? Math.max(0.001, (now - prevStamp) / 1000) : (1 / 60);
     const dt = gap < MAX_STEP ? gap : MAX_STEP;
     prevStamp = now;
 
@@ -477,7 +514,7 @@ export function createLensWobble(options) {
     if (active) return;
     active = true;
     tick = 0;
-    prevStamp = typeof performance !== 'undefined' ? performance.now() : Date.now();
+    prevStamp = 0;
     rafId = requestAnimationFrame(step);
   }
 
@@ -675,7 +712,7 @@ export function createSpringDriver(defaults) {
     const mass = Math.max(0.1, Number(cfg.mass) || 1);
     const gamma = damping / (2 * mass);
     const omega0Sq = stiffness / mass;
-    const omegaD = Math.sqrt(Math.max(1, omega0Sq - gamma * gamma));
+    const disc = omega0Sq - gamma * gamma;
     const vCap = Number(cfg.maxVelocityPxPerSec) || 2300;
     const hasExplicitVel = runCfg && typeof runCfg.velocity === 'number' && !Number.isNaN(runCfg.velocity);
     const rawV = hasExplicitVel
@@ -684,17 +721,16 @@ export function createSpringDriver(defaults) {
     const v0 = vCap * Math.tanh(rawV / vCap);
     lastVelocity = v0;
     const x0 = from - to;
-    const A = x0;
-    const B = (v0 + gamma * x0) / omegaD;
 
     const lowFreqThrottle = onLowFreq
       ? createLowFreqThrottle((p) => onLowFreq(p, false), { minIntervalMs: 16.6, minDelta: 0.002 })
       : null;
 
     const myToken = ++cancelToken;
-    const startTs = performance.now();
-    let prevRafTs = startTs;
-    let tickCount = 0;
+    const callTs = performance.now();
+    let originTs = 0;
+    let prevRafTs = 0;
+    let lastPaintedTs = 0;
     active = true;
     activeSpringStops.add(stop);
     setMotionBusy(cfg.motionToken, true);
@@ -708,34 +744,62 @@ export function createSpringDriver(defaults) {
         if (onSettle) onSettle();
         return;
       }
-      const dtMs = now - prevRafTs;
-      prevRafTs = now;
-      if (!refreshState.probeComplete && dtMs > 3 && dtMs < 40) {
-        refreshState.probeSamples.push(dtMs);
-        if (refreshState.probeSamples.length >= 6) {
-          applyMedianDt(refreshState.probeSamples);
-          refreshState.probeComplete = true;
+      if (originTs === 0) {
+        const delayMs = now - callTs;
+        originTs = delayMs > 32 ? (now - 16.67) : Math.min(callTs, now);
+      }
+      if (prevRafTs > 0) {
+        const dtMs = now - prevRafTs;
+        if (!refreshState.probeComplete && dtMs > 3 && dtMs < 40) {
+          refreshState.probeSamples.push(dtMs);
+          if (refreshState.probeSamples.length >= 8) {
+            applyMedianDt(refreshState.probeSamples);
+            refreshState.probeComplete = true;
+          }
         }
       }
-      tickCount++;
+      prevRafTs = now;
 
-      const t = Math.max(0, (now - startTs) / 1000);
-      const decay = Math.exp(-gamma * t);
-      const cos = Math.cos(omegaD * t);
-      const sin = Math.sin(omegaD * t);
-
-      const displacement = decay * (A * cos + B * sin);
-      const velocity = decay * ((-gamma * A + omegaD * B) * cos + (-gamma * B - omegaD * A) * sin);
+      const t = Math.max(0, (now - originTs) / 1000);
+      let displacement;
+      let velocity;
+      if (disc > 1e-4) {
+        const omegaD = Math.sqrt(disc);
+        const A = x0;
+        const B = (v0 + gamma * x0) / omegaD;
+        const decay = Math.exp(-gamma * t);
+        const cos = Math.cos(omegaD * t);
+        const sin = Math.sin(omegaD * t);
+        displacement = decay * (A * cos + B * sin);
+        velocity = decay * ((-gamma * A + omegaD * B) * cos + (-gamma * B - omegaD * A) * sin);
+      } else if (disc >= -1e-4) {
+        const A = x0;
+        const B = v0 + gamma * x0;
+        const decay = Math.exp(-gamma * t);
+        displacement = decay * (A + B * t);
+        velocity = decay * (B - gamma * (A + B * t));
+      } else {
+        const r = Math.sqrt(-disc);
+        const r1 = -gamma + r;
+        const r2 = -gamma - r;
+        const c1 = (v0 - r2 * x0) / (r1 - r2);
+        const c2 = x0 - c1;
+        const e1 = Math.exp(r1 * t);
+        const e2 = Math.exp(r2 * t);
+        displacement = c1 * e1 + c2 * e2;
+        velocity = c1 * r1 * e1 + c2 * r2 * e2;
+      }
       const value = to + displacement;
       lastVelocity = velocity;
 
       const settled = Math.abs(displacement) < cfg.settlePosEps && Math.abs(velocity) < cfg.settleVelEps;
 
-      // 穩鎖 60Hz：高刷（120Hz）螢幕一律採 1:2 整數分頻（奇數幀跳繪），確保等距節拍與光學 GPU 餘裕
-      if (!settled && refreshState.isHighRefresh && (tickCount % 2 === 1)) {
+      // 穩鎖 60Hz：高刷（120Hz）螢幕僅於距上幀 < 12.5ms 時跳過半幀，避免 VSync 小抖動連續掉成 30fps
+      if (!settled && shouldSkipFrame60Hz(now, lastPaintedTs)) {
         rafId = requestAnimationFrame(step);
         return;
       }
+      lastPaintedTs = now;
 
       if (settled) {
         lastVelocity = 0;
@@ -748,10 +812,8 @@ export function createSpringDriver(defaults) {
         active = false;
         activeSpringStops.delete(stop);
         setMotionBusy(cfg.motionToken, false);
-        if (onSettle) {
-          requestAnimationFrame(() => {
-            if (myToken === cancelToken) onSettle();
-          });
+        if (onSettle && myToken === cancelToken) {
+          onSettle();
         }
         return;
       }
@@ -979,6 +1041,8 @@ export function playMicroMotion(kind, target, opts) {
 /**
  * 純 GPU WAAPI FLIP 列表重排工具（先批次讀取、再批次寫入，不重建 DOM）
  */
+let flipTokenCounter = 0;
+
 export function runFlipTransition(rowMap, firstTopMap, options) {
   if (prefersReducedMotion() || !rowMap || !firstTopMap || firstTopMap.size === 0) return 0;
   const opts = options || {};
@@ -998,6 +1062,8 @@ export function runFlipTransition(rowMap, firstTopMap, options) {
   if (pendingMoves.length === 0) return 0;
 
   pendingMoves.forEach(({ rowEl, id, dy }) => {
+    const myFlipToken = ++flipTokenCounter;
+    rowEl._flipToken = myFlipToken;
     if (typeof rowEl.getAnimations === 'function') {
       rowEl.getAnimations().forEach((a) => a.cancel());
     }
@@ -1018,6 +1084,7 @@ export function runFlipTransition(rowMap, firstTopMap, options) {
     ], { duration: 300, easing: 'cubic-bezier(0.23, 1, 0.32, 1)', fill: 'none' });
 
     const cleanup = () => {
+      if (rowEl._flipToken !== myFlipToken) return;
       rowEl.style.position = '';
       rowEl.style.zIndex = '';
       if (isPrimary && cardEl) cardEl.classList.remove('rb-flip-moving');
