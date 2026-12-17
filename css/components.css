@@ -1412,6 +1412,11 @@ body.is-sorting-spots #mobileSheetScrollBody {
   min-height: 30px !important;
   padding: 0 !important;
   border-radius: 999px !important;
+  overflow: visible !important;
+  touch-action: manipulation;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-tap-highlight-color: transparent;
   background: var(--lg-light-subtle-bg) !important;
   border: 0.5px solid var(--lg-light-subtle-border) !important;
   box-shadow: var(--lg-light-subtle-shadow) !important;
@@ -1430,7 +1435,13 @@ body.is-sorting-spots #mobileSheetScrollBody {
   inset: -7px;
   min-width: 44px;
   min-height: 44px;
+  padding: 0;
   border-radius: 999px;
+  background: transparent;
+  -webkit-mask: none;
+  mask: none;
+  pointer-events: auto;
+  cursor: pointer;
 }
 @media (hover: hover) and (pointer: fine) {
   .rb-detail-edit-btn:hover {
@@ -3561,6 +3572,7 @@ html.is-lg-scrubbing #spotModalScrollBody {
     right: 0;
     z-index: 20;
     isolation: isolate;
+    pointer-events: none;
     touch-action: none;
     user-select: none;
     -webkit-user-select: none;
@@ -3759,6 +3771,7 @@ html.is-lg-scrubbing #spotModalScrollBody {
   /* 第一層：三顆行動鈕（Batch 7 離散雙態 + 實盒單軌交棒，移除舊版逐幀 --drawer-p 插值） */
   #mobileSheetActionRow {
     display: flex !important;
+    pointer-events: auto;
     align-items: center;
     gap: 8px;
     height: 54px;
@@ -3847,10 +3860,12 @@ html.is-lg-scrubbing #spotModalScrollBody {
     margin: 4px 0 0;
     flex-shrink: 0;
     overflow: visible;
+    pointer-events: none;
   }
   #mobileExpandedSegmented {
     position: relative;
     isolation: isolate;
+    pointer-events: auto;
     display: flex;
     align-items: center;
     justify-content: center;
@@ -9264,11 +9279,21 @@ html[data-theme="dark"] .rb-spot-action-sep {
   overflow: visible;
   visibility: visible;
 }
+.rb-detail-inline-drawer[data-lg-menu-state="opening"],
+.rb-detail-inline-drawer[data-lg-menu-state="open"] {
+  pointer-events: auto;
+}
 .rb-detail-inline-drawer[data-lg-menu-state="open"] {
   height: auto;
   margin-top: 8px;
   overflow: visible;
   visibility: visible;
+}
+.rb-detail-inline-drawer.is-align-end {
+  pointer-events: none !important;
+}
+.rb-detail-inline-drawer.is-align-end[data-lg-menu-state="opening"] .rb-detail-inline-stage,
+.rb-detail-inline-drawer.is-align-end[data-lg-menu-state="open"] .rb-detail-inline-stage {
   pointer-events: auto;
 }
 #detailActionMenuDrawer[data-lg-menu-state="open"],

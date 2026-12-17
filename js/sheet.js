@@ -57,6 +57,7 @@ const smoothstep = (t) => {
 
 // 水平切頁／垂直拖曳共用的排除目標（輪播區 ＋ 互動控制項 ＋ 頂部回地圖膠囊按鈕）
 const CAROUSEL_ZONE_SELECTOR = '.detail-carousel-stage, .detail-carousel-wrap, .detail-spot-rail';
+const DETAIL_INLINE_CONTROL_SELECTOR = '.rb-detail-edit-btn, #detailActionMenuDrawer, #previewOpeningHours, #previewWeeklyHoursDrawer';
 const INTERACTIVE_EXCLUDE_SELECTOR = '[data-drag-grip], .rb-drag-handle, #mobileSheetHandleHint, #menuCheckBtn, .rb-route-switch-track, input, textarea, select, .rb-dropdown-panel.is-open';
 const SHEET_KEYBOARD_INPUT_SELECTOR = 'input:not([type="checkbox"]):not([type="radio"]):not([type="hidden"]), textarea';
 
@@ -1821,6 +1822,7 @@ export function createBottomSheetController(deps) {
     let lastX = 0;
     let startPaneP = 0;
     let startTime = 0;
+    let dragSlopPx = 6;
     let cachedDragSpanW = 360;
     let swipeRafId = 0;
     let pendingSwipeP = 0;
@@ -1868,6 +1870,9 @@ export function createBottomSheetController(deps) {
       fromSlider = Boolean(isSegTrigger);
       swiping = false;
       axisLock = null;
+      dragSlopPx = (!isSegTrigger && e.target && typeof e.target.closest === 'function' && e.target.closest(DETAIL_INLINE_CONTROL_SELECTOR))
+        ? 12
+        : 6;
       cachedDragSpanW = computeSpanW();
       startX = e.touches[0].clientX;
       startY = e.touches[0].clientY;
@@ -1888,7 +1893,7 @@ export function createBottomSheetController(deps) {
       const now = performance.now();
 
       if (!axisLock) {
-        if (Math.hypot(dx, dy) < 6) return;
+        if (Math.hypot(dx, dy) < dragSlopPx) return;
         axisLock = Math.abs(dx) > Math.abs(dy) ? 'horizontal' : 'vertical';
       }
       if (axisLock !== 'horizontal') return;
@@ -1900,6 +1905,7 @@ export function createBottomSheetController(deps) {
 
       if (!swiping) {
         swiping = true;
+        callHook('onBeforeSheetDragStart', { phase: 'drag', targetEl: null });
         paneSpring.stop();
         setMotionBusy('pane-swipe', true);
         if (paneList) {
@@ -2012,6 +2018,7 @@ export function createBottomSheetController(deps) {
     let activeTouchId = null;
     let mode = 'undecided';
     let startedInHorizontalZone = false;
+    let dragSlopPx = 6;
     let startX = 0;
     let startY = 0;
     let lastY = 0;
@@ -2101,6 +2108,7 @@ export function createBottomSheetController(deps) {
     };
 
     const enterSheetDrag = (curY, now) => {
+      callHook('onBeforeSheetDragStart', { phase: 'drag', targetEl: null });
       clearWarmHintInline(n);
       spring.stop();
       dockSpring.stop();
@@ -2190,8 +2198,11 @@ export function createBottomSheetController(deps) {
         }
         startedInSegControl = Boolean(targetEl.closest('#mobileExpandedSegmented'));
         startedInHorizontalZone = Boolean(startedInSegControl || targetEl.closest(CAROUSEL_ZONE_SELECTOR));
+        dragSlopPx = targetEl.closest(DETAIL_INLINE_CONTROL_SELECTOR) ? 12 : 6;
+      } else {
+        dragSlopPx = 6;
       }
-      callHook('onBeforeSheetDragStart');
+      callHook('onBeforeSheetDragStart', { phase: 'touchstart', targetEl });
       if (!startedInSegControl) {
         if (spring.isActive() || dockSpring.isActive()) wasSheetMidFlight = true;
         spring.stop();
@@ -2234,7 +2245,7 @@ export function createBottomSheetController(deps) {
       const now = performance.now();
 
       if (mode === 'undecided') {
-        if (Math.hypot(dx, dy) < 6) return;
+        if (Math.hypot(dx, dy) < dragSlopPx) return;
         // 頂部拉桿熱區（#mobileSheetStickyTop）無橫滑切頁功能，放寬斜角容忍度避免單手弧形下拉誤鎖水平
         const isHorizontalGesture = isHandleZone
           ? (Math.abs(dx) > Math.abs(dy) * 1.6 && Math.abs(dy) < 6)

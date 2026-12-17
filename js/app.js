@@ -11682,12 +11682,20 @@ function updateMobileSheetSummary(options) {
       if (!activeContainer || !triggerEl) return;
 
       const menuState = activeContainer.dataset.lgMenuState || 'closed';
-      // 再次點擊同一顆「⋯」直接收合（詳情頁與清單卡片皆保證再次點擊即平滑反轉收回）
-      const isAlreadyOpenDetail = isDetailSource && (menuState === 'open' || menuState === 'opening' || activeContainer.classList.contains('is-open'));
+      // 再次點擊同一顆「⋯」直接收合（詳情頁與清單卡片皆保證再次點擊即平滑反轉收回；收合中途再次點擊則即時反轉展開）
+      const isAlreadyOpenDetail = isDetailSource && (
+        menuState === 'open'
+        || menuState === 'opening'
+        || (menuState !== 'closing' && menuState !== 'closed' && activeContainer.classList.contains('is-open'))
+      );
       const isAlreadyOpenCard = !isDetailSource
         && spotActionMenuTargetId === resolvedId
         && spotActionMenuSourceKind === resolvedSourceKind
-        && (menuState === 'open' || menuState === 'opening' || activeContainer.classList.contains('is-open'));
+        && (
+          menuState === 'open'
+          || menuState === 'opening'
+          || (menuState !== 'closing' && menuState !== 'closed' && activeContainer.classList.contains('is-open'))
+        );
       if (isAlreadyOpenDetail || isAlreadyOpenCard) {
         closeSpotActionMenu({ userDismiss: true });
         return;
@@ -17579,16 +17587,21 @@ function updateMobileSheetSummary(options) {
         }
       });
 
-      const closeOpenPopoversIfAny = () => {
+      const closeOpenPopoversIfAny = (meta) => {
+        const isTouchStart = Boolean(meta && meta.phase === 'touchstart');
+        const touchTarget = isTouchStart && meta.targetEl && typeof meta.targetEl.closest === 'function'
+          ? meta.targetEl
+          : null;
+        const touchingDetailMenu = Boolean(touchTarget && touchTarget.closest('.rb-detail-edit-btn, #detailActionMenuDrawer'));
         const hasOpenHeaderPopover = Boolean(document.querySelector('#headerPopoverPortal .rb-header-popover.is-open, #headerPopoverPortal .rb-header-popover[data-lg-select-state="opening"], #headerPopoverPortal .rb-header-popover[data-lg-select-state="open"]'));
         if (hasOpenHeaderPopover) closeAllCustomDropdowns();
         const spotPop = document.getElementById('spotActionMenuPopover');
         const detailMenu = document.getElementById('detailActionMenuDrawer');
-        const hasOpenActionMenu = Boolean(
-          (spotPop && (spotPop.classList.contains('is-open') || spotPop.dataset.lgMenuState === 'open' || spotPop.dataset.lgMenuState === 'opening'))
-          || (detailMenu && (detailMenu.classList.contains('is-open') || detailMenu.dataset.lgMenuState === 'open' || detailMenu.dataset.lgMenuState === 'opening'))
-        );
-        if (hasOpenActionMenu) closeSpotActionMenu();
+        const isSpotPopActive = Boolean(spotPop && (spotPop.classList.contains('is-open') || spotPop.dataset.lgMenuState === 'open' || spotPop.dataset.lgMenuState === 'opening'));
+        const isDetailMenuActive = Boolean(detailMenu && (detailMenu.classList.contains('is-open') || detailMenu.dataset.lgMenuState === 'open' || detailMenu.dataset.lgMenuState === 'opening'));
+        if (isSpotPopActive || (isDetailMenuActive && !touchingDetailMenu)) {
+          closeSpotActionMenu();
+        }
       };
 
       const flushPendingMapUnfreezeRender = () => {
@@ -17615,10 +17628,10 @@ function updateMobileSheetSummary(options) {
             }
           }
         },
-        onBeforeSheetDragStart() {
+        onBeforeSheetDragStart(meta) {
           cancelPendingCardChoreography();
           sheetDetentBeforePopover = null;
-          closeOpenPopoversIfAny();
+          closeOpenPopoversIfAny(meta);
           if (typeof window.finishSortExitAnimations === 'function') {
             window.finishSortExitAnimations();
           }
